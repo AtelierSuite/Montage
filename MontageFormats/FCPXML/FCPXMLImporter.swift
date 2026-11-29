@@ -720,13 +720,13 @@ struct FCPXMLImporter {
         let parameters = Self.flattenedParameters(inner)
 
         if uid.hasPrefix(EffectMapping.montageUIDPrefix), let data = inner.child("data")?.text,
-           let kind = EffectMapping.montageEffect(fromData: data) {
-            return Effect(isEnabled: isEnabled, kind)
+           let effect = EffectMapping.montageEffect(fromData: data, isEnabled: isEnabled) {
+            return effect
         }
         // One of Final Cut's filters with Montage's own copy of the effect.
         if let data = inner.children("data").first(where: { $0["key"] == EffectMapping.montageDataKey })?.text,
-           let kind = EffectMapping.montageEffect(fromData: data) {
-            return Effect(isEnabled: isEnabled, kind)
+           let effect = EffectMapping.montageEffect(fromData: data, isEnabled: isEnabled) {
+            return effect
         }
         if filter.name != "filter-video-mask" {
             let lookup = ImportedParameters { [self] wanted in

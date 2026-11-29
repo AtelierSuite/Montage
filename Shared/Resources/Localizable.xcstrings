@@ -4317,6 +4317,47 @@
         }
       }
     },
+    "FCPXMLExport.Masks.Message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld effect has a mask Final Cut Pro can’t read, so it applies to the whole picture there."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld effects have masks Final Cut Pro can’t read, so they apply to the whole picture there."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 個のエフェクトのマスクはFinal Cut Proで読み込めないため、画面全体に適用されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个效果的遮罩无法被 Final Cut Pro 读取，因此会应用于整个画面。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 個效果的遮罩無法被 Final Cut Pro 讀取，因此會套用至整個畫面。"
+          }
+        }
+      }
+    },
     "FCPXMLExport.LeftOut.Title" : {
       "extractionState" : "manual",
       "localizations" : {

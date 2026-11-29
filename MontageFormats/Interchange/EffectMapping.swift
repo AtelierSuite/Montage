@@ -25,17 +25,44 @@ enum EffectMapping {
     /// back exactly.
     static let montageUIDPrefix = "com.tsubuzaki.Montage.effect."
 
-    /// One of Montage's effects as Montage writes it into a filter's data.
-    static func montageData(for kind: Effect.Kind) -> String? {
+    /// One of Montage's effects as Montage writes it into a filter's data:
+    /// its kind as a project saves it, with its mask beside it.
+    static func montageData(for effect: Effect) -> String? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        return (try? encoder.encode(kind))?.base64EncodedString()
+        return (try? encoder.encode(MontageEffectData(kind: effect.kind, mask: effect.mask)))?.base64EncodedString()
     }
 
     /// The effect Montage wrote into a filter's data.
-    static func montageEffect(fromData data: String) -> Effect.Kind? {
-        guard let json = Data(base64Encoded: data.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
-        return try? JSONDecoder().decode(Effect.Kind.self, from: json)
+    static func montageEffect(fromData data: String, isEnabled: Bool) -> Effect? {
+        guard let json = Data(base64Encoded: data.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let decoded = try? JSONDecoder().decode(MontageEffectData.self, from: json) else { return nil }
+        return Effect(isEnabled: isEnabled, decoded.kind, mask: decoded.mask)
+    }
+
+    private struct MontageEffectData: Codable {
+        var kind: Effect.Kind
+        var mask: Mask?
+
+        private enum CodingKeys: String, CodingKey {
+            case mask
+        }
+
+        init(kind: Effect.Kind, mask: Mask?) {
+            self.kind = kind
+            self.mask = mask
+        }
+
+        init(from decoder: Decoder) throws {
+            kind = try Effect.Kind(from: decoder)
+            mask = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Mask.self, forKey: .mask)
+        }
+
+        func encode(to encoder: Encoder) throws {
+            try kind.encode(to: encoder)
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encodeIfPresent(mask, forKey: .mask)
+        }
     }
 
     /// Final Cut's built-in Motion effects, by the end of their UIDs, which

@@ -18,8 +18,12 @@ extension ProjectEditor {
     /// What to tell the user an FCPXML export left out, or nil if nothing.
     var fcpxmlOmissionMessage: String? {
         let count = ProjectInterchange.clipsLeftOutOfFCPXML(in: project).count
-        guard count > 0 else { return nil }
-        return String(format: String(localized: "FCPXMLExport.LeftOut.Message"), count)
+        let masks = ProjectInterchange.maskedEffectsInFCPXML(in: project).count
+        let messages = [
+            count > 0 ? String(format: String(localized: "FCPXMLExport.LeftOut.Message"), count) : nil,
+            masks > 0 ? String(format: String(localized: "FCPXMLExport.Masks.Message"), masks) : nil,
+        ].compactMap { $0 }
+        return messages.isEmpty ? nil : messages.joined(separator: " ")
     }
 
     /// The project as FCPXML, for Final Cut Pro.

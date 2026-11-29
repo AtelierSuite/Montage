@@ -262,6 +262,13 @@ public enum ProjectInterchange {
         project.tracks.flatMap(\.clips).filter(FCPXMLExporter.isLeftOut).map(\.id)
     }
 
+    /// The masked effects in an FCPXML export: Final Cut applies them to
+    /// the whole picture, and only Montage reads their masks back.
+    public static func maskedEffectsInFCPXML(in project: Project) -> [Effect.ID] {
+        project.tracks.flatMap(\.clips).filter { !FCPXMLExporter.isLeftOut($0) }
+            .flatMap(\.effects).filter { $0.mask != nil && $0.kind.isVideo }.map(\.id)
+    }
+
     /// The project as a CMX 3600 EDL: its first video track and up to two
     /// audio tracks. `mediaResolver` finds the media's files, so the editor
     /// reading the list can find them too.
