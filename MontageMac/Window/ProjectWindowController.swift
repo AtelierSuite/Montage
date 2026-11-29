@@ -160,6 +160,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     @objc func zoomInTimeline(_ sender: Any?) { editor.timeline.zoom(by: 1.5) }
     @objc func zoomOutTimeline(_ sender: Any?) { editor.timeline.zoom(by: 1 / 1.5) }
     @objc func toggleProxies(_ sender: Any?) { editor.usesProxies.toggle() }
+    @objc func toggleSafeAreaGuides(_ sender: Any?) { PreviewSettings.shared.showsSafeAreaGuides.toggle() }
 
     /// What the menus can't do while words are typed in the preview: the
     /// keys would edit the timeline or move the playhead from under them.
@@ -188,6 +189,9 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
             return true
         case #selector(toggleProxies(_:)):
             menuItem.state = editor.usesProxies ? .on : .off
+            return true
+        case #selector(toggleSafeAreaGuides(_:)):
+            menuItem.state = PreviewSettings.shared.showsSafeAreaGuides ? .on : .off
             return true
         default: return true
         }

@@ -13471,6 +13471,35 @@
         }
       }
     },
+    "Preview.SafeAreaGuides" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Safe Area Guides"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セーフエリアガイドを表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示安全区域参考线"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示安全區域參考線"
+          }
+        }
+      }
+    },
     "Preview.Stash" : {
       "extractionState" : "manual",
       "localizations" : {

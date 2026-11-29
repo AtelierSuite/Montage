@@ -124,6 +124,8 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Timeline.ZoomOut"), #selector(ProjectWindowController.zoomOutTimeline(_:)), "-"))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Preview.UseProxies"), #selector(ProjectWindowController.toggleProxies(_:))))
+        menu.addItem(item(String(localized: "Preview.SafeAreaGuides"),
+                          #selector(ProjectWindowController.toggleSafeAreaGuides(_:))))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Mac.Menu.ShowToolbar"), #selector(NSWindow.toggleToolbarShown(_:)),
                           "t", [.command, .option]))

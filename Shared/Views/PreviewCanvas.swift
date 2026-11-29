@@ -74,6 +74,9 @@ struct PreviewCanvas: View {
         GeometryReader { geometry in
             let mapping = PreviewMapping(renderSize: editor.project.settings.renderSize, viewSize: geometry.size)
             ZStack(alignment: .topLeading) {
+                if PreviewSettings.shared.showsSafeAreaGuides {
+                    SafeAreaGuides(pictureRect: mapping.pictureRect)
+                }
                 if catchesTaps {
                     Color.clear
                         .contentShape(.rect)
@@ -401,5 +404,29 @@ private extension MaskHandle {
     var isCorner: Bool {
         if case .resize(let x, let y) = self { return x != 0 && y != 0 }
         return false
+    }
+}
+
+/// Action-safe and title-safe rectangles, at 90% and 80% of the frame, with
+/// lines through its centre. Only over the preview, never in an export.
+private struct SafeAreaGuides: View {
+    let pictureRect: CGRect
+
+    var body: some View {
+        Path { path in
+            for inset in [0.05, 0.1] {
+                path.addRect(pictureRect.insetBy(dx: pictureRect.width * inset, dy: pictureRect.height * inset))
+            }
+            let arm = min(pictureRect.width, pictureRect.height) * 0.05
+            let center = CGPoint(x: pictureRect.midX, y: pictureRect.midY)
+            path.move(to: CGPoint(x: center.x - arm, y: center.y))
+            path.addLine(to: CGPoint(x: center.x + arm, y: center.y))
+            path.move(to: CGPoint(x: center.x, y: center.y - arm))
+            path.addLine(to: CGPoint(x: center.x, y: center.y + arm))
+        }
+        .stroke(.white.opacity(0.6), lineWidth: 1)
+        .shadow(color: .black.opacity(0.6), radius: 0.5)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
