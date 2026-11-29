@@ -204,7 +204,7 @@ struct AudioEffectEditor: View {
 
     /// A slider for one of the effect's parameters, at `time`.
     private func slider<Parameters>(
-        _ title: LocalizedStringKey, _ parameters: Parameters, _ path: WritableKeyPath<Parameters, MontageEngine.Animatable<Double>>,
+        _ title: LocalizedStringResource, _ parameters: Parameters, _ path: WritableKeyPath<Parameters, MontageEngine.Animatable<Double>>,
         range: ClosedRange<Double>, scale: AudioParameterSlider.Scale = .linear, format: @escaping (Double) -> String,
         wrap: @escaping (Parameters) -> Effect.Kind
     ) -> some View {

@@ -57,7 +57,7 @@ struct ParameterEditing<Value: Interpolatable> {
 /// at the playhead. Shows one number of the parameter, such as one channel
 /// of a colour's.
 struct ParameterSlider<Value: Interpolatable>: View {
-    private let title: LocalizedStringKey
+    private let title: LocalizedStringResource
     private let editing: ParameterEditing<Value>
     private let range: ClosedRange<Double>
     private let format: (Double) -> String
@@ -68,7 +68,7 @@ struct ParameterSlider<Value: Interpolatable>: View {
     @State private var isDragging = false
 
     init(
-        _ title: LocalizedStringKey, _ editing: ParameterEditing<Value>, in range: ClosedRange<Double>,
+        _ title: LocalizedStringResource, _ editing: ParameterEditing<Value>, in range: ClosedRange<Double>,
         format: @escaping (Double) -> String = ParameterFormat.decimal,
         component: @escaping (Value) -> Double, setComponent: @escaping (inout Value, Double) -> Void
     ) {
@@ -89,7 +89,7 @@ struct ParameterSlider<Value: Interpolatable>: View {
                 Text(verbatim: format(value))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                KeyframeButton(editing: editing)
+                KeyframeButton(title: title, editing: editing)
             }
             Slider(value: Binding {
                 min(max(value, range.lowerBound), range.upperBound)
@@ -113,7 +113,7 @@ struct ParameterSlider<Value: Interpolatable>: View {
 
 extension ParameterSlider where Value == Double {
     init(
-        _ title: LocalizedStringKey, _ editing: ParameterEditing<Double>, in range: ClosedRange<Double>,
+        _ title: LocalizedStringResource, _ editing: ParameterEditing<Double>, in range: ClosedRange<Double>,
         format: @escaping (Double) -> String = ParameterFormat.decimal
     ) {
         self.init(title, editing, in: range, format: format, component: { $0 }, setComponent: { $0 = $1 })
@@ -153,6 +153,7 @@ enum ParameterFormat {
 /// there: filled on a keyframe, outlined when the parameter has keyframes
 /// elsewhere.
 struct KeyframeButton<Value: Interpolatable>: View {
+    let title: LocalizedStringResource
     let editing: ParameterEditing<Value>
 
     var body: some View {
@@ -170,6 +171,7 @@ struct KeyframeButton<Value: Interpolatable>: View {
         .buttonStyle(.borderless)
         .disabled(!editing.canKeyframe)
         .help(Text(isOnKeyframe ? "Inspector.Keyframe.Remove" : "Inspector.Keyframe.Add"))
+        .accessibilityLabel(KeyframeLabel.accessibilityLabel(for: title, isOnKeyframe: isOnKeyframe))
         .contextMenu {
             // On a keyframe, how this parameter travels on from it.
             if editing.parameter.isAnimated, let interpolation = editing.parameter.interpolation(at: editing.time) {
@@ -180,5 +182,14 @@ struct KeyframeButton<Value: Interpolatable>: View {
                 }
             }
         }
+    }
+}
+
+enum KeyframeLabel {
+    /// What VoiceOver reads for a keyframe diamond, naming its parameter.
+    static func accessibilityLabel(for title: LocalizedStringResource, isOnKeyframe: Bool) -> String {
+        let format = isOnKeyframe
+            ? String(localized: "Inspector.Keyframe.Remove.Named") : String(localized: "Inspector.Keyframe.Add.Named")
+        return String(format: format, String(localized: title))
     }
 }

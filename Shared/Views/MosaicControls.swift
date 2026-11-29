@@ -30,25 +30,27 @@ struct MosaicControls: View {
 /// step.
 struct ColorParameterPicker: View {
     @Environment(ProjectEditor.self) private var editor
-    private let title: LocalizedStringKey
+    private let title: LocalizedStringResource
     private let editing: ParameterEditing<RGBAColor>
     /// Whose changes join one undo step: this well's.
     @State private var coalescingKey = UUID()
 
-    init(_ title: LocalizedStringKey, _ editing: ParameterEditing<RGBAColor>) {
+    init(_ title: LocalizedStringResource, _ editing: ParameterEditing<RGBAColor>) {
         self.title = title
         self.editing = editing
     }
 
     var body: some View {
         HStack {
-            ColorPicker(title, selection: Binding {
+            ColorPicker(selection: Binding {
                 editing.value.cgColor
             } set: { color in
                 guard let color = RGBAColor(color) else { return }
                 editor.coalescingChanges(coalescingKey) { editing.set(color) }
-            })
-            KeyframeButton(editing: editing)
+            }) {
+                Text(title)
+            }
+            KeyframeButton(title: title, editing: editing)
         }
     }
 }
