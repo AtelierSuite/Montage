@@ -71,6 +71,9 @@ struct TimelineView: View {
     /// the timeline is only redrawn when the pointer moves onto another clip.
     @State private var hoveredClip: Clip.ID?
     @State private var thumbnails: [MediaItem.ID: CGImage] = [:]
+    /// The file each thumbnail was made from, so it's made again once its
+    /// item is relinked to another.
+    @State private var thumbnailLocations: [MediaItem.ID: MediaLocation] = [:]
     @State private var waveforms: [MediaItem.ID: WaveformPeaks] = [:]
     /// The media each waveform was read for, so one is read again once its
     /// item is relinked to another file.
@@ -685,14 +688,15 @@ struct TimelineView: View {
     /// time, through the editor's thumbnail cache.
     private func loadThumbnails() async {
         let requests = thumbnailRequests
-        for item in requests.media where thumbnails[item.id] == nil {
+        for item in requests.media where thumbnails[item.id] == nil || thumbnailLocations[item.id] != item.location {
             guard let url = editor.mediaResolver.url(for: item) else { continue }
             let size = item.metadata.presentationSize
             let aspect = size.width > 0 && size.height > 0 ? size.width / size.height : 16 / 9
             let pixels = CGSize(width: (requests.height * aspect).rounded(.up), height: requests.height)
             let image = await editor.thumbnails.thumbnail(for: item, at: url, filling: pixels)
             guard !Task.isCancelled else { return }
-            if let image { thumbnails[item.id] = image }
+            thumbnails[item.id] = image
+            thumbnailLocations[item.id] = image == nil ? nil : item.location
         }
     }
 
