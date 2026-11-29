@@ -154,6 +154,15 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     @objc func detachAudio(_ sender: Any?) { editor.detachAudio() }
     @objc func addMarker(_ sender: Any?) { editor.addMarkerAtPlayhead() }
     @objc func addCrossDissolve(_ sender: Any?) { editor.addCrossDissolve() }
+    /// Hides the selected clips' video tracks, or shows them if all are hidden.
+    @objc func toggleTrackHidden(_ sender: Any?) {
+        let ids = editor.selectedVideoTrackIDs
+        editor.setTracksHidden(ids, !editor.areTracksHidden(ids))
+    }
+    @objc func toggleTrackMuted(_ sender: Any?) {
+        let ids = editor.selectedTrackIDs
+        editor.setTracksMuted(ids, !editor.areTracksMuted(ids))
+    }
     @objc func goToPreviousKeyframe(_ sender: Any?) { editor.goToPreviousKeyframe() }
     @objc func goToNextKeyframe(_ sender: Any?) { editor.goToNextKeyframe() }
     @objc func toggleSnapping(_ sender: Any?) { editor.timeline.isSnapping.toggle() }
@@ -167,7 +176,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     private static let unavailableWhileTyping: Set<Selector> = [
         #selector(splitClips(_:)), #selector(detachAudio(_:)), #selector(rippleDelete(_:)), #selector(delete(_:)),
         #selector(addMarker(_:)), #selector(goToPreviousKeyframe(_:)), #selector(goToNextKeyframe(_:)),
-        #selector(addCrossDissolve(_:)),
+        #selector(addCrossDissolve(_:)), #selector(toggleTrackHidden(_:)), #selector(toggleTrackMuted(_:)),
     ]
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -182,6 +191,14 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         case #selector(detachAudio(_:)): return editor.canDetachAudio
         case #selector(addMarker(_:)): return editor.playback.hasContent
         case #selector(addCrossDissolve(_:)): return editor.canAddTransition
+        case #selector(toggleTrackHidden(_:)):
+            let ids = editor.selectedVideoTrackIDs
+            menuItem.title = String(localized: editor.areTracksHidden(ids) ? "Timeline.Track.Show" : "Timeline.Track.Hide")
+            return !ids.isEmpty
+        case #selector(toggleTrackMuted(_:)):
+            let ids = editor.selectedTrackIDs
+            menuItem.title = String(localized: editor.areTracksMuted(ids) ? "Timeline.Track.Unmute" : "Timeline.Track.Mute")
+            return !ids.isEmpty
         case #selector(goToPreviousKeyframe(_:)): return editor.previousKeyframeTime != nil
         case #selector(goToNextKeyframe(_:)): return editor.nextKeyframeTime != nil
         case #selector(toggleSnapping(_:)):

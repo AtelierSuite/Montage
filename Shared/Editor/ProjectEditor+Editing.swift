@@ -127,6 +127,43 @@ extension ProjectEditor {
         perform(String(localized: "Action.RenameTrack")) { $0.renameTrack(id, to: name) }
     }
 
+    /// The tracks the selected clips are on, for the menus' track commands.
+    var selectedTrackIDs: Set<Track.ID> {
+        let selected = selectedClipIDs
+        return Set(project.tracks.filter { $0.clips.contains { selected.contains($0.id) } }.map(\.id))
+    }
+
+    /// The video tracks the selected clips are on: those that can be hidden.
+    var selectedVideoTrackIDs: Set<Track.ID> {
+        let ids = selectedTrackIDs
+        return Set(project.tracks.filter { $0.kind == .video && ids.contains($0.id) }.map(\.id))
+    }
+
+    /// Whether every one of the tracks is hidden, or muted.
+    func areTracksHidden(_ ids: Set<Track.ID>) -> Bool {
+        !ids.isEmpty && project.tracks.filter { ids.contains($0.id) }.allSatisfy(\.isHidden)
+    }
+
+    func areTracksMuted(_ ids: Set<Track.ID>) -> Bool {
+        !ids.isEmpty && project.tracks.filter { ids.contains($0.id) }.allSatisfy(\.isMuted)
+    }
+
+    /// Hides or shows tracks' pictures, as one undo step.
+    func setTracksHidden(_ ids: Set<Track.ID>, _ isHidden: Bool) {
+        guard !ids.isEmpty else { return }
+        perform(String(localized: isHidden ? "Action.HideTrack" : "Action.ShowTrack")) { project in
+            for id in ids { project.setTrackHidden(id, isHidden) }
+        }
+    }
+
+    /// Mutes or unmutes tracks' sound, as one undo step.
+    func setTracksMuted(_ ids: Set<Track.ID>, _ isMuted: Bool) {
+        guard !ids.isEmpty else { return }
+        perform(String(localized: isMuted ? "Action.MuteTrack" : "Action.UnmuteTrack")) { project in
+            for id in ids { project.setTrackMuted(id, isMuted) }
+        }
+    }
+
     // MARK: - Marking
 
     /// Marks the playhead's time.

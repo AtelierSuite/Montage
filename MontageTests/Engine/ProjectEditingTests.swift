@@ -66,6 +66,37 @@ struct ProjectEditingTests {
         #expect(project.tracks[0].name == nil)
     }
 
+    @Test func hidesAndShowsATrack() {
+        let video = Track(kind: .video, isHidden: true)
+        let other = Track(kind: .video)
+        var project = Project(tracks: [video, other])
+        project.setTrackHidden(video.id, false)
+        #expect(project.tracks.map(\.isHidden) == [false, false])
+        project.setTrackHidden(other.id, true)
+        #expect(project.tracks.map(\.isHidden) == [false, true])
+        project.setTrackHidden(UUID(), false)
+        #expect(project.tracks.map(\.isHidden) == [false, true])
+    }
+
+    @Test func mutesAndUnmutesATrack() {
+        let audio = Track(kind: .audio, isMuted: true)
+        var project = Project(tracks: [Track(kind: .video), audio])
+        project.setTrackMuted(audio.id, false)
+        #expect(project.tracks.map(\.isMuted) == [false, false])
+        project.setTrackMuted(project.tracks[0].id, true)
+        #expect(project.tracks.map(\.isMuted) == [true, false])
+        #expect(project.tracks.map(\.isHidden) == [false, false])
+    }
+
+    @Test func keepsATracksHiddenAndMutedThroughCoding() throws {
+        var project = Project(tracks: [Track(kind: .video)])
+        project.setTrackHidden(project.tracks[0].id, true)
+        project.setTrackMuted(project.tracks[0].id, true)
+        let decoded = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(project))
+        #expect(decoded.tracks.first?.isHidden == true)
+        #expect(decoded.tracks.first?.isMuted == true)
+    }
+
     @Test func keepsATracksNameThroughCoding() throws {
         let named = Track(kind: .audio, name: "Dialogue")
         let decoded = try JSONDecoder().decode(Track.self, from: JSONEncoder().encode(named))

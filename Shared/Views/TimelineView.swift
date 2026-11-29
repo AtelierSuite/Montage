@@ -166,17 +166,22 @@ struct TimelineView: View {
     }
 
     private func header(_ row: TimelineLayout.Row) -> some View {
-        Group {
-            switch row.kind {
-            case .video: Label { headerTitle(row, default: "Timeline.Track.Video") } icon: { Image(systemName: "film") }
-            case .audio: Label { headerTitle(row, default: "Timeline.Track.Audio") } icon: { Image(systemName: "waveform") }
+        VStack(alignment: .leading, spacing: 2) {
+            Group {
+                switch row.kind {
+                case .video: Label { headerTitle(row, default: "Timeline.Track.Video") } icon: { Image(systemName: "film") }
+                case .audio: Label { headerTitle(row, default: "Timeline.Track.Audio") } icon: { Image(systemName: "waveform") }
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            // On one line, shrunk to fit where a translation runs long.
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            if let track = row.track {
+                trackToggles(track)
             }
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        // On one line, shrunk to fit where a translation runs long.
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
         .padding(.leading, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(.rect)
@@ -185,8 +190,52 @@ struct TimelineView: View {
         .contextMenu {
             if let track = row.track {
                 Button("Timeline.Track.Rename", systemImage: "pencil") { rename(track) }
+                Section {
+                    if track.kind == .video {
+                        Button(track.isHidden ? "Timeline.Track.Show" : "Timeline.Track.Hide",
+                               systemImage: track.isHidden ? "eye" : "eye.slash") {
+                            editor.setTracksHidden([track.id], !track.isHidden)
+                        }
+                    }
+                    Button(track.isMuted ? "Timeline.Track.Unmute" : "Timeline.Track.Mute",
+                           systemImage: track.isMuted ? "speaker.wave.2" : "speaker.slash") {
+                        editor.setTracksMuted([track.id], !track.isMuted)
+                    }
+                }
             }
         }
+    }
+
+    /// Buttons that hide a video track's picture and mute a track's sound,
+    /// lit while the track is on.
+    private func trackToggles(_ track: Track) -> some View {
+        HStack(spacing: 0) {
+            if track.kind == .video {
+                trackToggle(
+                    isOn: !track.isHidden, on: "eye", off: "eye.slash",
+                    label: track.isHidden ? "Timeline.Track.Show" : "Timeline.Track.Hide"
+                ) { editor.setTracksHidden([track.id], !track.isHidden) }
+            }
+            trackToggle(
+                isOn: !track.isMuted, on: "speaker.wave.2", off: "speaker.slash",
+                label: track.isMuted ? "Timeline.Track.Unmute" : "Timeline.Track.Mute"
+            ) { editor.setTracksMuted([track.id], !track.isMuted) }
+        }
+    }
+
+    private func trackToggle(
+        isOn: Bool, on: String, off: String, label: LocalizedStringKey, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: isOn ? on : off)
+                .font(.system(size: 11))
+                .foregroundStyle(isOn ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
+                .frame(width: 26, height: 22)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(Text(label))
+        .accessibilityLabel(Text(label))
     }
 
     /// The track's name, or what kind of track it is when it has none.
