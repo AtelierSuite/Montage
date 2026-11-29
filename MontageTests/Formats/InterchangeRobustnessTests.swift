@@ -63,4 +63,11 @@ struct InterchangeRobustnessTests {
         let xml = "<fcpxml>" + String(repeating: "<a>", count: depth) + String(repeating: "</a>", count: depth) + "</fcpxml>"
         #expect(throws: InterchangeError.self) { try ProjectInterchange.read(Data(xml.utf8)) }
     }
+
+    @Test func refusesGzippedXMLThatExpandsPastTheLimit() throws {
+        let xml = Data(("<xmeml version=\"4\">" + String(repeating: " ", count: 20_000) + "</xmeml>").utf8)
+        let gzipped = PremiereFixtures.gzip(xml)
+        #expect(throws: InterchangeError.tooLarge) { try ProjectInterchange.decompressedXML(gzipped, limit: 10_000) }
+        #expect(try ProjectInterchange.decompressedXML(gzipped, limit: xml.count) == xml)
+    }
 }

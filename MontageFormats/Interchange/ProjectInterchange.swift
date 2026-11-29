@@ -57,9 +57,8 @@ public enum ProjectInterchange {
         if CompoundFile.isCompoundFile(data) { return try AAFImporter.read(data, baseURL: baseURL) }
         // Final Cut XML may come gzipped too, and is read uncompressed.
         if GzipInputStream.isGzip(data), let start = GzipInputStream.decompress(data, limit: 4096),
-           ["<fcpxml", "<xmeml"].contains(where: String(decoding: start, as: UTF8.self).contains),
-           let xml = GzipInputStream.decompress(data) {
-            return try read(xml, baseURL: baseURL)
+           ["<fcpxml", "<xmeml"].contains(where: String(decoding: start, as: UTF8.self).contains) {
+            return try read(try decompressedXML(data, limit: maximumXMLSize), baseURL: baseURL)
         }
         // Premiere projects are gzipped, and too large to read whole.
         if GzipInputStream.isGzip(data) || PremiereObjectGraph.isPremiereXML(data) {
@@ -77,6 +76,16 @@ public enum ProjectInterchange {
         case "xmeml": return try XMEMLImporter.read(root, baseURL: baseURL)
         default: throw InterchangeError.unsupportedFormat
         }
+    }
+
+    /// Larger than any timeline's XML; refused beyond it, so a small gzipped
+    /// file can't expand to fill memory.
+    static let maximumXMLSize = 512 * 1024 * 1024
+
+    static func decompressedXML(_ data: Data, limit: Int) throws -> Data {
+        guard let xml = GzipInputStream.decompress(data, limit: limit + 1) else { throw InterchangeError.unreadable(nil) }
+        guard xml.count <= limit else { throw InterchangeError.tooLarge }
+        return xml
     }
 
     /// Looks for the imported project's media and copies what it finds into
