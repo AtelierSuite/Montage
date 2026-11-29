@@ -580,7 +580,7 @@ struct TimelineView: View {
     /// The keys as buttons nobody sees, as `TransportShortcuts` does.
     private var shortcuts: some View {
         let keys: [(KeyEquivalent, EventModifiers)] = [
-            ("j", []), ("k", []), ("l", []), ("i", []), ("o", []), ("x", []), ("m", []), ("b", []), ("n", []),
+            ("j", []), ("k", []), ("l", []), ("i", []), ("o", []), ("x", []), ("m", []), ("b", []), ("t", []), ("n", []),
             ("=", []), ("-", []), ("z", .shift), ("a", .command), (.delete, []), (.delete, .shift), (.escape, []),
         ]
         return ZStack {
