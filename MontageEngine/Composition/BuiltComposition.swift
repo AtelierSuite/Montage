@@ -26,7 +26,8 @@ public struct BuiltComposition: @unchecked Sendable {
     /// How long the composition runs: to the end of the last clip placed, gaps
     /// included, or past it for as long as an audio effect's tail rings on
     /// there. Shorter than the project when clips at the end were left out,
-    /// longer when a tail rings out after the last clip.
+    /// longer when a tail rings out after the last clip, which preview plays
+    /// but export leaves out.
     public let duration: CMTime
     /// Which composition tracks carry which clips' pictures, bottom layer
     /// first.

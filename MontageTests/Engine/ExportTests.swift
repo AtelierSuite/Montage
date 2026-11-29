@@ -97,30 +97,6 @@ struct ExporterTests {
         try await exportMP4("IMG_3312.mp4", codec: .hevc, expectedSubtype: kCMVideoCodecType_HEVC)
     }
 
-    @Test func exportsATailAfterTheLastClip() async throws {
-        let landscape = MediaItem(name: "IMG_3311.mp4", kind: .video, location: .package(path: "IMG_3311.mp4"), metadata: MediaMetadata())
-        var reverb = Reverb()
-        reverb.room = .smallRoom
-        let clip = Clip(mediaID: landscape.id, sourceRange: range(1, 1), effects: [Effect(.reverb(reverb))])
-        let project = Project(media: [landscape], tracks: [Track(kind: .video, clips: [clip])])
-        let resolver = MediaResolver { item in
-            guard case .package(let path) = item.location else { return nil }
-            return Samples.url(path)
-        }
-        let built = try await CompositionBuilder(project: project, mediaResolver: resolver).build()
-        #expect(project.duration == CMTime(value: 1, timescale: 1))
-
-        let url = try temporaryURL("mp4")
-        defer { try? FileManager.default.removeItem(at: url) }
-        try await Exporter().export(RenderSource(built), settings: ExportSettings(resolution: .hd720, quality: .low), to: url)
-        let output = AVURLAsset(url: url)
-        // The clip's second, and the small room's 0.6 seconds dying away
-        // over black after it.
-        #expect(abs(try await output.load(.duration).seconds - 1.6) < 0.1)
-        let audio = try #require(try await output.loadTracks(withMediaType: .audio).first)
-        #expect(try await audio.load(.timeRange).end.seconds > 1.5)
-    }
-
     @Test func exportsAProjectAsPreviewPlaysIt() async throws {
         // Two clips with a gap between them, landscape then portrait, in a
         // 1080p project: the built composition, exported as it plays.
@@ -242,6 +218,81 @@ struct ExporterTests {
         task.cancel()
         await #expect(throws: CancellationError.self) { try await task.value }
         #expect(sink.record.cancelled && !sink.record.finished)
+    }
+}
+
+struct ExportEndTests {
+    private func seconds(_ value: Double) -> CMTime {
+        CMTime(seconds: value, preferredTimescale: 600)
+    }
+
+    @Test func aTailAfterTheLastClipEndsWithTheTimeline() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ExportEndTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try await TestMovie.write(to: folder.appending(path: "picture.mov"), width: 640, height: 360)
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2))
+        let file = try AVAudioFile(forWriting: folder.appending(path: "tone.caf"), settings: format.settings)
+        let frames = AVAudioFrameCount(48_000)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+        buffer.frameLength = frames
+        for channel in 0..<2 {
+            for index in 0..<Int(frames) {
+                buffer.floatChannelData![channel][index] = 0.5 * sin(Float(index) * 2 * .pi * 440 / 48_000)
+            }
+        }
+        try file.write(from: buffer)
+        file.close()
+
+        let picture = MediaItem(
+            name: "picture.mov", kind: .video, location: .package(path: "picture.mov"),
+            metadata: MediaMetadata(duration: seconds(1), naturalSize: CGSize(width: 640, height: 360), nominalFrameRate: 30)
+        )
+        let tone = MediaItem(
+            name: "tone.caf", kind: .audio, location: .package(path: "tone.caf"),
+            metadata: MediaMetadata(duration: seconds(1), audioChannelCount: 2, audioSampleRate: 48_000)
+        )
+        var reverb = Reverb()
+        reverb.room = .cathedral
+        var delay = Delay()
+        delay.mix = Animatable(0.5)
+        let whole = CMTimeRange(start: .zero, duration: seconds(1))
+        let project = Project(media: [picture, tone], tracks: [
+            Track(kind: .video, clips: [Clip(mediaID: picture.id, sourceRange: whole)]),
+            Track(kind: .audio, clips: [Clip(mediaID: tone.id, sourceRange: whole, effects: [Effect(.reverb(reverb)), Effect(.delay(delay))])]),
+        ])
+        let resolver = MediaResolver { item in
+            guard case .package(let path) = item.location else { return nil }
+            return folder.appending(path: path)
+        }
+        let built = try await CompositionBuilder(project: project, mediaResolver: resolver).build()
+        #expect(built.skippedClips.isEmpty)
+        #expect(project.duration == seconds(1))
+        // Preview's composition rings on past the end; the export doesn't.
+        #expect(built.duration > seconds(2))
+        let source = RenderSource(built)
+        #expect(source.timeRange == CMTimeRange(start: .zero, duration: project.duration))
+
+        let mp4 = folder.appending(path: "export.mp4")
+        try await Exporter().export(source, settings: ExportSettings(resolution: .project, frameRate: .fps(30), quality: .low), to: mp4)
+        let output = AVURLAsset(url: mp4)
+        #expect(abs(try await output.load(.duration).seconds - 1) < 0.05)
+        let video = try #require(try await output.loadTracks(withMediaType: .video).first)
+        #expect(abs(try await video.load(.timeRange).end.seconds - 1) < 0.05)
+        let audio = try #require(try await output.loadTracks(withMediaType: .audio).first)
+        #expect(abs(try await audio.load(.timeRange).end.seconds - 1) < 0.05)
+
+        let sink = MockSink()
+        let streams = Mutex<EncodedStreamDescription?>(nil)
+        let exporter = Exporter { _, description in
+            streams.withLock { $0 = description }
+            return sink
+        }
+        let settings = ExportSettings(format: .avi, codec: .motionJPEG, resolution: .project, frameRate: .fps(30), quality: .low)
+        try await exporter.export(source, settings: settings, to: folder.appending(path: "export.avi"))
+        #expect(streams.withLock { $0 }?.duration == project.duration)
+        #expect(abs(sink.record.videoFrames - 30) <= 1)
+        #expect(abs(sink.record.pcmBytes - 192_000) <= 4096 * 4)
     }
 }
 
