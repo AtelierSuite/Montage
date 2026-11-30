@@ -2417,13 +2417,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "An EDL holds one video track and two channels of sound, with no text or shapes, so %lld clip was left out."
+                  "value" : "An EDL holds one video track and two channels of sound, with no text or shapes, and hidden and muted tracks don’t go out, so %lld clip was left out."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "An EDL holds one video track and two channels of sound, with no text or shapes, so %lld clips were left out."
+                  "value" : "An EDL holds one video track and two channels of sound, with no text or shapes, and hidden and muted tracks don’t go out, so %lld clips were left out."
                 }
               }
             }
@@ -2432,19 +2432,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EDLにはビデオトラック1本と2チャンネル分のオーディオしか入らず、テキストや図形も入らないため、%lld 個のクリップが除外されました。"
+            "value" : "EDLにはビデオトラック1本と2チャンネル分のオーディオしか入らず、テキストや図形、非表示やミュートのトラックも書き出されないため、%lld 個のクリップが除外されました。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EDL 只能容纳一条视频轨道和两个声道的音频，且不能包含文本或形状，因此 %lld 个剪辑已被略去。"
+            "value" : "EDL 只能容纳一条视频轨道和两个声道的音频，且不能包含文本或形状，隐藏或静音的轨道也不会导出，因此 %lld 个剪辑已被略去。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EDL 只能容納一條視訊軌道和兩個聲道的音訊，且無法包含文字或形狀，因此 %lld 個剪輯片段已被略去。"
+            "value" : "EDL 只能容納一條視訊軌道和兩個聲道的音訊，且無法包含文字或形狀，隱藏或靜音的軌道也不會輸出，因此 %lld 個剪輯片段已被略去。"
           }
         }
       }

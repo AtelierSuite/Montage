@@ -92,6 +92,52 @@ struct EDLExportTests {
         #expect(ProjectInterchange.clipsLeftOutOfEDL(in: silent).count == 3)
     }
 
+    @Test func leavesOutHiddenAndMutedTracks() throws {
+        var project = sampleProject()
+        project.tracks[0].isHidden = true
+        project.tracks[2].isMuted = true
+        let leftOut = Set(ProjectInterchange.clipsLeftOutOfEDL(in: project))
+        // The second video track and the second and third audio tracks go out in their place.
+        let expected = project.tracks[0].clips + project.tracks[2].clips
+        #expect(leftOut == Set(expected.map(\.id)))
+        let imported = try ProjectInterchange.read(Data(export(project).utf8))
+        #expect(imported.project.tracks.map(\.kind) == [.video, .audio, .audio])
+        #expect(imported.project.tracks[0].clips.map(\.timelineStart) == [seconds(1)])
+        #expect(imported.clips(of: "IMG_1841.MOV").map(\.timelineStart) == [seconds(2)])
+
+        // A muted video track's sound doesn't go out with its picture.
+        var muted = sampleProject()
+        muted.tracks[0].isMuted = true
+        let text = export(muted)
+        #expect(text.contains("001  AX       V     C        00:00:01:00 00:00:04:00 01:00:00:00 01:00:03:00"))
+        #expect(!text.contains(" B     "))
+    }
+
+    @Test func writesADissolveAsACutAndADissolve() throws {
+        let opening = video("IMG_1805.MOV"), second = video("IMG_1813.MOV")
+        let first = Clip(mediaID: opening.id, sourceRange: CMTimeRange(start: seconds(1), duration: seconds(3)))
+        let next = Clip(mediaID: second.id, sourceRange: CMTimeRange(start: seconds(2), duration: seconds(2)), timelineStart: seconds(3))
+        var project = Project(
+            settings: ProjectSettings(renderSize: CGSize(width: 1920, height: 1080), frameDuration: CMTime(value: 1, timescale: 30)),
+            media: [opening, second], tracks: [Track(kind: .video, clips: [first, next])]
+        )
+        #expect(project.addTransition(from: first.id, to: next.id, duration: seconds(1)) != nil)
+        let text = export(project)
+        let lines = text.components(separatedBy: "\r\n")
+        // The first clip runs to where the dissolve starts, 15 frames before the cut.
+        #expect(lines.contains("001  AX       B     C        00:00:01:00 00:00:03:15 01:00:00:00 01:00:02:15"))
+        #expect(lines.contains("002  AX       B     C        00:00:03:15 00:00:03:15 01:00:02:15 01:00:02:15"))
+        #expect(lines.contains("002  AX       B     D    030 00:00:01:15 00:00:04:00 01:00:02:15 01:00:05:00"))
+        #expect(lines.contains("* FROM CLIP NAME: IMG_1805.MOV"))
+        #expect(lines.contains("* TO CLIP NAME: IMG_1813.MOV"))
+
+        let imported = try ProjectInterchange.read(Data(text.utf8))
+        let clips = imported.project.tracks[0].clips
+        #expect(clips.map(\.timelineRange) == [first.timelineRange, next.timelineRange])
+        #expect(clips.map(\.sourceRange) == [first.sourceRange, next.sourceRange])
+        #expect(imported.project.tracks.filter { $0.kind == .video }.count == 1)
+    }
+
     @Test func roundTripsTheVideoTrackAndAudio() throws {
         let project = sampleProject()
         let imported = try ProjectInterchange.read(Data(export(project).utf8), baseURL: URL(fileURLWithPath: "/tmp"))
