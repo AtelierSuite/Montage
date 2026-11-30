@@ -39,7 +39,7 @@ struct OTIOExporter {
             let sounding = track.clips.filter(playsOwnSound)
             guard !sounding.isEmpty else { continue }
             audioCount += 1
-            children.append(trackJSON(sounding.map { ($0, true) }, kind: .audio, name: "A\(audioCount)", isEnabled: !track.isHidden))
+            children.append(trackJSON(sounding.map { ($0, true) }, kind: .audio, name: "A\(audioCount)", isEnabled: !track.isMuted))
         }
 
         let markers: [OTIOJSON] = project.markers.map { marker in
