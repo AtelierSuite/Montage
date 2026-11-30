@@ -335,6 +335,30 @@ struct XMEMLImportTests {
         #expect(!issues.contains(.marker(name: "Chapter")))
     }
 
+    @Test func keepsClipsOnDisabledTracksHiddenOrMuted() throws {
+        let file = """
+            <file id="f1"><name>a.mov</name><pathurl>a.mov</pathurl><media><video/><audio/></media></file>
+            """
+        let xml = """
+            <xmeml version="4"><sequence><name>S</name><rate><timebase>30</timebase></rate><media>
+            <video><track><clipitem id="v1"><name>A</name><start>0</start><end>30</end><in>0</in><out>30</out>\(file)</clipitem></track>
+            <track><enabled>FALSE</enabled><clipitem id="v2"><name>B</name><start>30</start><end>60</end><in>0</in><out>30</out>
+            <file id="f1"/></clipitem></track></video>
+            <audio><track><enabled>FALSE</enabled><clipitem id="a1"><name>A</name><start>0</start><end>30</end><in>0</in><out>30</out>
+            <file id="f1"/></clipitem></track></audio>
+            </media></sequence></xmeml>
+            """
+        let imported = try ProjectInterchange.read(Data(xml.utf8))
+        let tracks = imported.project.tracks
+        #expect(tracks.map(\.kind) == [.video, .video, .audio])
+        #expect(tracks.map(\.clips.count) == [1, 1, 1])
+        #expect(tracks.map(\.isHidden) == [false, true, false])
+        #expect(tracks.map(\.isMuted) == [false, false, true])
+        // The picture's sound is on the muted track, not joined to it.
+        #expect(tracks[0].clips[0].isAudioDetached)
+        #expect(!imported.report.items.map(\.issue).contains(.disabledClip))
+    }
+
     @Test func importsTheSequenceMarker() {
         #expect(imported.project.markers.map(\.time) == [frames(45)])
         #expect(imported.project.markers.map(\.name) == ["Chapter"])

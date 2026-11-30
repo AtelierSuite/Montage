@@ -26,6 +26,8 @@ struct XMEMLImporter {
     private var settings = ProjectSettings()
     /// The audio clip items made part of a picture's clip, by ID.
     private var mergedAudio: Set<String> = []
+    /// Whether the track being read, or one a nested sequence is on, is turned off.
+    private var isOnDisabledTrack = false
     /// The sequences' and clips' markers, where they fall on the timeline.
     private var markers: [Marker] = []
 
@@ -79,7 +81,8 @@ struct XMEMLImporter {
     /// clip is.
     private mutating func importTracks(of sequence: MarkupElement, base: CMTime, origin: CMTime, lane: Int, window: CMTimeRange?) {
         let rate = Self.frameDuration(of: sequence)
-        let audioItems = (sequence.descendant("media", "audio")?.children("track") ?? []).flatMap { $0.children("clipitem") }
+        let audioItems = (sequence.descendant("media", "audio")?.children("track") ?? []).filter(Self.isEnabled)
+            .flatMap { $0.children("clipitem") }
         let placement = Placement(base: base, origin: origin, rate: rate, window: window)
 
         for marker in sequence.children("marker") {
@@ -108,7 +111,9 @@ struct XMEMLImporter {
     private mutating func importTrack(
         _ track: MarkupElement, kind: Track.Kind, lane: Int, placement: Placement, audioItems: [MarkupElement]
     ) {
-        let isTrackEnabled = track.child("enabled")?.text.uppercased() != "FALSE"
+        let wasOnDisabledTrack = isOnDisabledTrack
+        isOnDisabledTrack = wasOnDisabledTrack || !Self.isEnabled(track)
+        defer { isOnDisabledTrack = wasOnDisabledTrack }
         // The last transition, for a clip that starts inside it.
         var transitionStart: CMTime?
         // Where the last transition put its cut, for a clip that starts inside it.
@@ -124,10 +129,6 @@ struct XMEMLImporter {
                 transitionStart = start
                 transitionCut = Self.cut(of: item, start: start, end: end)
             case "clipitem":
-                guard isTrackEnabled else {
-                    report.add(.disabledClip, clipName: item.child("name")?.text, time: frames(item.child("start")?.text, placement.rate))
-                    continue
-                }
                 // The transition the clip ends inside, if it does.
                 let next = track.children[(index + 1)...].prefix { $0.name != "clipitem" }.first { $0.name == "transitionitem" }
                 let nextCut = next.flatMap { transition in
@@ -146,6 +147,10 @@ struct XMEMLImporter {
                 break
             }
         }
+    }
+
+    private static func isEnabled(_ track: MarkupElement) -> Bool {
+        track.child("enabled")?.text.uppercased() != "FALSE"
     }
 
     // MARK: - Clips
@@ -251,7 +256,8 @@ struct XMEMLImporter {
                          toClip: toClip, clipName: name ?? mediaItem.name)
         }
         if let trimmed = clip.trimmed(to: window) {
-            assembler.add(trimmed, kind: mediaItem.kind == .audio ? .audio : kind, lane: lane, name: name ?? mediaItem.name)
+            assembler.add(trimmed, kind: mediaItem.kind == .audio ? .audio : kind, lane: lane, name: name ?? mediaItem.name,
+                          isOnDisabledTrack: isOnDisabledTrack)
         }
     }
 

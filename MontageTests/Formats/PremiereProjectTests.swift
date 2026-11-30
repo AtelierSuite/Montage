@@ -130,7 +130,10 @@ struct PremiereProjectImportTests {
     }
 
     @Test func laysOutTracksWithTheirClipsAndTrims() throws {
-        #expect(imported.project.tracks.map(\.kind) == [.video, .video, .audio])
+        #expect(imported.project.tracks.map(\.kind) == [.video, .video, .audio, .audio])
+        // A2 is muted in Premiere, and comes in muted.
+        #expect(imported.project.tracks.map(\.isMuted) == [false, false, false, true])
+        #expect(imported.project.tracks[3].clips.map(\.timelineRange) == [CMTimeRange(start: .zero, duration: seconds(1))])
         let interview = try #require(imported.clip("Interview.mov", on: .video))
         #expect(interview.track == 0)
         // A start Premiere leaves out is zero.
@@ -164,7 +167,10 @@ struct PremiereProjectImportTests {
         let interview = try #require(imported.clip("Interview.mov", on: .video)).clip
         #expect(interview.isAudioDetached)
         #expect(interview.volume.keyframes.isEmpty)
-        #expect(imported.clips(of: "Interview.mov").count == 1)
+        // The sound comes in on its own, on the muted track.
+        let sound = try #require(imported.clip("Interview.mov", on: .audio))
+        #expect(imported.project.tracks[sound.track].isMuted)
+        #expect(sound.clip.timelineStart == interview.timelineStart)
     }
 
     @Test func makesOneClipOfAFilesChannelsOnSeveralTracks() throws {
@@ -272,7 +278,8 @@ struct PremiereProjectImportTests {
             	<!-- Media -->
             """)
         let imported = try PremiereFixtures.read(xml)
-        let nested = imported.clips(of: "Music.wav").filter { $0.timelineRange.duration == seconds(1) }
+        let nested = imported.project.tracks.filter { !$0.isMuted }.flatMap(\.clips)
+            .filter { imported.project.mediaItem(id: $0.mediaID)?.name == "Music.wav" && $0.timelineRange.duration == seconds(1) }
         #expect(nested.map(\.timelineStart).sorted() == [.zero, seconds(5)])
     }
 
@@ -477,8 +484,8 @@ struct PremiereProjectImportTests {
 
     @Test func reportsWhatHasNoPlaceInMontage() {
         let notImported = imported.issues(.notImported)
-        // The disabled clip, and the one on the muted track.
-        #expect(notImported.filter { $0 == .disabledClip }.count == 2)
+        // The disabled clip; the one on the muted track comes in muted.
+        #expect(notImported.filter { $0 == .disabledClip }.count == 1)
         #expect(notImported.contains(.generator(name: "Graphic")))
         #expect(!notImported.contains(.setting(name: "Pan")))
         #expect(!notImported.contains(.setting(name: "Anchor point")))
@@ -714,7 +721,7 @@ struct PremiereObjectGraphTests {
             of: "<Clip ObjectRef=\"420\"/>", with: "<Clip ObjectRef=\"410\"/>"
         )
         let imported = try PremiereFixtures.read(xml)
-        #expect(imported.project.tracks.count == 2)
+        #expect(imported.project.tracks.filter { !$0.isMuted }.count == 2)
     }
 }
 
