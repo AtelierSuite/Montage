@@ -31,8 +31,11 @@ extension ProjectEditor {
     /// clips on video tracks, or, with none selected, the cut on a video
     /// track nearest the playhead, if one is near it.
     private var cutsForTransition: [(outgoing: Clip.ID, incoming: Clip.ID)] {
+        cutsForTransition(selecting: selectedClipIDs)
+    }
+
+    private func cutsForTransition(selecting selected: Set<Clip.ID>) -> [(outgoing: Clip.ID, incoming: Clip.ID)] {
         let tracks = project.tracks.indices.filter { project.tracks[$0].kind == .video }
-        let selected = selectedClipIDs
         if !selected.isEmpty {
             return tracks.flatMap { index in
                 let clips = project.tracks[index].clips
@@ -48,6 +51,9 @@ extension ProjectEditor {
     }
 
     var canAddTransition: Bool { !cutsForTransition.isEmpty }
+
+    /// Whether a transition would go on with these clips selected.
+    func canAddTransition(selecting selection: Set<Clip.ID>) -> Bool { !cutsForTransition(selecting: selection).isEmpty }
 
     /// Puts a cross dissolve on each cut `cutsForTransition` finds, a
     /// second long, in place of any there. A lone one is selected.

@@ -54,6 +54,8 @@ final class TimelineState {
     /// where it would go before it's dropped, which is the only time a
     /// drop's own items can be read.
     @ObservationIgnored var draggedMediaIDs: [MediaItem.ID] = []
+    /// The media the library is to show and select, until it has.
+    var revealedMediaID: MediaItem.ID?
 
     /// How far the timeline zooms in and out.
     static let zoomRange = 2.0...2400.0

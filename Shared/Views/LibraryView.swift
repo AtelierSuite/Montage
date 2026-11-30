@@ -18,6 +18,8 @@ struct LibraryView: View {
     @State private var binName = ""
     @AppStorage("Library.Layout") private var layout = LibraryLayout.grid
     @State private var detailsCache = LibraryDetailsCache()
+    /// The item to scroll to, once it's showing.
+    @State private var scrollTarget: MediaItem.ID?
     #if os(macOS)
     /// The item a Shift-click selects from.
     @State private var selectionAnchor: MediaItem.ID?
@@ -51,6 +53,7 @@ struct LibraryView: View {
                 Button("Library.Bin.Save", action: saveBinName)
                 Button("Relink.Cancel", role: .cancel) {}
             }
+            .onChange(of: editor.timeline.revealedMediaID, initial: true) { _, id in reveal(id) }
             .onChange(of: renamingBin) { _, bin in
                 if let bin { binName = bin.name }
             }
@@ -163,6 +166,28 @@ struct LibraryView: View {
 
     /// The items, in a grid or a list.
     private var items: some View {
+        ScrollViewReader { proxy in
+            scrollingItems
+                .onChange(of: scrollTarget, initial: true) { _, id in
+                    guard let id else { return }
+                    withAnimation { proxy.scrollTo(id, anchor: .center) }
+                    scrollTarget = nil
+                }
+        }
+    }
+
+    /// Selects and scrolls to media the timeline asked to reveal, letting go
+    /// of a bin, filters or search that leave it out.
+    private func reveal(_ id: MediaItem.ID?) {
+        guard let id else { return }
+        editor.timeline.revealedMediaID = nil
+        guard editor.project.mediaItem(id: id) != nil else { return }
+        if !shownItems.contains(where: { $0.id == id }) { query = LibraryQuery(order: query.order) }
+        selection = [id]
+        scrollTarget = id
+    }
+
+    private var scrollingItems: some View {
         ScrollView {
             let clipCounts = editor.project.clipCounts
             switch layout {

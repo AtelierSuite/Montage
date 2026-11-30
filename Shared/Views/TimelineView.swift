@@ -20,6 +20,8 @@ import SwiftUI
 ///   or Shift.
 /// - The handles at the ends of selected clips, and of the clip under the
 ///   pointer on a Mac, trim them, in the editor's trim style.
+/// - Right-clicking a clip, or long-pressing one on iOS and letting go
+///   without moving it, brings up its menu.
 /// - Pinching zooms about where the pinch is.
 /// - Media dragged from the library goes where it's dropped.
 /// - With the timeline focused, keys edit: J, K and L shuttle, I and O mark
@@ -83,6 +85,10 @@ struct TimelineView: View {
     /// The track being named, and the name typed for it so far.
     @State private var renamingTrack: Track?
     @State private var trackName = ""
+    #if os(iOS)
+    /// The clip whose menu was last asked for by a long press.
+    @State private var clipMenu: ClipMenuRequest?
+    #endif
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -274,6 +280,9 @@ struct TimelineView: View {
                 .contentShape(.rect)
                 .onTapGesture(coordinateSpace: .named(Self.space)) { tapped(at: $0, layout: layout) }
                 .gesture(moving(layout))
+                #if os(macOS)
+                .contextMenu { clipMenu(for: hoveredClip) }
+                #endif
             TimelineCanvas(
                 layout: layout, origin: origin, media: mediaByID, frames: editor.playback.frames,
                 selected: editor.timeline.selectedClipIDs, selectedTransition: editor.timeline.selectedTransitionID,
@@ -296,6 +305,9 @@ struct TimelineView: View {
             }
         }
         .frame(width: width, height: height, alignment: .topLeading)
+        #if os(iOS)
+        .background { ClipMenuPresenter(request: clipMenu) { editor.clipMenuActions(for: $0) } }
+        #endif
         .overlay(alignment: .topLeading) {
             Playhead(pointsPerSecond: layout.pointsPerSecond)
         }
@@ -375,8 +387,34 @@ struct TimelineView: View {
     private func moving(_ layout: TimelineLayout) -> some UIGestureRecognizerRepresentable {
         LongPressDragGesture(space: Self.viewportSpace) { start, location in
             moveChanged(start: start, to: location, layout: layout)
-        } ended: {
+        } ended: { start, moved in
+            // Let go where it was picked up, a clip brings up its menu.
+            let isStill = !moved && drag != nil && editor.gestureBaseline == editor.project
             endDrag()
+            let point = lanePoint(start)
+            if isStill, let (clip, _) = layout.clip(at: point) {
+                clipMenu = ClipMenuRequest(clipID: clip.id, point: point)
+            }
+        }
+    }
+    #endif
+
+    // MARK: - Clip menu
+
+    #if os(macOS)
+    @ViewBuilder
+    private func clipMenu(for id: Clip.ID?) -> some View {
+        if let id {
+            let sections = editor.clipMenuActions(for: id)
+            ForEach(sections.indices, id: \.self) { index in
+                Section {
+                    ForEach(sections[index]) { action in
+                        Button(action.title, systemImage: action.systemImage, role: action.isDestructive ? .destructive : nil,
+                               action: action.perform)
+                            .disabled(!action.isEnabled)
+                    }
+                }
+            }
         }
     }
     #endif
@@ -881,10 +919,12 @@ private struct PlayheadFollower: View {
 private struct LongPressDragGesture: UIGestureRecognizerRepresentable {
     let space: String
     let changed: (_ start: CGPoint, _ location: CGPoint) -> Void
-    let ended: () -> Void
+    /// Where the press began, and whether the touch moved away from there.
+    let ended: (_ start: CGPoint, _ moved: Bool) -> Void
 
     final class Coordinator {
         var start = CGPoint.zero
+        var moved = false
     }
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
@@ -902,14 +942,73 @@ private struct LongPressDragGesture: UIGestureRecognizerRepresentable {
         switch recognizer.state {
         case .began:
             context.coordinator.start = location
+            context.coordinator.moved = false
             changed(location, location)
         case .changed:
-            changed(context.coordinator.start, location)
-        case .ended, .cancelled, .failed:
-            ended()
+            let start = context.coordinator.start
+            if hypot(location.x - start.x, location.y - start.y) > 8 { context.coordinator.moved = true }
+            changed(start, location)
+        case .ended:
+            ended(context.coordinator.start, context.coordinator.moved)
+        case .cancelled, .failed:
+            ended(context.coordinator.start, true)
         default:
             break
         }
+    }
+}
+
+/// A clip's menu asked for at a point in the lanes. Each request is new,
+/// so asking again for the same clip brings the menu up again.
+private struct ClipMenuRequest: Equatable {
+    let id = UUID()
+    let clipID: Clip.ID
+    let point: CGPoint
+}
+
+/// Brings up a clip's menu as an edit menu at the point it was asked for,
+/// since a long press there already picks clips up to move them.
+private struct ClipMenuPresenter: UIViewRepresentable {
+    let request: ClipMenuRequest?
+    let actions: (Clip.ID) -> [[ClipMenuAction]]
+
+    @MainActor
+    final class Coordinator: NSObject, @MainActor UIEditMenuInteractionDelegate {
+        var shown: UUID?
+        var sections: [[ClipMenuAction]] = []
+        var interaction: UIEditMenuInteraction?
+
+        func editMenuInteraction(
+            _ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+            suggestedActions: [UIMenuElement]
+        ) -> UIMenu? {
+            UIMenu(children: sections.map { section in
+                UIMenu(options: .displayInline, children: section.filter(\.isEnabled).map { action in
+                    UIAction(
+                        title: action.title, image: UIImage(systemName: action.systemImage),
+                        attributes: action.isDestructive ? .destructive : []
+                    ) { _ in action.perform() }
+                })
+            })
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        let interaction = UIEditMenuInteraction(delegate: context.coordinator)
+        view.addInteraction(interaction)
+        context.coordinator.interaction = interaction
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        let coordinator = context.coordinator
+        guard let request, request.id != coordinator.shown else { return }
+        coordinator.shown = request.id
+        coordinator.sections = actions(request.clipID)
+        coordinator.interaction?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: request.point))
     }
 }
 #endif

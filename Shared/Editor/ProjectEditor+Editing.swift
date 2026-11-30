@@ -62,17 +62,22 @@ extension ProjectEditor {
 
     /// The clips Split cuts: the selected clips under the playhead, or every
     /// clip under it if none of those is selected.
-    private var clipsToSplit: Set<Clip.ID> {
+    private var clipsToSplit: Set<Clip.ID> { clipsToSplit(selecting: timeline.selectedClipIDs) }
+
+    private func clipsToSplit(selecting selection: Set<Clip.ID>) -> Set<Clip.ID> {
         let time = playheadFrame
         let minimum = project.minimumClipDuration
         let under = project.tracks.flatMap(\.clips).filter {
             time >= $0.timelineStart + minimum && time <= $0.timelineRange.end - minimum
         }
-        let selected = under.filter { timeline.selectedClipIDs.contains($0.id) }
+        let selected = under.filter { selection.contains($0.id) }
         return Set((selected.isEmpty ? under : selected).map(\.id))
     }
 
     var canSplit: Bool { !clipsToSplit.isEmpty }
+
+    /// Whether Split would cut anything with these clips selected.
+    func canSplit(selecting selection: Set<Clip.ID>) -> Bool { !clipsToSplit(selecting: selection).isEmpty }
 
     /// Cuts the clips under the playhead in two there.
     func splitAtPlayhead() {
@@ -104,8 +109,10 @@ extension ProjectEditor {
 
     // MARK: - Detaching audio
 
-    var canDetachAudio: Bool {
-        selectedClipIDs.contains { project.canDetachAudio(from: $0) }
+    var canDetachAudio: Bool { canDetachAudio(selecting: selectedClipIDs) }
+
+    func canDetachAudio(selecting selection: Set<Clip.ID>) -> Bool {
+        selection.contains { project.canDetachAudio(from: $0) }
     }
 
     /// Splits the sound off each selected video clip that has it, selecting

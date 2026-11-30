@@ -41,6 +41,9 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         inspector.minimumThickness = 240
         inspector.maximumThickness = 360
         splitViewController.splitViewItems = [library, center, inspector]
+        editor.showLibrary = { [weak library] in
+            if library?.isCollapsed == true { library?.animator().isCollapsed = false }
+        }
         splitViewController.splitView.autosaveName = "ProjectWindow"
         window.contentViewController = splitViewController
 
