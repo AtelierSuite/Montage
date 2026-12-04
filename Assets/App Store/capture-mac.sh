@@ -69,6 +69,10 @@ for language in $LANGUAGES; do
     pid=$!
     # Long enough to open, build the composition, stage and show the panel.
     sleep 8
+    # In front, so the window is drawn active: an app started from a shell
+    # isn't allowed to bring itself forward.
+    osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" >/dev/null
+    sleep 2
 
     # The window is known by the size the stage gives it: titles only come
     # through with Screen Recording access, and then say "<project>.montage"
@@ -93,6 +97,11 @@ for language in $LANGUAGES; do
       screencapture -o -l $sheet "$raw_dir/$shot-sheet.png"
       # In points from the window's top-left corner.
       echo "$(( sheet_x - window_x )) $(( sheet_y - window_y ))" > "$raw_dir/$shot-sheet.txt"
+      # Where the system draws the sheet into the project's window, which
+      # then has it already.
+      if cmp -s "$raw_dir/$shot.png" "$raw_dir/$shot-sheet.png"; then
+        rm "$raw_dir/$shot-sheet.png" "$raw_dir/$shot-sheet.txt"
+      fi
     fi
     kill $pid 2>/dev/null || true
     wait $pid 2>/dev/null || true
