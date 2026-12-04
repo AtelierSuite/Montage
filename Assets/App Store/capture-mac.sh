@@ -25,7 +25,7 @@ trap '[[ -n $pid ]] && kill $pid 2>/dev/null; [[ -n $samples ]] && rm -rf "$samp
 # As capture-mac-vm.sh.
 typeset -A PROJECT_NAMES=(en Horizons ja ホライズン)
 typeset -A STAGES=(
-  01-editor "-ScreenshotTime 12 -ScreenshotSelect text"
+  01-editor "-ScreenshotTime 12 -ScreenshotSelect shape"
   02-layers "-ScreenshotTime 127 -ScreenshotSelect image -ScreenshotAppearance dark"
   03-export "-ScreenshotTime 250"
   04-mosaic "-ScreenshotTime 220 -ScreenshotSelect mosaic"

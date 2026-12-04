@@ -32,7 +32,7 @@ APP_PROCESS=MontageScreenshots/Montage.app/Contents/MacOS/Montage
 # what it selects there and whether the window is dark.
 typeset -A PROJECT_NAMES=(en Horizons ja ホライズン)
 typeset -A STAGES=(
-  01-editor "-ScreenshotTime 12 -ScreenshotSelect text"
+  01-editor "-ScreenshotTime 12 -ScreenshotSelect shape"
   02-layers "-ScreenshotTime 127 -ScreenshotSelect image -ScreenshotAppearance dark"
   03-export "-ScreenshotTime 250"
   04-mosaic "-ScreenshotTime 220 -ScreenshotSelect mosaic"

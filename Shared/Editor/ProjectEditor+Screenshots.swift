@@ -4,7 +4,7 @@ import Foundation
 import MontageEngine
 
 /// The App Store screenshots' staging, from `-ScreenshotTime <seconds>` and
-/// `-ScreenshotSelect <text|image|mosaic|narration>`.
+/// `-ScreenshotSelect <text|shape|image|mosaic|narration>`.
 extension ProjectEditor {
     func stageScreenshot() {
         let defaults = UserDefaults.standard
@@ -21,6 +21,7 @@ extension ProjectEditor {
         let match = (kind == "text" ? texts : candidates).first { track, clip in
             switch kind {
             case "text": clip.content.text != nil
+            case "shape": clip.content.shape != nil
             case "image": project.mediaItem(id: clip.mediaID)?.kind == .image
             case "mosaic": clip.effects.contains { if case .mosaic = $0.kind { true } else { false } }
             case "narration": track.kind == .audio && !clip.effects.isEmpty
