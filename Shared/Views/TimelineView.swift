@@ -91,6 +91,16 @@ struct TimelineView: View {
     #endif
     @FocusState private var isFocused: Bool
 
+    /// The App Store screenshots start at the main track and the sound below
+    /// it, past the lanes of titles above.
+    private var initialAnchor: UnitPoint {
+        #if DEBUG
+        UserDefaults.standard.double(forKey: "ScreenshotTime") > 0 ? .bottom : .top
+        #else
+        .top
+        #endif
+    }
+
     var body: some View {
         let layout = TimelineLayout(project: editor.project, pointsPerSecond: editor.timeline.pointsPerSecond)
         ScrollView(.vertical) {
@@ -115,6 +125,7 @@ struct TimelineView: View {
             }
         }
         .scrollBounceBehavior(.basedOnSize, axes: .vertical)
+        .defaultScrollAnchor(initialAnchor, for: .initialOffset)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             viewport = CGSize(width: max(0, size.width - headerWidth), height: size.height)
         }
