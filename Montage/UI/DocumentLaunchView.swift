@@ -50,7 +50,12 @@ struct DocumentLaunchRevealTrigger: View {
     let reveal: DocumentLaunchReveal
 
     var body: some View {
-        DocumentLaunchVisibilityWatcher { reveal.isRevealed = true }
+        DocumentLaunchVisibilityWatcher {
+            reveal.isRevealed = true
+            #if DEBUG
+            ScreenshotDocument.openIfRequested()
+            #endif
+        }
             .frame(width: 1, height: 1)
             .accessibilityHidden(true)
     }
