@@ -17,41 +17,40 @@ final class AppStoreScreenshots: XCTestCase {
         case floatingPreview
         /// The export options.
         case export
-        /// The first clip's mosaic, in the inspector and outlined in the preview.
+        /// The inspector, for the clip the app selected.
+        case inspector
+        /// The selected clip's mosaic, in the inspector and outlined in the preview.
         case mosaic
     }
 
     private struct Shot {
         let name: String
-        /// The project's name, keyed by language.
-        let project: [String: String]
         var stage = Stage.editor
         var isLandscape = false
         /// Where the playhead is put, in seconds.
         var time = 0.0
+        /// The clip the app selects at the playhead: text, image, mosaic or narration.
+        var select: String?
     }
 
-    private static let aquarium = ["en": "Aquarium Day", "ja": "水族館の一日"]
-    private static let farm = ["en": "Farm Visit", "ja": "牧場さんぽ"]
-    private static let reel = ["en": "Dolphin Reel", "ja": "イルカのリール"]
-    private static let barn = ["en": "Barn Close-Up", "ja": "納屋のアップ"]
+    private static let project = ["en": "Horizons", "ja": "ホライズン"]
 
     private static let iPhoneShots = [
-        Shot(name: "01-timeline", project: aquarium, time: 3),
-        Shot(name: "02-library", project: farm, stage: .library),
-        Shot(name: "03-landscape", project: aquarium, isLandscape: true, time: 3),
-        Shot(name: "04-float", project: farm, stage: .floatingPreview, time: 3),
-        Shot(name: "05-export", project: aquarium, stage: .export),
-        Shot(name: "06-mosaic", project: barn, stage: .mosaic, time: 3),
+        Shot(name: "01-timeline", time: 12),
+        Shot(name: "02-library", stage: .library, time: 24),
+        Shot(name: "03-landscape", isLandscape: true, time: 127),
+        Shot(name: "04-float", stage: .floatingPreview, time: 168),
+        Shot(name: "05-export", stage: .export, time: 250),
+        Shot(name: "06-mosaic", stage: .mosaic, time: 220, select: "mosaic"),
     ]
 
     private static let iPadShots = [
-        Shot(name: "01-timeline", project: aquarium, time: 3),
-        Shot(name: "02-farm", project: farm, time: 6),
-        Shot(name: "03-float", project: aquarium, stage: .floatingPreview),
-        Shot(name: "04-export", project: farm, stage: .export),
-        Shot(name: "05-portrait", project: reel, time: 2),
-        Shot(name: "06-mosaic", project: barn, stage: .mosaic, time: 3),
+        Shot(name: "01-timeline", time: 24),
+        Shot(name: "02-layers", time: 127, select: "image"),
+        Shot(name: "03-float", stage: .floatingPreview, time: 168),
+        Shot(name: "04-export", stage: .export, time: 250),
+        Shot(name: "05-titles", stage: .inspector, time: 12, select: "text"),
+        Shot(name: "06-mosaic", stage: .mosaic, time: 220, select: "mosaic"),
     ]
 
     private var directory: URL!
@@ -74,8 +73,10 @@ final class AppStoreScreenshots: XCTestCase {
         let shots = UIDevice.current.userInterfaceIdiom == .pad ? Self.iPadShots : Self.iPhoneShots
         for shot in shots {
             XCUIDevice.shared.orientation = shot.isLandscape ? .landscapeLeft : .portrait
-            launch(at: shot.time)
-            open(try XCTUnwrap(shot.project[language]))
+            let name = try XCTUnwrap(Self.project[language])
+            launch(name, at: shot.time, selecting: shot.select)
+            // The still is where the app stages the shot's playhead and selection.
+            _ = app.otherElements["screenshotStill"].waitForExistence(timeout: 20)
             stage(shot.stage)
             // The still standing in for the preview, where it isn't covered.
             _ = app.otherElements["screenshotStill"].waitForExistence(timeout: 20)
@@ -93,32 +94,17 @@ final class AppStoreScreenshots: XCTestCase {
 
     // MARK: - Steps
 
-    /// The simulator can't play a project, so the preview shows a still of
-    /// it instead (see `ScreenshotStill`), at the time asked for.
-    private func launch(at time: Double) {
+    /// Opened by the app itself (see `ScreenshotDocument`), with a still in
+    /// place of the preview (see `ScreenshotStill`), as the simulator can't
+    /// list the app's files or play a project.
+    private func launch(_ name: String, at time: Double, selecting select: String?) {
         app = XCUIApplication()
         let locale = language == "ja" ? "ja_JP" : "en_US"
         app.launchArguments += ["-AppleLanguages", "(\(language))", "-AppleLocale", locale]
+        app.launchArguments += ["-ScreenshotOpen", "\(name).montage"]
         app.launchArguments += ["-ScreenshotStill", "YES", "-ScreenshotTime", "\(time)"]
+        if let select { app.launchArguments += ["-ScreenshotSelect", select] }
         app.launch()
-    }
-
-    /// Opens a project from the app's folder in the document browser.
-    private func open(_ name: String) {
-        let browse = app.buttons[language == "ja" ? "ブラウズ" : "Browse"].firstMatch
-        if browse.waitForExistence(timeout: 15), !browse.isSelected {
-            browse.tap()
-        }
-
-        // The cell, not its name: a tap on the name label does not open the file.
-        let file = app.collectionViews.cells.containing(.staticText, identifier: name).firstMatch
-        XCTAssertTrue(file.waitForExistence(timeout: 10), "\(name) is not in the browser")
-        // On iPhone the browser starts as a sheet that only shows its first row.
-        if !file.isHittable {
-            app.collectionViews.firstMatch.swipeUp()
-        }
-        file.tap()
-
         XCTAssertTrue(app.buttons["more"].waitForExistence(timeout: 20), "\(name) never opened")
         // The library's thumbnails and the timeline come in after the editor.
         Thread.sleep(forTimeInterval: 2)
@@ -138,36 +124,26 @@ final class AppStoreScreenshots: XCTestCase {
             // With the formats open: MP4 and AVI.
             let format = localized("Format", "フォーマット")
             tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", format)))
+        case .inspector:
+            hideSidebar()
+            tap(app.buttons["slider.horizontal.3"])
         case .mosaic:
-            // On the iPad, the library out of the way, leaving the preview
-            // room beside the inspector.
-            let hideSidebar = app.buttons.matching(
-                NSPredicate(format: "label IN %@", ["Hide Sidebar", "サイドバーを非表示", "サイドバーを隠す"])
-            ).firstMatch
-            if hideSidebar.exists {
-                hideSidebar.tap()
-            }
-            // The clips aren't elements of their own, so the first is tapped
-            // where it starts, just past the first track's header.
-            let header = app.staticTexts[localized("Video", "ビデオ")].firstMatch
-            XCTAssertTrue(header.waitForExistence(timeout: 5), "no video track")
-            header.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: 60, dy: 0)).tap()
+            hideSidebar()
             tap(app.buttons["slider.horizontal.3"])
             // Down the inspector, whose rows come into being as they scroll
-            // into view, to the mosaic's mask, to edit it in the preview.
+            // into view, to the mosaic's mask, already being edited in the preview.
             let inspector = app.collectionViews.containing(
                 NSPredicate(format: "label == %@", localized("Keyframes", "キーフレーム"))
             ).firstMatch
             XCTAssertTrue(inspector.waitForExistence(timeout: 5), "no inspector")
             let editInPreview = app.switches[localized("Edit in Preview", "プレビューで編集")].firstMatch
-            inspector.swipeUp(velocity: .slow)
-            for _ in 0..<8 where !(editInPreview.exists && editInPreview.isHittable) {
-                inspector.swipeUp(velocity: .slow)
+            // By its right edge, clear of the sliders, which take a swipe as their own.
+            let bottom = inspector.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.85))
+            let top = inspector.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.2))
+            for _ in 0..<20 where !(editInPreview.exists && editInPreview.isHittable) {
+                bottom.press(forDuration: 0.05, thenDragTo: top)
             }
-            // On the switch itself, at the row's end: a tap on its label
-            // doesn't turn it.
             XCTAssertTrue(editInPreview.exists, "no mask to edit")
-            editInPreview.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
             // On the iPhone, where the inspector is a sheet the swipes pulled
             // up over the preview, back down to half the screen, by its top
             // edge, just below the status bar.
@@ -188,6 +164,17 @@ final class AppStoreScreenshots: XCTestCase {
                     withVelocity: .slow, thenHoldForDuration: 0.3
                 )
             }
+        }
+    }
+
+    /// On the iPad, the library out of the way, leaving the preview room
+    /// beside the inspector.
+    private func hideSidebar() {
+        let hideSidebar = app.buttons.matching(
+            NSPredicate(format: "label IN %@", ["Hide Sidebar", "サイドバーを非表示", "サイドバーを隠す"])
+        ).firstMatch
+        if hideSidebar.exists {
+            hideSidebar.tap()
         }
     }
 
