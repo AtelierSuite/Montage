@@ -3,8 +3,9 @@
 # Usage: ./capture.sh [languages...]   (defaults to en ja)
 #        DEVICES=iPad ./capture.sh    (defaults to both iPhone and iPad)
 #        SIMULATOR_PREFIX=…          (names the simulators; "Montage Screenshots")
+#        IPHONE_UDID=… IPAD_UDID=…   (uses existing simulators instead)
 #
-# Each run seeds the app with the projects from samples.py, then the
+# Each run seeds the app with the Horizons sample (Assets/Sample), then the
 # AppStoreScreenshots UI test opens them and writes the captures. Run
 # compose.swift afterwards to frame them.
 set -e
@@ -25,7 +26,11 @@ RUNTIME=${RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-27-0}
 # MARK: - Simulators
 
 simulator() {
-  local name="$SIMULATOR_PREFIX $1" udid
+  local name="$SIMULATOR_PREFIX $1" udid override=${(U)1}_UDID
+  if [[ -n ${(P)override} ]]; then
+    echo ${(P)override}
+    return
+  fi
   # The whole name, as simctl lists it after its indent, so a simulator whose
   # name only ends with this one is never taken for it.
   udid=$(xcrun simctl list devices available | grep -F -- "    $name (" | head -1 | grep -oE '[0-9A-F-]{36}' || true)
@@ -65,6 +70,14 @@ xcodebuild build-for-testing -project "$PROJECT_DIR/Montage.xcodeproj" -scheme M
 APP=$DERIVED_DATA/Build/Products/Debug-iphonesimulator/Montage.app
 XCTESTRUN=$(ls $DERIVED_DATA/Build/Products/*.xctestrun | head -1)
 
+# The sample, named for each language, made once before the devices run side by side.
+SAMPLES=$(mktemp -d /tmp/montage-samples.XXXXXX)
+typeset -A PROJECT_NAMES=(en Horizons ja ホライズン)
+for language in $LANGUAGES; do
+  mkdir -p $SAMPLES/$language
+  "$PROJECT_DIR/Assets/Sample/build.sh" $language "$SAMPLES/$language/$PROJECT_NAMES[$language].montage" >/dev/null
+done
+
 # UI tests on a freshly booted simulator now and then miss a tap, so a failed run
 # is given one more go.
 # Usage: run_test <udid> <language> <directory>
@@ -99,11 +112,9 @@ capture() {
     xcrun simctl uninstall $udid $BUNDLE_ID 2>/dev/null || true
     xcrun simctl install $udid $APP
 
-    samples="$(python3 "$SCRIPT_DIR/samples.py" $device $language)"
     documents="$(xcrun simctl get_app_container $udid $BUNDLE_ID data)/Documents"
     mkdir -p "$documents"
-    cp -R "$samples/"* "$documents/"
-    rm -r "$samples"
+    cp -cR "$SAMPLES/$language/"* "$documents/"
     # Match the file times in the browser to the 9:41 status bar.
     touch -t 202610240915 "$documents/"*
 
@@ -125,4 +136,5 @@ failed=0
 for pid in $pids; do
   wait $pid || failed=1
 done
+rm -rf $SAMPLES
 exit $failed

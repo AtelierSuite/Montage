@@ -10,21 +10,44 @@ import SwiftUI
 /// (see `Assets/App Store/capture.sh`): it stands in over the preview once
 /// playback has failed, rendering the frame at the playhead from the same
 /// composition the player was given. `-ScreenshotTime <seconds>` moves the
-/// playhead there first. Anywhere else it draws nothing.
+/// playhead there first, and `-ScreenshotSelect` picks a clip there. Anywhere else it draws nothing.
 struct ScreenshotStill: View {
     let playback: PlaybackController
 
     var body: some View {
         #if DEBUG
-        if UserDefaults.standard.bool(forKey: "ScreenshotStill"), playback.playbackError != nil {
-            Still(playback: playback)
+        if UserDefaults.standard.bool(forKey: "ScreenshotStill") {
+            if playback.playbackError != nil {
+                Still(playback: playback)
+            } else {
+                Playing(playback: playback)
+            }
         }
         #endif
     }
 }
 
 #if DEBUG
+/// Where the simulator can play the project after all, staged once the
+/// composition is in, and named for the screenshot test as the still is.
+private struct Playing: View {
+    @Environment(ProjectEditor.self) private var editor: ProjectEditor?
+    let playback: PlaybackController
+
+    var body: some View {
+        let isReady = playback.composition != nil
+        Color.clear
+            .allowsHitTesting(false)
+            .accessibilityElement()
+            .accessibilityIdentifier(isReady ? "screenshotStill" : "")
+            .task(id: isReady) {
+                if isReady { editor?.stageScreenshot() }
+            }
+    }
+}
+
 private struct Still: View {
+    @Environment(ProjectEditor.self) private var editor: ProjectEditor?
     let playback: PlaybackController
     @State private var image: CGImage?
 
@@ -41,10 +64,7 @@ private struct Still: View {
             // Named once the still is in, for the screenshot test to wait on.
             .accessibilityElement()
             .accessibilityIdentifier(image == nil ? "" : "screenshotStill")
-            .onAppear {
-                let seconds = UserDefaults.standard.double(forKey: "ScreenshotTime")
-                if seconds > 0 { playback.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
-            }
+            .onAppear { editor?.stageScreenshot() }
             .task(id: frame) { await render() }
     }
 

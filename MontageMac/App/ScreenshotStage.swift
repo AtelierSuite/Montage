@@ -4,7 +4,8 @@ import CoreMedia
 
 /// Sets the scene for an App Store screenshot, driven by
 /// `Assets/App Store/capture-mac.sh`, which opens a sample project with
-/// `-ScreenshotStage <name>` and captures the windows once it is ready.
+/// `-ScreenshotStage <name>`, `-ScreenshotTime`, `-ScreenshotSelect` and
+/// `-ScreenshotAppearance`, and captures the windows once it is ready.
 ///
 /// Debug builds only: everything here is for the screenshots, and is never
 /// meant to run for anyone else.
@@ -30,28 +31,9 @@ enum ScreenshotStage {
             window.setFrame(NSRect(origin: NSPoint(x: visible.minX + 20, y: visible.maxY - windowSize.height - 20),
                                    size: windowSize), display: true)
         }
-        NSApp.appearance = NSAppearance(named: name == "02-farm" ? .darkAqua : .aqua)
-
-        // Where the playhead stands: over the inset in each project.
-        let playback = document.editor.playback
-        switch name {
-        case "01-aquarium", "03-export", "04-mosaic": playback.seek(to: CMTime(value: 3, timescale: 1))
-        case "02-farm": playback.seek(to: CMTime(value: 6, timescale: 1))
-        default: break
-        }
-        // The inset selected, so the inspector shows its settings rather
-        // than standing empty. It is the one clip on the second track.
-        let tracks = document.editor.project.tracks
-        if name == "04-mosaic" {
-            // The clip with the mosaic, its mask outlined in the preview.
-            if let clip = tracks.first?.clips.first,
-               let mosaic = clip.effects.first(where: { if case .mosaic = $0.kind { true } else { false } }) {
-                document.editor.select(clip.id)
-                document.editor.timeline.editedMaskEffectID = mosaic.id
-            }
-        } else if tracks.count > 1, let inset = tracks[1].clips.first {
-            document.editor.select(inset.id)
-        }
+        let isDark = UserDefaults.standard.string(forKey: "ScreenshotAppearance") == "dark"
+        NSApp.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        document.editor.stageScreenshot()
 
         // In front, so the window is drawn active, once the media has loaded.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -70,10 +52,10 @@ enum ScreenshotStage {
                     MainActor.assumeIsolated { retitle(window, title) }
                 }
             }
-            if name == "03-export" {
+            if name.hasSuffix("export") {
                 windowController.exportMovie(nil)
             }
-            if name == "04-mosaic", let content = window.contentView {
+            if name.hasSuffix("mosaic"), let content = window.contentView {
                 scrollInspectorToEnd(in: content)
             }
         }

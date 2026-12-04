@@ -83,94 +83,70 @@ let accent = color(0xA8182C)
 let gradientTop = accent
 let gradientBottom = accent.blended(withFraction: 0.35, of: .black)!
 
-let timelineCopy = [
-    "en": Copy(header: "Edit on every track", caption: "Layer video and audio on a multi-track timeline"),
-    "ja": Copy(header: "トラックを重ねて編集", caption: "映像も音声も、マルチトラックのタイムラインで"),
-]
 let floatCopy = [
-    "en": Copy(header: "Picture-in-picture preview", caption: "Float the preview and give the timeline the room"),
-    "ja": Copy(header: "ピクチャ・イン・ピクチャ", caption: "プレビューを浮かせて、タイムラインを広く"),
+    "en": Copy(header: "Float the preview", caption: "Let the timeline fill the screen as you edit"),
+    "ja": Copy(header: "プレビューを浮かべて表示", caption: "タイムラインを画面いっぱいに広げて編集できる"),
 ]
 let exportCopy = [
-    "en": Copy(header: "Export to MP4 or AVI", caption: "Pick the codec, size, frame rate and quality"),
-    "ja": Copy(header: "MP4にもAVIにも書き出し", caption: "コーデック・解像度・フレームレート・画質を選んで"),
+    "en": Copy(header: "Export and share", caption: "Set MP4 or AVI, H.264 or HEVC, frame rate and quality"),
+    "ja": Copy(header: "書き出しを細かく選べる", caption: "MP4やAVI、H.264/HEVCや解像度を指定"),
 ]
 let mosaicCopy = [
-    "en": Copy(header: "Hide what shouldn't show", caption: "Pixelate, blur or cover just part of the picture"),
-    "ja": Copy(header: "映したくない所にモザイク", caption: "ピクセル化もぼかしも、マスクで一部分だけに"),
+    "en": Copy(header: "Hide details with a mask", caption: "Pixelate, blur or checkerboard just the area you pick"),
+    "ja": Copy(header: "見せたくない部分だけ隠す", caption: "マスクの範囲だけモザイクやぼかしをかけられる"),
 ]
 
 let iPhoneScreenshots = [
-    Screenshot(name: "01-timeline", copy: timelineCopy),
-    Screenshot(
-        name: "02-library",
-        copy: [
-            "en": Copy(header: "Your clips, at a glance", caption: "Every clip in the library, with its length"),
-            "ja": Copy(header: "素材をひと目で", caption: "読み込んだクリップを、長さと一緒に一覧"),
-        ]
-    ),
-    Screenshot(
-        name: "03-landscape",
-        copy: [
-            "en": Copy(header: "Turn sideways for more", caption: "Library, preview and timeline side by side"),
-            "ja": Copy(header: "横向きで、広々と", caption: "ライブラリもプレビューもタイムラインも並べて"),
-        ]
-    ),
+    Screenshot(name: "01-timeline", copy: [
+            "en": Copy(header: "A real timeline on iPhone", caption: "Preview up top, video and audio tracks right below"),
+            "ja": Copy(header: "映像も音も、iPhoneで", caption: "縦持ちのまま映像と音のトラックを重ねて編集"),
+        ]),
+    Screenshot(name: "02-library", copy: [
+            "en": Copy(header: "Every clip in its place", caption: "File scenes and sound into bins with each length shown"),
+            "ja": Copy(header: "必要な素材がすぐ見つかる", caption: "映像も音もビンごとに整理、長さもひと目でわかる"),
+        ]),
+    Screenshot(name: "03-landscape", copy: [
+            "en": Copy(header: "Turn your phone sideways", caption: "Spread out the library, preview and timeline"),
+            "ja": Copy(header: "横向きなら、もっと広い", caption: "素材一覧とプレビュー、タイムラインを並べて表示"),
+        ]),
     Screenshot(name: "04-float", copy: floatCopy),
     Screenshot(name: "05-export", copy: exportCopy),
     Screenshot(name: "06-mosaic", copy: mosaicCopy),
 ]
 
 let iPadScreenshots = [
-    Screenshot(
-        name: "01-timeline",
-        copy: [
-            "en": Copy(header: "A big screen for big edits", caption: "Library, preview and timeline, all at once"),
-            "ja": Copy(header: "大きな画面で、思いきり編集", caption: "ライブラリ・プレビュー・タイムラインをひと目で"),
-        ]
-    ),
-    Screenshot(
-        name: "02-farm",
-        copy: [
-            "en": Copy(header: "Picture over picture", caption: "Stack clips on tracks to layer one over another"),
-            "ja": Copy(header: "映像に映像を重ねて", caption: "トラックを重ねて、クリップを上に配置"),
-        ]
-    ),
+    Screenshot(name: "01-timeline", copy: [
+            "en": Copy(header: "Stretch out on iPad", caption: "Work with a clip sidebar, preview and tall timeline"),
+            "ja": Copy(header: "iPadでのびのび編集", caption: "素材とプレビュー、縦に広いタイムラインを一画面に"),
+        ]),
+    Screenshot(name: "02-layers", copy: [
+            "en": Copy(header: "Build scenes in layers", caption: "Stack images, titles and captions on separate tracks"),
+            "ja": Copy(header: "映像の上に、重ねて演出", caption: "画像や見出し、字幕を別トラックで組み合わせられる"),
+        ]),
     Screenshot(name: "03-float", copy: floatCopy),
     Screenshot(name: "04-export", copy: exportCopy),
-    Screenshot(
-        name: "05-portrait",
-        copy: [
-            "en": Copy(header: "Wide or tall", caption: "Vertical videos for sharing, as easily as wide ones"),
-            "ja": Copy(header: "横長も、縦長も", caption: "シェア用の縦長動画も、横長と同じように"),
-        ]
-    ),
+    Screenshot(name: "05-titles", copy: [
+            "en": Copy(header: "Style and keyframe titles", caption: "Adjust fonts, gradients, outlines, shadows and spacing"),
+            "ja": Copy(header: "文字を思いどおりに整える", caption: "書体や縁取り、影、字間まで調整して動きもつけられる"),
+        ]),
     Screenshot(name: "06-mosaic", copy: mosaicCopy),
 ]
 
 let macScreenshots = [
-    Screenshot(
-        name: "01-aquarium",
-        copy: [
-            "en": Copy(header: "Video editing, made for the Mac", caption: "Library, preview and timeline in one window"),
-            "ja": Copy(header: "Macのための動画編集", caption: "ライブラリ・プレビュー・タイムラインをひとつのウインドウに"),
-        ]
-    ),
-    Screenshot(
-        name: "02-farm",
-        copy: [
-            "en": Copy(header: "Layer by layer", caption: "Picture over picture, with sound on tracks of its own"),
-            "ja": Copy(header: "レイヤーを重ねて", caption: "映像に映像を、音声は専用のトラックに"),
-        ]
-    ),
-    Screenshot(
-        name: "03-export",
-        copy: [
-            "en": Copy(header: "Export to MP4 or AVI", caption: "H.264, HEVC or Motion JPEG, at the size and quality you choose"),
-            "ja": Copy(header: "MP4にもAVIにも書き出し", caption: "H.264・HEVC・Motion JPEGを、好きなサイズと画質で"),
-        ]
-    ),
+    Screenshot(name: "01-editor", copy: [
+            "en": Copy(header: "At home on the Mac", caption: "One window for clips, preview, tracks and inspector"),
+            "ja": Copy(header: "Macになじむ使い心地", caption: "素材、プレビュー、タイムライン、設定を1画面に"),
+        ]),
+    Screenshot(name: "02-layers", copy: [
+            "en": Copy(header: "Place and blend layers", caption: "Set position, scale, rotation, opacity and blend mode"),
+            "ja": Copy(header: "画像の配置も合成も細かく", caption: "位置や大きさ、回転、不透明度と描画モードを調整"),
+        ]),
+    Screenshot(name: "03-export", copy: exportCopy),
     Screenshot(name: "04-mosaic", copy: mosaicCopy),
+    Screenshot(name: "05-audio", copy: [
+            "en": Copy(header: "Shape your sound", caption: "Mix tracks with EQ, reverb, gain, pan and delay"),
+            "ja": Copy(header: "音の仕上げまでこの中で", caption: "波形を見ながらEQやリバーブ、音量、パンを調整"),
+        ]),
 ]
 
 // MARK: - Text

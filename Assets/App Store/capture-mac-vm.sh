@@ -28,10 +28,17 @@ WORK=$(mktemp -d /tmp/montage-mac-vm-screenshots.XXXXXX)
 REMOTE='$HOME/MontageScreenshots'
 APP_PROCESS=MontageScreenshots/Montage.app/Contents/MacOS/Montage
 
-# Each shot: name, then the sample it opens, by language.
-typeset -A EN_PROJECTS=(01-aquarium "Aquarium Day" 02-farm "Farm Visit" 03-export "Aquarium Day" 04-mosaic "Barn Close-Up")
-typeset -A JA_PROJECTS=(01-aquarium "水族館の一日" 02-farm "牧場さんぽ" 03-export "水族館の一日" 04-mosaic "納屋のアップ")
-SHOTS=(01-aquarium 02-farm 03-export 04-mosaic)
+# Every shot opens the Horizons sample; each says where the playhead stands,
+# what it selects there and whether the window is dark.
+typeset -A PROJECT_NAMES=(en Horizons ja ホライズン)
+typeset -A STAGES=(
+  01-editor "-ScreenshotTime 12 -ScreenshotSelect shape"
+  02-layers "-ScreenshotTime 127 -ScreenshotSelect image -ScreenshotAppearance dark"
+  03-export "-ScreenshotTime 250"
+  04-mosaic "-ScreenshotTime 220 -ScreenshotSelect mosaic"
+  05-audio "-ScreenshotTime 72.8 -ScreenshotSelect narration -ScreenshotAppearance dark"
+)
+SHOTS=(01-editor 02-layers 03-export 04-mosaic 05-audio)
 
 # MARK: - The VM
 
@@ -120,11 +127,12 @@ typeset -A sent_media
 for language in $LANGUAGES; do
   raw_dir="$SCRIPT_DIR/Raw/Mac/$language"
   mkdir -p "$raw_dir"
-  samples="$(python3 "$SCRIPT_DIR/samples.py" Mac $language)"
+  samples=$(mktemp -d $WORK/samples.XXXXXX)
+  "$PROJECT_DIR/Assets/Sample/build.sh" $language "$samples/$PROJECT_NAMES[$language].montage" >/dev/null
   locale=$([[ $language == ja ]] && echo ja_JP || echo en_US)
 
   for shot in $SHOTS; do
-    project=$([[ $language == ja ]] && echo $JA_PROJECTS[$shot] || echo $EN_PROJECTS[$shot])
+    project=$PROJECT_NAMES[$language]
     package="$samples/$project.montage"
 
     # The media goes in once, shared by every project and language; each shot
@@ -145,7 +153,7 @@ for language in $LANGUAGES; do
 
     # Opened through LaunchServices, so the app belongs to the logged-in session
     # rather than to prlctl exec's, which ends as soon as the call does.
-    vm "$REMOTE/vmtool park-pointer; open -n -a \"$REMOTE/Montage.app\" \"$copy\" --args -ScreenshotStage $shot \
+    vm "$REMOTE/vmtool park-pointer; open -n -a \"$REMOTE/Montage.app\" \"$copy\" --args -ScreenshotStage $shot ${=STAGES[$shot]} \
       -AppleLanguages \"($language)\" -AppleLocale $locale \
       -NSNavPanelExpandedStateForSaveMode NO -NSNavLastRootDirectory \"$REMOTE/work/$shot\" \
       -ApplePersistenceIgnoreState YES -NSQuitAlwaysKeepsWindows NO"
