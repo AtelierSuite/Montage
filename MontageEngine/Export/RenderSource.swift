@@ -37,13 +37,14 @@ public struct RenderSource: @unchecked Sendable {
     }
 
     /// The project as preview plays it: the very composition, video
-    /// composition and audio mix the player is given.
+    /// composition and audio mix the player is given, ending where preview
+    /// stops, so an effect tail ringing on past the last clip is cut there.
     public init(_ built: BuiltComposition) {
         self.init(
             asset: built.composition, videoComposition: built.videoComposition, audioMix: built.audioMix,
             renderSize: built.videoComposition?.renderSize ?? built.project.settings.renderSize,
             frameDuration: built.project.settings.frameDuration,
-            timeRange: CMTimeRange(start: .zero, duration: built.duration)
+            timeRange: CMTimeRange(start: .zero, duration: min(built.duration, built.project.duration))
         )
     }
 

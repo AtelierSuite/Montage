@@ -349,6 +349,35 @@
         }
       }
     },
+    "Interchange.Error.TooLarge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This project file is too large to import once uncompressed."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプロジェクトファイルは展開すると大きすぎるため、読み込めません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此项目文件解压后过大，无法导入。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此專案檔案解壓縮後過大，無法輸入。"
+          }
+        }
+      }
+    },
     "Interchange.Error.Unreadable" : {
       "extractionState" : "manual",
       "localizations" : {

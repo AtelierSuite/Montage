@@ -140,6 +140,30 @@ struct FCPXMLExportTests {
         #expect(imported.report.items.map(\.issue) == [.unsupportedEffect(name: "Glow")])
     }
 
+    @Test func roundTripsEffectMasks() throws {
+        var project = sampleProject()
+        var pixellate = Mosaic()
+        pixellate.style = .pixelate
+        var checkerboard = Mosaic()
+        checkerboard.style = .checkerboard
+        let face = Mask(.ellipse, center: CGPoint(x: 0.3, y: 0.4), size: CGSize(width: 0.2, height: 0.25), feather: 0.02)
+        let box = Mask(.rectangle, isInverted: true)
+        let clipID = project.tracks[0].clips[0].id
+        project.updateClip(clipID) {
+            $0.effects = [
+                Effect(.mosaic(pixellate), mask: face),
+                Effect(.mosaic(checkerboard), mask: box),
+                Effect(.colorCorrection(ColorCorrection()), mask: face),
+                Effect(.mosaic(pixellate)),
+            ]
+        }
+        #expect(ProjectInterchange.maskedEffectsInFCPXML(in: project).count == 3)
+        let imported = try ProjectInterchange.read(export(project))
+        let effects = imported.project.tracks[0].clips[0].effects
+        #expect(effects.map(\.mask) == [face, box, face, nil])
+        #expect(effects.prefix(3).map(\.kind) == project.tracks[0].clips[0].effects.prefix(3).map(\.kind))
+    }
+
     private func expectClose(_ a: Animatable<Double>, _ b: Animatable<Double>, sourceLocation: SourceLocation = #_sourceLocation) {
         #expect(abs(a.value - b.value) < 0.00001, sourceLocation: sourceLocation)
         #expect(a.keyframes.map(\.time) == b.keyframes.map(\.time), sourceLocation: sourceLocation)

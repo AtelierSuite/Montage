@@ -122,6 +122,8 @@ final class ProjectEditor {
     /// Called after a change that isn't an undo step, as when stale
     /// bookmarks are made again, for the document to know to save it.
     @ObservationIgnored var onAmend: () -> Void = {}
+    /// Brings the library into sight, where it can be hidden, to reveal media.
+    @ObservationIgnored var showLibrary: () -> Void = {}
     /// Fresh bookmarks made, since last asked, for media found through stale
     /// ones, by the stale bookmark: the document's media store's.
     @ObservationIgnored var takeRefreshedBookmarks: () -> [Data: Data] = { [:] }

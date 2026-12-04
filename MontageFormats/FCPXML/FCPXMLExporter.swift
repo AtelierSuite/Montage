@@ -349,14 +349,17 @@ struct FCPXMLExporter {
             let amount = MarkupElement("param", [("name", "Amount"), ("value", Self.decimal(written(mosaic.scale.value)))],
                                        children: param("Amount", mosaic.scale, local: local) { Self.decimal(written($0)) }
                                            .first?.children ?? [])
+            // Final Cut has no mask to match, so Montage's own copy carries it.
+            let data = effect.mask == nil ? nil : EffectMapping.montageData(for: effect)
+                .map { MarkupElement("data", [("key", EffectMapping.montageDataKey)], text: $0) }
             return MarkupElement("filter-video", [("ref", ref), ("name", isBlur ? "Gaussian Blur" : "Pixellate"), ("enabled", enabled)],
-                                 children: [amount])
+                                 children: [data].compactMap { $0 } + [amount])
         case .colorCorrection(let correction):
             // Final Cut's Color Adjustments, with the sliders it shares with
             // Montage, and Montage's own correction beside them for the rest.
             let ref = resources.add(effect: "Color Adjustments", uid: EffectMapping.fcpColorAdjustmentsUID)
             var children = [MarkupElement("data", [("key", "effectConfig")], text: EffectMapping.fcpColorAdjustmentsConfig)]
-            if let data = EffectMapping.montageData(for: effect.kind) {
+            if let data = EffectMapping.montageData(for: effect) {
                 children.append(MarkupElement("data", [("key", EffectMapping.montageDataKey)], text: data))
             }
             children += EffectMapping.fcpColorAdjustments(for: correction).map { slider in
@@ -366,7 +369,7 @@ struct FCPXMLExporter {
             return MarkupElement("filter-video", [("ref", ref), ("name", "Color Adjustments"), ("enabled", enabled)],
                                  children: children)
         default:
-            guard let data = EffectMapping.montageData(for: effect.kind) else { return nil }
+            guard let data = EffectMapping.montageData(for: effect) else { return nil }
             let type = Self.typeName(effect.kind)
             let ref = resources.add(effect: "Montage \(type)", uid: EffectMapping.montageUIDPrefix + type)
             return MarkupElement(effect.kind.isVideo ? "filter-video" : "filter-audio",

@@ -378,6 +378,35 @@
         }
       }
     },
+    "Action.HideTrack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Track"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トラックを非表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏轨道"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隱藏軌道"
+          }
+        }
+      }
+    },
     "Action.ImportMedia" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -519,6 +548,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移至素材箱"
+          }
+        }
+      }
+    },
+    "Action.MuteTrack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute Track"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トラックをミュート"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "静音轨道"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "靜音軌道"
           }
         }
       }
@@ -813,6 +871,35 @@
         }
       }
     },
+    "Action.ShowTrack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Track"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トラックを表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示轨道"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示軌道"
+          }
+        }
+      }
+    },
     "Action.Split" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -867,6 +954,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "修剪片段"
+          }
+        }
+      }
+    },
+    "Action.UnmuteTrack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unmute Track"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トラックのミュートを解除"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消静音轨道"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消靜音軌道"
           }
         }
       }
@@ -2417,13 +2533,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "An EDL holds one video track and two channels of sound, with no text or shapes, so %lld clip was left out."
+                  "value" : "An EDL holds one video track and two channels of sound, with no text or shapes, and hidden and muted tracks don’t go out, so %lld clip was left out."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "An EDL holds one video track and two channels of sound, with no text or shapes, so %lld clips were left out."
+                  "value" : "An EDL holds one video track and two channels of sound, with no text or shapes, and hidden and muted tracks don’t go out, so %lld clips were left out."
                 }
               }
             }
@@ -2432,19 +2548,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EDLにはビデオトラック1本と2チャンネル分のオーディオしか入らず、テキストや図形も入らないため、%lld 個のクリップが除外されました。"
+            "value" : "EDLにはビデオトラック1本と2チャンネル分のオーディオしか入らず、テキストや図形、非表示やミュートのトラックも書き出されないため、%lld 個のクリップが除外されました。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EDL 只能容纳一条视频轨道和两个声道的音频，且不能包含文本或形状，因此 %lld 个剪辑已被略去。"
+            "value" : "EDL 只能容纳一条视频轨道和两个声道的音频，且不能包含文本或形状，隐藏或静音的轨道也不会导出，因此 %lld 个剪辑已被略去。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "EDL 只能容納一條視訊軌道和兩個聲道的音訊，且無法包含文字或形狀，因此 %lld 個剪輯片段已被略去。"
+            "value" : "EDL 只能容納一條視訊軌道和兩個聲道的音訊，且無法包含文字或形狀，隱藏或靜音的軌道也不會輸出，因此 %lld 個剪輯片段已被略去。"
           }
         }
       }
@@ -4313,6 +4429,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 個形狀或空白文字剪輯片段無法寫入 FCPXML，已被略去。"
+          }
+        }
+      }
+    },
+    "FCPXMLExport.Masks.Message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld effect has a mask Final Cut Pro can’t read, so it applies to the whole picture there."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld effects have masks Final Cut Pro can’t read, so they apply to the whole picture there."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 個のエフェクトのマスクはFinal Cut Proで読み込めないため、画面全体に適用されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个效果的遮罩无法被 Final Cut Pro 读取，因此会应用于整个画面。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 個效果的遮罩無法被 Final Cut Pro 讀取，因此會套用至整個畫面。"
           }
         }
       }
@@ -6467,6 +6624,35 @@
         }
       }
     },
+    "Inspector.Keyframe.Add.Named" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add %@ Keyframe"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のキーフレームを追加"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加%@关键帧"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加入%@關鍵影格"
+          }
+        }
+      }
+    },
     "Inspector.Keyframe.Remove" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6492,6 +6678,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移除關鍵影格"
+          }
+        }
+      }
+    },
+    "Inspector.Keyframe.Remove.Named" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@ Keyframe"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@のキーフレームを削除"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除%@关键帧"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除%@關鍵影格"
           }
         }
       }
@@ -13372,6 +13587,35 @@
         }
       }
     },
+    "Preview.SafeAreaGuides" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Safe Area Guides"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セーフエリアガイドを表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示安全区域参考线"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示安全區域參考線"
+          }
+        }
+      }
+    },
     "Preview.Stash" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14851,6 +15095,35 @@
         }
       }
     },
+    "Timeline.Clip.RevealInLibrary" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reveal in Library"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリで表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在媒体库中显示"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在媒體庫中顯示"
+          }
+        }
+      }
+    },
     "Timeline.Empty" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15025,6 +15298,64 @@
         }
       }
     },
+    "Timeline.Track.Hide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Track"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トラックを非表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏轨道"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隱藏軌道"
+          }
+        }
+      }
+    },
+    "Timeline.Track.Mute" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mute Track"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トラックをミュート"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "静音轨道"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "靜音軌道"
+          }
+        }
+      }
+    },
     "Timeline.Track.Name" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15137,6 +15468,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "儲存"
+          }
+        }
+      }
+    },
+    "Timeline.Track.Show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Track"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トラックを表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示轨道"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示軌道"
+          }
+        }
+      }
+    },
+    "Timeline.Track.Unmute" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unmute Track"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トラックのミュートを解除"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消静音轨道"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消靜音軌道"
           }
         }
       }

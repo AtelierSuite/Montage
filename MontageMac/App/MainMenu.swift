@@ -89,6 +89,10 @@ enum MainMenu {
                           "s", [.command, .control, .shift]))
         menu.addItem(item(String(localized: "Edit.RippleDelete"), #selector(ProjectWindowController.rippleDelete(_:))))
         menu.addItem(item(String(localized: "Edit.AddMarker"), #selector(ProjectWindowController.addMarker(_:))))
+        menu.addItem(item(String(localized: "Timeline.Track.Hide"), #selector(ProjectWindowController.toggleTrackHidden(_:)),
+                          "h", [.command, .shift]))
+        menu.addItem(item(String(localized: "Timeline.Track.Mute"), #selector(ProjectWindowController.toggleTrackMuted(_:)),
+                          "m", [.command, .shift]))
         menu.addItem(item(String(localized: "Inspector.Keyframes.Previous"),
                           #selector(ProjectWindowController.goToPreviousKeyframe(_:)), "[", [.option]))
         menu.addItem(item(String(localized: "Inspector.Keyframes.Next"),
@@ -124,6 +128,8 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Timeline.ZoomOut"), #selector(ProjectWindowController.zoomOutTimeline(_:)), "-"))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Preview.UseProxies"), #selector(ProjectWindowController.toggleProxies(_:))))
+        menu.addItem(item(String(localized: "Preview.SafeAreaGuides"),
+                          #selector(ProjectWindowController.toggleSafeAreaGuides(_:))))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Mac.Menu.ShowToolbar"), #selector(NSWindow.toggleToolbarShown(_:)),
                           "t", [.command, .option]))

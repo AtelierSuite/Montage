@@ -140,12 +140,18 @@ struct ProjectEditorView: View {
         if horizontalSizeClass == .compact {
             editorArea
                 .sheet(isPresented: $isShowingLibrary) { LibrarySheet() }
+                .onChange(of: editor.timeline.revealedMediaID) { _, id in
+                    if id != nil { isShowingLibrary = true }
+                }
         } else {
             NavigationSplitView(columnVisibility: $sidebarVisibility) {
                 LibraryView()
                     .navigationTitle("Library.Title")
             } detail: {
                 editorArea
+            }
+            .onChange(of: editor.timeline.revealedMediaID) { _, id in
+                if id != nil, sidebarVisibility == .detailOnly { sidebarVisibility = .all }
             }
         }
     }

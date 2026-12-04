@@ -16,7 +16,7 @@ struct AudioParameterSlider: View {
         case logarithmic
     }
 
-    let title: LocalizedStringKey
+    let title: LocalizedStringResource
     let value: Double
     let range: ClosedRange<Double>
     var scale = Scale.linear
@@ -57,6 +57,7 @@ struct AudioParameterSlider: View {
                     .buttonStyle(.borderless)
                     .disabled(!keyframe.isEnabled)
                     .help(Text(keyframe.isOnKeyframe ? "Inspector.Keyframe.Remove" : "Inspector.Keyframe.Add"))
+                    .accessibilityLabel(KeyframeLabel.accessibilityLabel(for: title, isOnKeyframe: keyframe.isOnKeyframe))
                 }
             }
             .font(.callout)

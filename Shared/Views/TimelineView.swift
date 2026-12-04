@@ -20,6 +20,8 @@ import SwiftUI
 ///   or Shift.
 /// - The handles at the ends of selected clips, and of the clip under the
 ///   pointer on a Mac, trim them, in the editor's trim style.
+/// - Right-clicking a clip, or long-pressing one on iOS and letting go
+///   without moving it, brings up its menu.
 /// - Pinching zooms about where the pinch is.
 /// - Media dragged from the library goes where it's dropped.
 /// - With the timeline focused, keys edit: J, K and L shuttle, I and O mark
@@ -71,6 +73,9 @@ struct TimelineView: View {
     /// the timeline is only redrawn when the pointer moves onto another clip.
     @State private var hoveredClip: Clip.ID?
     @State private var thumbnails: [MediaItem.ID: CGImage] = [:]
+    /// The file each thumbnail was made from, so it's made again once its
+    /// item is relinked to another.
+    @State private var thumbnailLocations: [MediaItem.ID: MediaLocation] = [:]
     @State private var waveforms: [MediaItem.ID: WaveformPeaks] = [:]
     /// The media each waveform was read for, so one is read again once its
     /// item is relinked to another file.
@@ -80,6 +85,10 @@ struct TimelineView: View {
     /// The track being named, and the name typed for it so far.
     @State private var renamingTrack: Track?
     @State private var trackName = ""
+    #if os(iOS)
+    /// The clip whose menu was last asked for by a long press.
+    @State private var clipMenu: ClipMenuRequest?
+    #endif
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -163,17 +172,22 @@ struct TimelineView: View {
     }
 
     private func header(_ row: TimelineLayout.Row) -> some View {
-        Group {
-            switch row.kind {
-            case .video: Label { headerTitle(row, default: "Timeline.Track.Video") } icon: { Image(systemName: "film") }
-            case .audio: Label { headerTitle(row, default: "Timeline.Track.Audio") } icon: { Image(systemName: "waveform") }
+        VStack(alignment: .leading, spacing: 2) {
+            Group {
+                switch row.kind {
+                case .video: Label { headerTitle(row, default: "Timeline.Track.Video") } icon: { Image(systemName: "film") }
+                case .audio: Label { headerTitle(row, default: "Timeline.Track.Audio") } icon: { Image(systemName: "waveform") }
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            // On one line, shrunk to fit where a translation runs long.
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            if let track = row.track {
+                trackToggles(track)
             }
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        // On one line, shrunk to fit where a translation runs long.
-        .lineLimit(1)
-        .minimumScaleFactor(0.7)
         .padding(.leading, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(.rect)
@@ -182,8 +196,52 @@ struct TimelineView: View {
         .contextMenu {
             if let track = row.track {
                 Button("Timeline.Track.Rename", systemImage: "pencil") { rename(track) }
+                Section {
+                    if track.kind == .video {
+                        Button(track.isHidden ? "Timeline.Track.Show" : "Timeline.Track.Hide",
+                               systemImage: track.isHidden ? "eye" : "eye.slash") {
+                            editor.setTracksHidden([track.id], !track.isHidden)
+                        }
+                    }
+                    Button(track.isMuted ? "Timeline.Track.Unmute" : "Timeline.Track.Mute",
+                           systemImage: track.isMuted ? "speaker.wave.2" : "speaker.slash") {
+                        editor.setTracksMuted([track.id], !track.isMuted)
+                    }
+                }
             }
         }
+    }
+
+    /// Buttons that hide a video track's picture and mute a track's sound,
+    /// lit while the track is on.
+    private func trackToggles(_ track: Track) -> some View {
+        HStack(spacing: 0) {
+            if track.kind == .video {
+                trackToggle(
+                    isOn: !track.isHidden, on: "eye", off: "eye.slash",
+                    label: track.isHidden ? "Timeline.Track.Show" : "Timeline.Track.Hide"
+                ) { editor.setTracksHidden([track.id], !track.isHidden) }
+            }
+            trackToggle(
+                isOn: !track.isMuted, on: "speaker.wave.2", off: "speaker.slash",
+                label: track.isMuted ? "Timeline.Track.Unmute" : "Timeline.Track.Mute"
+            ) { editor.setTracksMuted([track.id], !track.isMuted) }
+        }
+    }
+
+    private func trackToggle(
+        isOn: Bool, on: String, off: String, label: LocalizedStringKey, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: isOn ? on : off)
+                .font(.system(size: 11))
+                .foregroundStyle(isOn ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
+                .frame(width: 26, height: 22)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(Text(label))
+        .accessibilityLabel(Text(label))
     }
 
     /// The track's name, or what kind of track it is when it has none.
@@ -222,6 +280,9 @@ struct TimelineView: View {
                 .contentShape(.rect)
                 .onTapGesture(coordinateSpace: .named(Self.space)) { tapped(at: $0, layout: layout) }
                 .gesture(moving(layout))
+                #if os(macOS)
+                .contextMenu { clipMenu(for: hoveredClip) }
+                #endif
             TimelineCanvas(
                 layout: layout, origin: origin, media: mediaByID, frames: editor.playback.frames,
                 selected: editor.timeline.selectedClipIDs, selectedTransition: editor.timeline.selectedTransitionID,
@@ -244,6 +305,9 @@ struct TimelineView: View {
             }
         }
         .frame(width: width, height: height, alignment: .topLeading)
+        #if os(iOS)
+        .background { ClipMenuPresenter(request: clipMenu) { editor.clipMenuActions(for: $0) } }
+        #endif
         .overlay(alignment: .topLeading) {
             Playhead(pointsPerSecond: layout.pointsPerSecond)
         }
@@ -323,8 +387,34 @@ struct TimelineView: View {
     private func moving(_ layout: TimelineLayout) -> some UIGestureRecognizerRepresentable {
         LongPressDragGesture(space: Self.viewportSpace) { start, location in
             moveChanged(start: start, to: location, layout: layout)
-        } ended: {
+        } ended: { start, moved in
+            // Let go where it was picked up, a clip brings up its menu.
+            let isStill = !moved && drag != nil && editor.gestureBaseline == editor.project
             endDrag()
+            let point = lanePoint(start)
+            if isStill, let (clip, _) = layout.clip(at: point) {
+                clipMenu = ClipMenuRequest(clipID: clip.id, point: point)
+            }
+        }
+    }
+    #endif
+
+    // MARK: - Clip menu
+
+    #if os(macOS)
+    @ViewBuilder
+    private func clipMenu(for id: Clip.ID?) -> some View {
+        if let id {
+            let sections = editor.clipMenuActions(for: id)
+            ForEach(sections.indices, id: \.self) { index in
+                Section {
+                    ForEach(sections[index]) { action in
+                        Button(action.title, systemImage: action.systemImage, role: action.isDestructive ? .destructive : nil,
+                               action: action.perform)
+                            .disabled(!action.isEnabled)
+                    }
+                }
+            }
         }
     }
     #endif
@@ -580,7 +670,7 @@ struct TimelineView: View {
     /// The keys as buttons nobody sees, as `TransportShortcuts` does.
     private var shortcuts: some View {
         let keys: [(KeyEquivalent, EventModifiers)] = [
-            ("j", []), ("k", []), ("l", []), ("i", []), ("o", []), ("x", []), ("m", []), ("b", []), ("n", []),
+            ("j", []), ("k", []), ("l", []), ("i", []), ("o", []), ("x", []), ("m", []), ("b", []), ("t", []), ("n", []),
             ("=", []), ("-", []), ("z", .shift), ("a", .command), (.delete, []), (.delete, .shift), (.escape, []),
         ]
         return ZStack {
@@ -685,14 +775,15 @@ struct TimelineView: View {
     /// time, through the editor's thumbnail cache.
     private func loadThumbnails() async {
         let requests = thumbnailRequests
-        for item in requests.media where thumbnails[item.id] == nil {
+        for item in requests.media where thumbnails[item.id] == nil || thumbnailLocations[item.id] != item.location {
             guard let url = editor.mediaResolver.url(for: item) else { continue }
             let size = item.metadata.presentationSize
             let aspect = size.width > 0 && size.height > 0 ? size.width / size.height : 16 / 9
             let pixels = CGSize(width: (requests.height * aspect).rounded(.up), height: requests.height)
             let image = await editor.thumbnails.thumbnail(for: item, at: url, filling: pixels)
             guard !Task.isCancelled else { return }
-            if let image { thumbnails[item.id] = image }
+            thumbnails[item.id] = image
+            thumbnailLocations[item.id] = image == nil ? nil : item.location
         }
     }
 
@@ -828,10 +919,12 @@ private struct PlayheadFollower: View {
 private struct LongPressDragGesture: UIGestureRecognizerRepresentable {
     let space: String
     let changed: (_ start: CGPoint, _ location: CGPoint) -> Void
-    let ended: () -> Void
+    /// Where the press began, and whether the touch moved away from there.
+    let ended: (_ start: CGPoint, _ moved: Bool) -> Void
 
     final class Coordinator {
         var start = CGPoint.zero
+        var moved = false
     }
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
@@ -849,14 +942,73 @@ private struct LongPressDragGesture: UIGestureRecognizerRepresentable {
         switch recognizer.state {
         case .began:
             context.coordinator.start = location
+            context.coordinator.moved = false
             changed(location, location)
         case .changed:
-            changed(context.coordinator.start, location)
-        case .ended, .cancelled, .failed:
-            ended()
+            let start = context.coordinator.start
+            if hypot(location.x - start.x, location.y - start.y) > 8 { context.coordinator.moved = true }
+            changed(start, location)
+        case .ended:
+            ended(context.coordinator.start, context.coordinator.moved)
+        case .cancelled, .failed:
+            ended(context.coordinator.start, true)
         default:
             break
         }
+    }
+}
+
+/// A clip's menu asked for at a point in the lanes. Each request is new,
+/// so asking again for the same clip brings the menu up again.
+private struct ClipMenuRequest: Equatable {
+    let id = UUID()
+    let clipID: Clip.ID
+    let point: CGPoint
+}
+
+/// Brings up a clip's menu as an edit menu at the point it was asked for,
+/// since a long press there already picks clips up to move them.
+private struct ClipMenuPresenter: UIViewRepresentable {
+    let request: ClipMenuRequest?
+    let actions: (Clip.ID) -> [[ClipMenuAction]]
+
+    @MainActor
+    final class Coordinator: NSObject, @MainActor UIEditMenuInteractionDelegate {
+        var shown: UUID?
+        var sections: [[ClipMenuAction]] = []
+        var interaction: UIEditMenuInteraction?
+
+        func editMenuInteraction(
+            _ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+            suggestedActions: [UIMenuElement]
+        ) -> UIMenu? {
+            UIMenu(children: sections.map { section in
+                UIMenu(options: .displayInline, children: section.filter(\.isEnabled).map { action in
+                    UIAction(
+                        title: action.title, image: UIImage(systemName: action.systemImage),
+                        attributes: action.isDestructive ? .destructive : []
+                    ) { _ in action.perform() }
+                })
+            })
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        let interaction = UIEditMenuInteraction(delegate: context.coordinator)
+        view.addInteraction(interaction)
+        context.coordinator.interaction = interaction
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        let coordinator = context.coordinator
+        guard let request, request.id != coordinator.shown else { return }
+        coordinator.shown = request.id
+        coordinator.sections = actions(request.clipID)
+        coordinator.interaction?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: request.point))
     }
 }
 #endif

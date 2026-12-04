@@ -23,6 +23,9 @@ struct TimelineAssembler {
     private struct Lane: Hashable {
         var kind: Track.Kind
         var number: Int
+        /// Clips from tracks turned off in the other app, kept apart to
+        /// come in on a hidden or muted track.
+        var isDisabled = false
     }
 
     /// A transition in the file.
@@ -41,9 +44,11 @@ struct TimelineAssembler {
     /// Where transitions were, by the lane they joined clips on.
     private var transitions: [Int: [Join]] = [:]
 
-    mutating func add(_ clip: Clip, kind: Track.Kind, lane: Int, name: String?) {
+    /// Adds a clip to a lane. Clips from a track turned off in the other
+    /// app go on a track of their own, hidden or muted.
+    mutating func add(_ clip: Clip, kind: Track.Kind, lane: Int, name: String?, isOnDisabledTrack: Bool = false) {
         guard clip.duration > .zero else { return }
-        clips[Lane(kind: kind, number: lane), default: []].append(clip)
+        clips[Lane(kind: kind, number: lane, isDisabled: isOnDisabledTrack), default: []].append(clip)
         if let name { names[clip.id] = name }
     }
 
@@ -78,6 +83,7 @@ struct TimelineAssembler {
     func timeline(report: inout ImportReport) -> (tracks: [Track], transitions: [ClipTransition]) {
         let order = clips.keys.sorted { a, b in
             if a.kind != b.kind { return a.kind == .video }
+            if a.number == b.number { return !a.isDisabled && b.isDisabled }
             // Audio reads down from the lane nearest the picture.
             return a.kind == .video ? a.number < b.number : Self.audioOrder(a.number) < Self.audioOrder(b.number)
         }
@@ -96,8 +102,13 @@ struct TimelineAssembler {
                     used.insert([lane.number, index])
                 }
             }
+            // The lane's name goes to its own track, or if all its clips are
+            // turned off, to theirs.
+            let named = !lane.isDisabled || clips[Lane(kind: lane.kind, number: lane.number)] == nil
+            let name = named ? laneNames[Lane(kind: lane.kind, number: lane.number)] : nil
             tracks += rows.enumerated().filter { !$0.element.isEmpty }.map { index, row in
-                Track(kind: lane.kind, name: index == 0 ? laneNames[lane] : nil, clips: row)
+                Track(kind: lane.kind, name: index == 0 ? name : nil, clips: row,
+                      isMuted: lane.isDisabled && lane.kind == .audio, isHidden: lane.isDisabled && lane.kind == .video)
             }
         }
         for (lane, joins) in transitions.sorted(by: { $0.key < $1.key }) {

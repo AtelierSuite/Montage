@@ -58,6 +58,18 @@ extension Project {
         tracks[index].name = trimmed.isEmpty ? nil : trimmed
     }
 
+    /// Leaves a track's picture out of playback and export, or puts it back.
+    public mutating func setTrackHidden(_ id: Track.ID, _ isHidden: Bool) {
+        guard let index = tracks.firstIndex(where: { $0.id == id }) else { return }
+        tracks[index].isHidden = isHidden
+    }
+
+    /// Leaves a track's sound out of playback and export, or puts it back.
+    public mutating func setTrackMuted(_ id: Track.ID, _ isMuted: Bool) {
+        guard let index = tracks.firstIndex(where: { $0.id == id }) else { return }
+        tracks[index].isMuted = isMuted
+    }
+
     /// The first track of a kind, made if there's none. Video tracks come
     /// before audio tracks, so a new video track goes after the last video
     /// track and a new audio track at the end.

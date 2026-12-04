@@ -38,6 +38,8 @@ struct PremiereProjectImporter {
     private var nesting: Set<String> = []
     /// The sequences' and clips' markers, where they fall on the timeline.
     private var timelineMarkers: [Marker] = []
+    /// Whether the track being read, or one a nested sequence is on, is muted.
+    private var isOnMutedTrack = false
 
     /// Reads a project, gzipped as Premiere saves it or not.
     static func read(
@@ -207,7 +209,9 @@ struct PremiereProjectImporter {
     private mutating func importTrack(
         _ track: MarkupElement, kind: Track.Kind, lane: Int, placement: Placement, audioItems: [TrackItem]
     ) {
-        let isMuted = Self.isMuted(track)
+        let wasOnMutedTrack = isOnMutedTrack
+        isOnMutedTrack = wasOnMutedTrack || Self.isMuted(track)
+        defer { isOnMutedTrack = wasOnMutedTrack }
         for reference in track.descendant("ClipTrack", "TransitionItems", "TrackItems")?.children("TrackItem") ?? [] {
             guard let transition = graph.resolve(reference)?.child("TransitionTrackItem") else { continue }
             let start = PremiereProject.ticks(transition.descendant("TrackItem", "Start")?.text) ?? 0
@@ -224,10 +228,6 @@ struct PremiereProjectImporter {
             report.add(.transition(name: name.isEmpty ? "Transition" : name), time: range.start)
         }
         for item in clipItems(of: track) {
-            guard !isMuted else {
-                report.add(.disabledClip, clipName: item.name, time: placement.timeline(PremiereProject.time(item.start)))
-                continue
-            }
             importClip(item, kind: kind, lane: lane, placement: placement, audioItems: audioItems)
         }
     }
@@ -375,7 +375,8 @@ struct PremiereProjectImporter {
             apply(components, to: &clip, item: mediaItem, toClip: toClip, clipName: name)
         }
         if let trimmed = clip.trimmed(to: window) {
-            assembler.add(trimmed, kind: mediaItem.kind == .audio ? .audio : kind, lane: lane, name: name)
+            assembler.add(trimmed, kind: mediaItem.kind == .audio ? .audio : kind, lane: lane, name: name,
+                          isOnDisabledTrack: isOnMutedTrack)
         }
     }
 

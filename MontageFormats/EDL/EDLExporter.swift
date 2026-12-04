@@ -5,11 +5,16 @@ import MontageEngine
 /// Writes a project as a CMX 3600 edit decision list.
 ///
 /// An EDL has one video track and, strictly, two audio channels, so only
-/// the first video track goes out, with the sound of its clips that play
-/// it on the first channel ("B" events), and the first audio track on the
-/// second. With no sound on the video track, the first two audio tracks
-/// take both channels. Everything else is left out, as are text and
-/// shapes, which have no file to point to: `clipsLeftOut` lists them.
+/// the first video track that isn't hidden goes out, with the sound of its
+/// clips that play it on the first channel ("B" events), and the first
+/// audio track that isn't muted on the second. With no sound on the video
+/// track, the first two audio tracks take both channels. Everything else is
+/// left out, as are text and shapes, which have no file to point to:
+/// `clipsLeftOut` lists them.
+///
+/// A dissolve is written as CMX has it: the clip before it ends where it
+/// starts, and the event into the next clip is a pair of lines, a cut to
+/// the outgoing clip and a dissolve from it.
 ///
 /// Each event's file is named in `* FROM CLIP NAME:` and `* SOURCE FILE:`
 /// comments, as Premiere Pro and Resolve write them, under the reel "AX".
@@ -36,7 +41,16 @@ struct EDLExporter {
         /// The media's speed in frames a second, for an M2 line, where it
         /// isn't its own.
         var speed: Double?
+        var dissolve: Dissolve?
         var locators: [String] = []
+    }
+
+    /// The outgoing side of a dissolve into an event.
+    private struct Dissolve {
+        var frames: Int
+        var sourceIn: Int
+        var clipName: String
+        var sourceFile: String
     }
 
     /// Where each track goes: the video track, with whether its sound goes
@@ -48,18 +62,18 @@ struct EDLExporter {
     }
 
     private static func layout(of project: Project) -> Layout {
-        let video = project.tracks.first { $0.kind == .video }
-        let videoHasSound = video?.clips.contains { clip in
+        let video = project.tracks.first { $0.kind == .video && !$0.isHidden }
+        let videoHasSound = video.map { !$0.isMuted } == true && video?.clips.contains { clip in
             guard case .media(let id) = clip.content, let item = project.mediaItem(id: id) else { return false }
             return item.kind != .image && item.metadata.hasAudio && !clip.isAudioDetached
         } ?? false
         let channels = videoHasSound ? [2] : [1, 2]
-        let audio = zip(project.tracks.filter { $0.kind == .audio }, channels).map { (track: $0, channel: $1) }
+        let audio = zip(project.tracks.filter { $0.kind == .audio && !$0.isMuted }, channels).map { (track: $0, channel: $1) }
         return Layout(video: video, videoHasSound: videoHasSound, audio: audio)
     }
 
-    /// The clips an EDL can't carry: those on tracks past what it holds,
-    /// and text and shapes.
+    /// The clips an EDL can't carry: those on tracks past what it holds or
+    /// hidden or muted, and text and shapes.
     static func clipsLeftOut(in project: Project) -> [Clip.ID] {
         let layout = layout(of: project)
         let kept = Set(([layout.video].compactMap { $0 } + layout.audio.map(\.track)).map(\.id))
@@ -73,18 +87,22 @@ struct EDLExporter {
         let hour = EDLTimecode(hours: 1, minutes: 0, seconds: 0, frames: 0).frameCount(at: rate, dropFrame: isDropFrame)
         var events: [Event] = []
         if let video = layout.video {
+            let dissolves = dissolves(on: video)
             for clip in video.clips {
                 guard let item = project.mediaItem(id: clip.mediaID) else { continue }
                 let playsSound = layout.videoHasSound && item.kind != .image && item.metadata.hasAudio && !clip.isAudioDetached
-                if let event = event(for: clip, item: item, track: playsSound ? "B" : "V", isVideo: true, hour: hour) {
+                if let event = event(for: clip, item: item, track: playsSound ? "B" : "V", isVideo: true, hour: hour,
+                                     into: dissolves[clip.id], outOf: dissolves.values.first { $0.outgoing.id == clip.id }) {
                     events.append(event)
                 }
             }
         }
         for (track, channel) in layout.audio {
+            let dissolves = dissolves(on: track)
             for clip in track.clips {
                 guard let item = project.mediaItem(id: clip.mediaID), item.kind != .image,
-                      let event = event(for: clip, item: item, track: channel == 1 ? "A" : "A\(channel)", isVideo: false, hour: hour)
+                      let event = event(for: clip, item: item, track: channel == 1 ? "A" : "A\(channel)", isVideo: false, hour: hour,
+                                        into: dissolves[clip.id], outOf: dissolves.values.first { $0.outgoing.id == clip.id })
                 else { continue }
                 events.append(event)
             }
@@ -96,17 +114,30 @@ struct EDLExporter {
         let width = max(3, String(events.count).count)
         for (index, event) in events.enumerated() {
             let number = String(index + 1)
-            let fields = [
-                String(repeating: "0", count: width - number.count) + number, "",
-                Self.padded("AX", 8), Self.padded(event.track, 5), Self.padded("C", 4), "   ",
-                timecode(event.sourceIn), timecode(event.sourceIn + event.recordOut - event.recordIn),
-                timecode(event.recordIn), timecode(event.recordOut),
-            ]
-            lines.append(fields.joined(separator: " "))
+            let line = { (edit: String, length: String, sourceIn: Int, sourceOut: Int, recordIn: Int, recordOut: Int) in
+                [
+                    String(repeating: "0", count: width - number.count) + number, "",
+                    Self.padded("AX", 8), Self.padded(event.track, 5), Self.padded(edit, 4), length,
+                    self.timecode(sourceIn), self.timecode(sourceOut), self.timecode(recordIn), self.timecode(recordOut),
+                ].joined(separator: " ")
+            }
+            if let dissolve = event.dissolve {
+                lines.append(line("C", "   ", dissolve.sourceIn, dissolve.sourceIn, event.recordIn, event.recordIn))
+            }
+            let length = event.dissolve.map { String(format: "%03d", $0.frames) } ?? "   "
+            lines.append(line(event.dissolve == nil ? "C" : "D", length, event.sourceIn,
+                              event.sourceIn + event.recordOut - event.recordIn, event.recordIn, event.recordOut))
             if let speed = event.speed {
                 lines.append("M2   \(Self.padded("AX", 8)) \(String(format: "%05.1f", speed))                \(timecode(event.sourceIn))")
             }
-            lines.append("* FROM CLIP NAME: \(event.clipName)")
+            if let dissolve = event.dissolve {
+                lines.append("* EFFECT NAME: CROSS DISSOLVE")
+                lines.append("* FROM CLIP NAME: \(dissolve.clipName)")
+                lines.append("* TO CLIP NAME: \(event.clipName)")
+                lines.append("* SOURCE FILE: \(dissolve.sourceFile)")
+            } else {
+                lines.append("* FROM CLIP NAME: \(event.clipName)")
+            }
             lines.append("* SOURCE FILE: \(event.sourceFile)")
             lines += event.locators
             lines.append("")
@@ -114,18 +145,47 @@ struct EDLExporter {
         return Data(lines.joined(separator: "\r\n").utf8)
     }
 
-    private func event(for clip: Clip, item: MediaItem, track: String, isVideo: Bool, hour: Int) -> Event? {
-        let recordIn = rate.frames(clip.timelineStart)
-        let recordOut = rate.frames(clip.timelineRange.end)
+    /// The dissolves on a track between clips that both go out, by their
+    /// incoming clip.
+    private func dissolves(on track: Track) -> [Clip.ID: PlacedTransition] {
+        let written = project.placedTransitions(on: track).filter {
+            project.mediaItem(id: $0.outgoing.mediaID) != nil && project.mediaItem(id: $0.incoming.mediaID) != nil
+        }
+        return Dictionary(written.map { ($0.incoming.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// A clip's event, from where the dissolve into it starts, if there's
+    /// one, to where the dissolve out of it does.
+    private func event(
+        for clip: Clip, item: MediaItem, track: String, isVideo: Bool, hour: Int, into: PlacedTransition?, outOf: PlacedTransition?
+    ) -> Event? {
+        let start = clip.timelineStart - (into?.beforeCut ?? .zero)
+        let recordIn = rate.frames(start)
+        let recordOut = rate.frames(clip.timelineRange.end - (outOf?.beforeCut ?? .zero))
         guard recordOut > recordIn else { return nil }
-        let sourceIn = clip.content.hasSourceTime ? max(0, rate.frames(clip.sourceRange.start)) + sourceStart(of: item) : 0
         // At another speed the source points still span the record's
         // length, as CMX has them, and an M2 line gives the speed.
         let speed = clip.content.hasSourceTime && !clip.speed.isNormal ? Double(rate.timecodeBase) * clip.speed.rate : nil
-        return Event(
-            recordIn: hour + recordIn, recordOut: hour + recordOut, sourceIn: sourceIn, track: track, isVideo: isVideo,
-            clipName: Self.oneLine(item.name), sourceFile: Self.oneLine(sourceFile(for: item)), speed: speed
+        var event = Event(
+            recordIn: hour + recordIn, recordOut: hour + recordOut, sourceIn: sourceFrame(of: clip, item: item, at: start),
+            track: track, isVideo: isVideo, clipName: Self.oneLine(item.name), sourceFile: Self.oneLine(sourceFile(for: item)),
+            speed: speed
         )
+        if let into, let outgoing = project.mediaItem(id: into.outgoing.mediaID) {
+            event.dissolve = Dissolve(
+                frames: rate.frames(into.cut + into.afterCut) - recordIn, sourceIn: sourceFrame(of: into.outgoing, item: outgoing, at: start),
+                clipName: Self.oneLine(outgoing.name), sourceFile: Self.oneLine(sourceFile(for: outgoing))
+            )
+        }
+        return event
+    }
+
+    /// The source frame a clip plays at a time on the timeline, which may
+    /// be in the handle before or after it.
+    private func sourceFrame(of clip: Clip, item: MediaItem, at time: CMTime) -> Int {
+        guard clip.content.hasSourceTime else { return 0 }
+        let media = clip.sourceRange.start + clip.speed.mediaDuration(ofTimeline: time - clip.timelineStart)
+        return max(0, rate.frames(media)) + sourceStart(of: item)
     }
 
     /// The timecode the media starts at, in frames, as its source points

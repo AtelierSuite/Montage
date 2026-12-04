@@ -3,7 +3,7 @@ import SwiftUI
 
 /// How the timeline edits, in a menu beside the edit tools: snapping, how
 /// trimming treats the clips after, selecting several clips by tapping,
-/// whether preview plays proxies, and zoom, with the edits that have no
+/// whether preview plays proxies and shows safe-area guides, and zoom, with the edits that have no
 /// button of their own.
 struct TimelineOptionsMenu<Label: View>: View {
     @Environment(ProjectEditor.self) private var editor
@@ -12,6 +12,7 @@ struct TimelineOptionsMenu<Label: View>: View {
     var body: some View {
         @Bindable var editor = editor
         @Bindable var timeline = editor.timeline
+        @Bindable var previewSettings = PreviewSettings.shared
         Menu {
             Section {
                 Toggle("Timeline.Snapping", systemImage: "arrow.right.and.line.vertical.and.arrow.left", isOn: $timeline.isSnapping)
@@ -40,6 +41,7 @@ struct TimelineOptionsMenu<Label: View>: View {
             }
             Section {
                 Toggle("Preview.UseProxies", systemImage: "rectangle.compress.vertical", isOn: $editor.usesProxies)
+                Toggle("Preview.SafeAreaGuides", systemImage: "squareshape.dotted.squareshape", isOn: $previewSettings.showsSafeAreaGuides)
             }
             Section {
                 Button("Timeline.ZoomIn", systemImage: "plus.magnifyingglass") { timeline.zoom(by: 1.5) }

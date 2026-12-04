@@ -638,6 +638,8 @@ struct OTIOImporter {
     /// one clip; a picture whose sound isn't there plays without it.
     private mutating func assembleTracks() -> [Track] {
         var consumed = Set<Int>()
+        // Pictures whose sound Montage wrote on a track turned off: their track was muted.
+        var muted = Set<Clip.ID>()
         for index in placed.indices where placed[index].kind == .video {
             let picture = placed[index]
             guard media.items.first(where: { $0.id == picture.clip.mediaID })?.kind == .video else { continue }
@@ -646,12 +648,13 @@ struct OTIOImporter {
                 return !consumed.contains(other) && sound.kind == .audio && sound.clip.mediaID == picture.clip.mediaID
                     && sound.clip.timelineRange == picture.clip.timelineRange
                     && sound.clip.sourceRange == picture.clip.sourceRange
-                    && sound.isOnDisabledTrack == picture.isOnDisabledTrack
                     // Montage's own sound clips stay as they are.
-                    && (!picture.hasMontageSettings || sound.isMontageCompanion)
+                    && (picture.hasMontageSettings
+                        ? sound.isMontageCompanion : sound.isOnDisabledTrack == picture.isOnDisabledTrack)
             }
             if let match {
                 consumed.insert(match)
+                if picture.hasMontageSettings, placed[match].isOnDisabledTrack { muted.insert(picture.clip.id) }
                 if !picture.hasMontageSettings { placed[index].clip.isAudioDetached = false }
             } else if !picture.hasMontageSettings {
                 placed[index].clip.isAudioDetached = true
@@ -673,6 +676,7 @@ struct OTIOImporter {
             if !track.clips.isEmpty, track.clips.allSatisfy({ disabled.contains($0.id) }) {
                 if track.kind == .video { track.isHidden = true } else { track.isMuted = true }
             }
+            if track.clips.contains(where: { muted.contains($0.id) }) { track.isMuted = true }
             return track
         }
     }

@@ -300,6 +300,52 @@ struct OTIOExportTests {
         #expect(markers.map { $0["OTIO_SCHEMA"] as? String } == ["Marker.2", "Marker.2"])
     }
 
+    @Test func enablesAVideoTracksSoundByWhetherItsMuted() throws {
+        let media = video("IMG_1805.MOV")
+        let clip = Clip(mediaID: media.id, sourceRange: CMTimeRange(start: .zero, duration: seconds(2)))
+        let project = Project(
+            settings: ProjectSettings(renderSize: CGSize(width: 1920, height: 1080), frameDuration: seconds(1, 30)),
+            media: [media],
+            tracks: [Track(kind: .video, clips: [clip], isMuted: true), Track(kind: .video, clips: [Clip(mediaID: media.id, sourceRange: clip.sourceRange)], isHidden: true)]
+        )
+        let data = export(project)
+        let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let tracks = try #require((root["tracks"] as? [String: Any])?["children"] as? [[String: Any]])
+        #expect(tracks.map { $0["kind"] as? String } == ["Video", "Video", "Audio", "Audio"])
+        #expect(tracks.map { $0["enabled"] as? Bool } == [true, false, false, true])
+
+        let imported = try ProjectInterchange.read(data)
+        #expect(imported.project.tracks.map(\.kind) == [.video, .video])
+        #expect(imported.project.tracks.map(\.isMuted) == [true, false])
+        #expect(imported.project.tracks.map(\.isHidden) == [false, true])
+        #expect(imported.project.tracks.allSatisfy { !$0.clips[0].isAudioDetached })
+    }
+
+    @Test func writesDissolvesBetweenTheClipsTheyJoin() throws {
+        let media = video("IMG_1805.MOV")
+        let first = Clip(mediaID: media.id, sourceRange: CMTimeRange(start: seconds(1), duration: seconds(2)))
+        let second = Clip(mediaID: media.id, sourceRange: CMTimeRange(start: seconds(5), duration: seconds(2)), timelineStart: seconds(2))
+        var project = Project(
+            settings: ProjectSettings(renderSize: CGSize(width: 1920, height: 1080), frameDuration: seconds(1, 30)),
+            media: [media], tracks: [Track(kind: .video, clips: [first, second])]
+        )
+        #expect(project.addTransition(from: first.id, to: second.id, duration: seconds(1)) != nil)
+        let data = export(project)
+        let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let tracks = try #require((root["tracks"] as? [String: Any])?["children"] as? [[String: Any]])
+        let children = try #require(tracks[0]["children"] as? [[String: Any]])
+        #expect(children.map { $0["OTIO_SCHEMA"] as? String } == ["Clip.2", "Transition.1", "Clip.2"])
+        #expect(children[1]["transition_type"] as? String == "SMPTE_Dissolve")
+        #expect(OTIOTime.time(children[1]["in_offset"]) == seconds(1, 2))
+        #expect(OTIOTime.time(children[1]["out_offset"]) == seconds(1, 2))
+
+        // A transition takes no time, so the clips come back where they were.
+        let imported = try ProjectInterchange.read(data)
+        let clips = imported.project.tracks[0].clips
+        #expect(clips.map(\.timelineRange) == [first.timelineRange, second.timelineRange])
+        #expect(clips.map(\.sourceRange) == [first.sourceRange, second.sourceRange])
+    }
+
     @Test func roundTripsTrackNames() throws {
         var project = sampleProject()
         project.tracks[0].name = "Interviews"

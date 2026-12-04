@@ -84,6 +84,8 @@ public enum InterchangeError: LocalizedError, Equatable {
     case unsupportedFormat
     /// A file of the right format with no timeline in it.
     case noTimeline
+    /// Larger once uncompressed than any project file could be.
+    case tooLarge
 
     public var errorDescription: String? {
         switch self {
@@ -93,6 +95,8 @@ public enum InterchangeError: LocalizedError, Equatable {
             String(localized: "Interchange.Error.UnsupportedFormat", bundle: #bundle)
         case .noTimeline:
             String(localized: "Interchange.Error.NoTimeline", bundle: #bundle)
+        case .tooLarge:
+            String(localized: "Interchange.Error.TooLarge", bundle: #bundle)
         }
     }
 

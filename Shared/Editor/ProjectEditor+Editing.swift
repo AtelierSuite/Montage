@@ -62,17 +62,22 @@ extension ProjectEditor {
 
     /// The clips Split cuts: the selected clips under the playhead, or every
     /// clip under it if none of those is selected.
-    private var clipsToSplit: Set<Clip.ID> {
+    private var clipsToSplit: Set<Clip.ID> { clipsToSplit(selecting: timeline.selectedClipIDs) }
+
+    private func clipsToSplit(selecting selection: Set<Clip.ID>) -> Set<Clip.ID> {
         let time = playheadFrame
         let minimum = project.minimumClipDuration
         let under = project.tracks.flatMap(\.clips).filter {
             time >= $0.timelineStart + minimum && time <= $0.timelineRange.end - minimum
         }
-        let selected = under.filter { timeline.selectedClipIDs.contains($0.id) }
+        let selected = under.filter { selection.contains($0.id) }
         return Set((selected.isEmpty ? under : selected).map(\.id))
     }
 
     var canSplit: Bool { !clipsToSplit.isEmpty }
+
+    /// Whether Split would cut anything with these clips selected.
+    func canSplit(selecting selection: Set<Clip.ID>) -> Bool { !clipsToSplit(selecting: selection).isEmpty }
 
     /// Cuts the clips under the playhead in two there.
     func splitAtPlayhead() {
@@ -104,8 +109,10 @@ extension ProjectEditor {
 
     // MARK: - Detaching audio
 
-    var canDetachAudio: Bool {
-        selectedClipIDs.contains { project.canDetachAudio(from: $0) }
+    var canDetachAudio: Bool { canDetachAudio(selecting: selectedClipIDs) }
+
+    func canDetachAudio(selecting selection: Set<Clip.ID>) -> Bool {
+        selection.contains { project.canDetachAudio(from: $0) }
     }
 
     /// Splits the sound off each selected video clip that has it, selecting
@@ -125,6 +132,43 @@ extension ProjectEditor {
     /// Names a track, or with a blank name, takes its name away.
     func renameTrack(_ id: Track.ID, to name: String) {
         perform(String(localized: "Action.RenameTrack")) { $0.renameTrack(id, to: name) }
+    }
+
+    /// The tracks the selected clips are on, for the menus' track commands.
+    var selectedTrackIDs: Set<Track.ID> {
+        let selected = selectedClipIDs
+        return Set(project.tracks.filter { $0.clips.contains { selected.contains($0.id) } }.map(\.id))
+    }
+
+    /// The video tracks the selected clips are on: those that can be hidden.
+    var selectedVideoTrackIDs: Set<Track.ID> {
+        let ids = selectedTrackIDs
+        return Set(project.tracks.filter { $0.kind == .video && ids.contains($0.id) }.map(\.id))
+    }
+
+    /// Whether every one of the tracks is hidden, or muted.
+    func areTracksHidden(_ ids: Set<Track.ID>) -> Bool {
+        !ids.isEmpty && project.tracks.filter { ids.contains($0.id) }.allSatisfy(\.isHidden)
+    }
+
+    func areTracksMuted(_ ids: Set<Track.ID>) -> Bool {
+        !ids.isEmpty && project.tracks.filter { ids.contains($0.id) }.allSatisfy(\.isMuted)
+    }
+
+    /// Hides or shows tracks' pictures, as one undo step.
+    func setTracksHidden(_ ids: Set<Track.ID>, _ isHidden: Bool) {
+        guard !ids.isEmpty else { return }
+        perform(String(localized: isHidden ? "Action.HideTrack" : "Action.ShowTrack")) { project in
+            for id in ids { project.setTrackHidden(id, isHidden) }
+        }
+    }
+
+    /// Mutes or unmutes tracks' sound, as one undo step.
+    func setTracksMuted(_ ids: Set<Track.ID>, _ isMuted: Bool) {
+        guard !ids.isEmpty else { return }
+        perform(String(localized: isMuted ? "Action.MuteTrack" : "Action.UnmuteTrack")) { project in
+            for id in ids { project.setTrackMuted(id, isMuted) }
+        }
     }
 
     // MARK: - Marking

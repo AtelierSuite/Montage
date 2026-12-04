@@ -12,6 +12,8 @@ import MontageEngine
 /// video clip that plays its own goes on audio tracks after Montage's, one
 /// for each video track, in step with the picture.
 ///
+/// Transitions go between the clips they join, as dissolves.
+///
 /// Media is referred to by its file's URL. Text and shapes, which no other
 /// app could draw, are written as generators. Each clip's own settings
 /// (volume, transform, effects, text) go in its metadata as Montage saves
@@ -28,10 +30,12 @@ struct OTIOExporter {
         let videoTracks = project.tracks.filter { $0.kind == .video }
         let audioTracks = project.tracks.filter { $0.kind == .audio }
         var children: [OTIOJSON] = videoTracks.enumerated().map { index, track in
-            trackJSON(track.clips.map { ($0, false) }, kind: track.kind, name: track.name ?? "V\(index + 1)", isEnabled: !track.isHidden)
+            trackJSON(track.clips.map { ($0, false) }, kind: track.kind, name: track.name ?? "V\(index + 1)", isEnabled: !track.isHidden,
+                      transitions: project.placedTransitions(on: track))
         }
         children += audioTracks.enumerated().map { index, track in
-            trackJSON(track.clips.map { ($0, false) }, kind: track.kind, name: track.name ?? "A\(index + 1)", isEnabled: !track.isMuted)
+            trackJSON(track.clips.map { ($0, false) }, kind: track.kind, name: track.name ?? "A\(index + 1)", isEnabled: !track.isMuted,
+                      transitions: project.placedTransitions(on: track))
         }
         // The sound of the video tracks' clips, a track for each.
         var audioCount = audioTracks.count
@@ -39,7 +43,7 @@ struct OTIOExporter {
             let sounding = track.clips.filter(playsOwnSound)
             guard !sounding.isEmpty else { continue }
             audioCount += 1
-            children.append(trackJSON(sounding.map { ($0, true) }, kind: .audio, name: "A\(audioCount)", isEnabled: !track.isHidden))
+            children.append(trackJSON(sounding.map { ($0, true) }, kind: .audio, name: "A\(audioCount)", isEnabled: !track.isMuted))
         }
 
         let markers: [OTIOJSON] = project.markers.map { marker in
@@ -76,20 +80,36 @@ struct OTIOExporter {
 
     /// A track of clips, with gaps where it has none. `isCompanion` marks
     /// the sound of a video clip.
-    private func trackJSON(_ clips: [(Clip, Bool)], kind: Track.Kind, name: String, isEnabled: Bool) -> OTIOJSON {
+    private func trackJSON(
+        _ clips: [(Clip, Bool)], kind: Track.Kind, name: String, isEnabled: Bool, transitions: [PlacedTransition] = []
+    ) -> OTIOJSON {
         var children: [OTIOJSON] = []
         var cursor = CMTime.zero
+        var previous: Clip.ID?
         for (clip, isCompanion) in clips.sorted(by: { $0.0.timelineStart < $1.0.timelineStart }) {
             let range = clip.timelineRange
             guard range.duration > .zero, range.start >= cursor else { continue }
-            if range.start > cursor { children.append(gapJSON(range.start - cursor)) }
+            if range.start > cursor {
+                children.append(gapJSON(range.start - cursor))
+            } else if let transition = transitions.first(where: { $0.incoming.id == clip.id && $0.outgoing.id == previous }) {
+                children.append(transitionJSON(transition))
+            }
             children.append(clipJSON(clip, isCompanion: isCompanion))
             cursor = range.end
+            previous = clip.id
         }
         return .schema("Track.1", [
             ("metadata", .object([])), ("name", .string(name)), ("source_range", .null), ("effects", .array([])),
             ("markers", .array([])), ("enabled", .bool(isEnabled)), ("children", .array(children)),
             ("kind", .string(kind == .video ? "Video" : "Audio")),
+        ])
+    }
+
+    private func transitionJSON(_ transition: PlacedTransition) -> OTIOJSON {
+        .schema("Transition.1", [
+            ("metadata", .object([])), ("name", .string("Cross Dissolve")), ("transition_type", .string("SMPTE_Dissolve")),
+            ("in_offset", OTIOTime.json(transition.beforeCut, frameDuration: frameDuration)),
+            ("out_offset", OTIOTime.json(transition.afterCut, frameDuration: frameDuration)),
         ])
     }
 

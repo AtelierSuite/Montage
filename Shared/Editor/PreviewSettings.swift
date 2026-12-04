@@ -2,7 +2,8 @@ import Foundation
 import Observation
 
 /// How preview plays, the same in every open project and kept for next
-/// time: whether large video plays from proxies.
+/// time: whether large video plays from proxies, and whether safe-area
+/// guides are drawn over the picture.
 @MainActor
 @Observable
 final class PreviewSettings {
@@ -11,6 +12,7 @@ final class PreviewSettings {
     static let didChange = Notification.Name("PreviewSettings.DidChange")
 
     private static let usesProxiesKey = "Preview.UsesProxies"
+    private static let showsSafeAreaGuidesKey = "Preview.ShowsSafeAreaGuides"
 
     var usesProxies: Bool {
         didSet {
@@ -20,7 +22,15 @@ final class PreviewSettings {
         }
     }
 
+    var showsSafeAreaGuides: Bool {
+        didSet {
+            guard showsSafeAreaGuides != oldValue else { return }
+            UserDefaults.standard.set(showsSafeAreaGuides, forKey: Self.showsSafeAreaGuidesKey)
+        }
+    }
+
     private init() {
         usesProxies = UserDefaults.standard.bool(forKey: Self.usesProxiesKey)
+        showsSafeAreaGuides = UserDefaults.standard.bool(forKey: Self.showsSafeAreaGuidesKey)
     }
 }

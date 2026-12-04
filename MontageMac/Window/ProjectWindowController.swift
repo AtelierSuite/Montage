@@ -41,6 +41,9 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         inspector.minimumThickness = 240
         inspector.maximumThickness = 360
         splitViewController.splitViewItems = [library, center, inspector]
+        editor.showLibrary = { [weak library] in
+            if library?.isCollapsed == true { library?.animator().isCollapsed = false }
+        }
         splitViewController.splitView.autosaveName = "ProjectWindow"
         window.contentViewController = splitViewController
 
@@ -154,19 +157,29 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     @objc func detachAudio(_ sender: Any?) { editor.detachAudio() }
     @objc func addMarker(_ sender: Any?) { editor.addMarkerAtPlayhead() }
     @objc func addCrossDissolve(_ sender: Any?) { editor.addCrossDissolve() }
+    /// Hides the selected clips' video tracks, or shows them if all are hidden.
+    @objc func toggleTrackHidden(_ sender: Any?) {
+        let ids = editor.selectedVideoTrackIDs
+        editor.setTracksHidden(ids, !editor.areTracksHidden(ids))
+    }
+    @objc func toggleTrackMuted(_ sender: Any?) {
+        let ids = editor.selectedTrackIDs
+        editor.setTracksMuted(ids, !editor.areTracksMuted(ids))
+    }
     @objc func goToPreviousKeyframe(_ sender: Any?) { editor.goToPreviousKeyframe() }
     @objc func goToNextKeyframe(_ sender: Any?) { editor.goToNextKeyframe() }
     @objc func toggleSnapping(_ sender: Any?) { editor.timeline.isSnapping.toggle() }
     @objc func zoomInTimeline(_ sender: Any?) { editor.timeline.zoom(by: 1.5) }
     @objc func zoomOutTimeline(_ sender: Any?) { editor.timeline.zoom(by: 1 / 1.5) }
     @objc func toggleProxies(_ sender: Any?) { editor.usesProxies.toggle() }
+    @objc func toggleSafeAreaGuides(_ sender: Any?) { PreviewSettings.shared.showsSafeAreaGuides.toggle() }
 
     /// What the menus can't do while words are typed in the preview: the
     /// keys would edit the timeline or move the playhead from under them.
     private static let unavailableWhileTyping: Set<Selector> = [
         #selector(splitClips(_:)), #selector(detachAudio(_:)), #selector(rippleDelete(_:)), #selector(delete(_:)),
         #selector(addMarker(_:)), #selector(goToPreviousKeyframe(_:)), #selector(goToNextKeyframe(_:)),
-        #selector(addCrossDissolve(_:)),
+        #selector(addCrossDissolve(_:)), #selector(toggleTrackHidden(_:)), #selector(toggleTrackMuted(_:)),
     ]
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -181,6 +194,14 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         case #selector(detachAudio(_:)): return editor.canDetachAudio
         case #selector(addMarker(_:)): return editor.playback.hasContent
         case #selector(addCrossDissolve(_:)): return editor.canAddTransition
+        case #selector(toggleTrackHidden(_:)):
+            let ids = editor.selectedVideoTrackIDs
+            menuItem.title = String(localized: editor.areTracksHidden(ids) ? "Timeline.Track.Show" : "Timeline.Track.Hide")
+            return !ids.isEmpty
+        case #selector(toggleTrackMuted(_:)):
+            let ids = editor.selectedTrackIDs
+            menuItem.title = String(localized: editor.areTracksMuted(ids) ? "Timeline.Track.Unmute" : "Timeline.Track.Mute")
+            return !ids.isEmpty
         case #selector(goToPreviousKeyframe(_:)): return editor.previousKeyframeTime != nil
         case #selector(goToNextKeyframe(_:)): return editor.nextKeyframeTime != nil
         case #selector(toggleSnapping(_:)):
@@ -188,6 +209,9 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
             return true
         case #selector(toggleProxies(_:)):
             menuItem.state = editor.usesProxies ? .on : .off
+            return true
+        case #selector(toggleSafeAreaGuides(_:)):
+            menuItem.state = PreviewSettings.shared.showsSafeAreaGuides ? .on : .off
             return true
         default: return true
         }
