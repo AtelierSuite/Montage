@@ -88,7 +88,7 @@ let floatCopy = [
     "ja": Copy(header: "プレビューを浮かべて表示", caption: "タイムラインを画面いっぱいに広げて編集できる"),
 ]
 let exportCopy = [
-    "en": Copy(header: "Dial in your export", caption: "Set MP4 or AVI, H.264 or HEVC, frame rate and quality"),
+    "en": Copy(header: "Export and share", caption: "Set MP4 or AVI, H.264 or HEVC, frame rate and quality"),
     "ja": Copy(header: "書き出しを細かく選べる", caption: "MP4やAVI、H.264/HEVCや解像度を指定"),
 ]
 let mosaicCopy = [
