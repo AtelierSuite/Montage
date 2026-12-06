@@ -84,6 +84,20 @@ public enum ProjectPackage {
         return package
     }
 
+    /// Writes the project into a package, keeping what's in the package at
+    /// `url`. If that package can't be read while the project has media saved
+    /// in it, the save fails rather than replace it with one without them.
+    public static func fileWrapper(
+        for project: Project, existingAt url: URL?, media: PackageMediaStore? = nil
+    ) throws -> FileWrapper {
+        let existing = url.flatMap { try? FileWrapper(url: $0) }
+        if let url, existing?.isDirectory != true,
+           project.packageMediaPaths.contains(where: { media?.stagedURL(forPackagePath: $0) == nil }) {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSURLErrorKey: url])
+        }
+        return try fileWrapper(for: project, existing: existing, media: media)
+    }
+
     private static func addStagedMedia(for project: Project, from media: PackageMediaStore?, to package: FileWrapper) throws {
         let directory = subdirectory(mediaDirectoryName, of: package)
         guard let media else { return }

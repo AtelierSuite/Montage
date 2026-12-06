@@ -149,4 +149,18 @@ struct ProjectPackageTests {
         #expect(ProjectPackage.uniqueMediaPath(for: "a/../b", avoiding: []) == "Media/a-..-b")
         #expect(ProjectPackage.uniqueMediaPath(for: "Notes", avoiding: ["Media/Notes"]) == "Media/Notes 2")
     }
+
+    @Test func aSaveFailsWhenThePackageHoldingItsMediaCannotBeRead() throws {
+        var project = Project()
+        project.media = [MediaItem(name: "A.mov", kind: .video, location: .package(path: "Media/A.mov"), metadata: MediaMetadata())]
+        let missing = URL.temporaryDirectory.appending(path: "Missing \(UUID().uuidString).montage")
+
+        #expect(throws: CocoaError.self) {
+            try ProjectPackage.fileWrapper(for: project, existingAt: missing)
+        }
+        // With no media to lose, the project can still be saved somewhere.
+        #expect(throws: Never.self) {
+            try ProjectPackage.fileWrapper(for: Project(), existingAt: missing)
+        }
+    }
 }
