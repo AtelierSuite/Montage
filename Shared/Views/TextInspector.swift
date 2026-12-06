@@ -171,6 +171,11 @@ struct TextInspector: View {
             }
             .foregroundStyle(isItalic ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
             .help(Text("Inspector.Text.Italic"))
+            Text("Inspector.Text.SelectionColor")
+                .lineLimit(1)
+                .accessibilityHidden(true)
+            // Its own label hidden: on the Mac, a labelled picker's ideal
+            // width is far wider than the inspector.
             ColorPicker(selection: Binding {
                 (formatting.color ?? text.style.fill.color.value(at: editing.time)).cgColor
             } set: { color in
@@ -180,6 +185,7 @@ struct TextInspector: View {
             }) {
                 Text("Inspector.Text.SelectionColor")
             }
+            .labelsHidden()
             .fixedSize()
             Spacer()
             Button {
