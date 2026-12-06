@@ -44,6 +44,15 @@ final class ProjectDocument: NSDocument {
         addWindowController(ProjectWindowController(editor: editor, importer: importer))
     }
 
+    // A change still held marks the document edited before it's asked
+    // whether it can close.
+    override func canClose(
+        withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?, contextInfo: UnsafeMutableRawPointer?
+    ) {
+        editor.endPendingChanges()
+        super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
+    }
+
     override func close() {
         editor.close()
         super.close()
@@ -105,9 +114,8 @@ final class ProjectDocument: NSDocument {
         }
         // Only the project is written again: media and caches already in
         // the package on disk are left where they are.
-        let existing = snapshot.existingURL.flatMap { try? FileWrapper(url: $0) }
         // NSDocument lets the main thread go on once this returns, and writes
         // the wrapper here, copying in staged media as it goes.
-        return try ProjectPackage.fileWrapper(for: snapshot.project, existing: existing, media: media)
+        return try ProjectPackage.fileWrapper(for: snapshot.project, existingAt: snapshot.existingURL, media: media)
     }
 }
