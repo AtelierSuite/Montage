@@ -1,3 +1,4 @@
+import AVFoundation
 import MontageFormats
 import SwiftUI
 
@@ -6,6 +7,8 @@ struct MontageApp: App {
     @State private var launchReveal = DocumentLaunchReveal()
 
     init() {
+        // Previews are heard with the silent switch on, as in other video editors.
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         // Exports keep going when the user leaves the app.
         let queue = ExportCenter.queue
         queue.observers.append(BackgroundExports(queue: queue))
