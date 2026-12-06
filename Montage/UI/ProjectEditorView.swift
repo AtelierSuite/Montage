@@ -16,6 +16,7 @@ struct ProjectEditorView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.scenePhase) private var scenePhase
     @State private var editor: ProjectEditor
     @State private var importer: MediaImporter
     @State private var history = ProjectHistory()
@@ -70,8 +71,13 @@ struct ProjectEditorView: View {
                 locateMedia(at: fileURL)
             }
             .onChange(of: undoManager) { _, undoManager in attach(to: undoManager) }
+            // A change still held goes into the document before the app is left.
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { editor.endPendingChanges() }
+            }
             // Closing the document; the player goes with the editor.
             .onDisappear {
+                editor.endPendingChanges()
                 editor.playback.pause()
                 editor.stopMakingDerivedMedia()
             }

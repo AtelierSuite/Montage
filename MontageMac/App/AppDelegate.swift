@@ -48,6 +48,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Exports carry on with their windows closed, so quitting asks first,
     /// then waits for them to stop and clean up.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        for case let document as ProjectDocument in NSDocumentController.shared.documents {
+            document.editor.endPendingChanges()
+        }
         let queue = ExportCenter.queue
         guard queue.hasActiveJobs else { return .terminateNow }
         let alert = NSAlert()

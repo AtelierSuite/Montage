@@ -44,6 +44,15 @@ final class ProjectDocument: NSDocument {
         addWindowController(ProjectWindowController(editor: editor, importer: importer))
     }
 
+    // A change still held marks the document edited before it's asked
+    // whether it can close.
+    override func canClose(
+        withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?, contextInfo: UnsafeMutableRawPointer?
+    ) {
+        editor.endPendingChanges()
+        super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
+    }
+
     override func close() {
         editor.close()
         super.close()
