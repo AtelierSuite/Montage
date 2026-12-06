@@ -11,9 +11,13 @@ enum TextRenderer {
     static func image(of text: TextContent.Resolved, scale: Double) -> DrawnLayer? {
         let string = text.runs.map(\.text).joined()
         guard !string.isEmpty else { return nil }
-        let framesetter = CTFramesetterCreateWithAttributedString(attributedString(text))
+        let attributed = attributedString(text)
+        let framesetter = CTFramesetterCreateWithAttributedString(attributed)
+        // Lines break between words only: a word wider than the wrap width
+        // runs past it rather than being split.
+        let wrapWidth = max(text.wrapWidth, widestWord(in: attributed as NSAttributedString))
         let suggested = CTFramesetterSuggestFrameSizeWithConstraints(
-            framesetter, CFRange(), nil, CGSize(width: text.wrapWidth, height: .greatestFiniteMagnitude), nil
+            framesetter, CFRange(), nil, CGSize(width: wrapWidth, height: .greatestFiniteMagnitude), nil
         )
         let textSize = CGSize(width: ceil(suggested.width) + 1, height: ceil(suggested.height) + 1)
         let margin = ceil((text.background?.padding ?? 0) + (text.outline?.width ?? 0) + (text.shadow?.reach ?? 0) + 2)
@@ -86,7 +90,39 @@ enum TextRenderer {
             }
             result.append(NSAttributedString(string: run.text, attributes: attributes))
         }
+        // No spacing after a line's last letter, which would push centred
+        // and right-aligned lines off their place.
+        let string = result.string as NSString
+        let kern = NSAttributedString.Key(kCTKernAttributeName as String)
+        for index in 0..<string.length where index == string.length - 1 || string.character(at: index + 1) == 0x0A {
+            result.addAttribute(kern, value: 0.0, range: string.rangeOfComposedCharacterSequence(at: index))
+        }
         return result
+    }
+
+    /// How wide the widest word, with any punctuation it has, is set on
+    /// its own.
+    private static func widestWord(in attributed: NSAttributedString) -> Double {
+        var widest = 0.0
+        let string = attributed.string as NSString
+        let kern = NSAttributedString.Key(kCTKernAttributeName as String)
+        string.enumerateSubstrings(in: NSRange(location: 0, length: string.length), options: [.byWords, .substringNotRequired]) { _, wordRange, enclosingRange, _ in
+            var range = NSUnionRange(wordRange, enclosingRange)
+            while range.length > 0, let scalar = Unicode.Scalar(string.character(at: NSMaxRange(range) - 1)),
+                  CharacterSet.whitespacesAndNewlines.contains(scalar) {
+                range.length -= 1
+            }
+            while range.length > 0, let scalar = Unicode.Scalar(string.character(at: range.location)),
+                  CharacterSet.whitespacesAndNewlines.contains(scalar) {
+                range.location += 1
+                range.length -= 1
+            }
+            guard range.length > 0 else { return }
+            let word = NSMutableAttributedString(attributedString: attributed.attributedSubstring(from: range))
+            word.addAttribute(kern, value: 0.0, range: (word.string as NSString).rangeOfComposedCharacterSequence(at: word.length - 1))
+            widest = max(widest, ceil(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(word), nil, nil, nil)))
+        }
+        return widest
     }
 
     private static func paragraphStyle(_ text: TextContent.Resolved) -> CTParagraphStyle {

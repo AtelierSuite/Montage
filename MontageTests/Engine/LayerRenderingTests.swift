@@ -161,6 +161,29 @@ struct LayerRenderingTests {
         #expect(bigger.image.height > normal.image.height)
     }
 
+    @Test func aWordWiderThanTheWrapWidthIsNotSplit() throws {
+        let size = CGSize(width: 1920, height: 1080)
+        func drawn(_ string: String, wrapWidth: Double) throws -> DrawnLayer {
+            let text = TextContent(string, style: TextStyle(fontSize: 100, wrapWidth: wrapWidth))
+            return try #require(TextRenderer.image(of: text.resolved(at: .zero, renderSize: size), scale: 1))
+        }
+        let roomy = try drawn("HORIZONS", wrapWidth: 1)
+        let narrow = try drawn("HORIZONS", wrapWidth: 0.1)
+        #expect(narrow.image.height == roomy.image.height)
+        #expect(narrow.image.width == roomy.image.width)
+        // Between words, and in words without spaces between them, it still wraps.
+        #expect(try drawn("HORIZONS HORIZONS", wrapWidth: 0.3).image.height > roomy.image.height)
+        #expect(try drawn("今日はいい天気ですね。明日も晴れるでしょう。", wrapWidth: 0.3).image.height > roomy.image.height)
+    }
+
+    @Test func letterSpacingIsNotAddedAfterTheLastLetter() throws {
+        func width(_ spacing: Double) throws -> Int {
+            let text = TextContent("I", style: TextStyle(fontSize: 100, letterSpacing: spacing))
+            return try #require(TextRenderer.image(of: text.resolved(at: .zero, renderSize: CGSize(width: 1920, height: 1080)), scale: 1)).image.width
+        }
+        #expect(try width(200) == width(0))
+    }
+
     @Test func mixedFormattingDrawsEachRunInItsOwnColour() throws {
         let text = TextContent(runs: [TextRun("RRRR", formatting: .init(color: red)), TextRun("BBBB", formatting: .init(weight: .black, color: blue))])
         let drawn = try #require(TextRenderer.image(of: text.resolved(at: .zero, renderSize: CGSize(width: 1920, height: 1080)), scale: 1))
