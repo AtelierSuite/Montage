@@ -64,6 +64,9 @@ final class TimelineState {
     /// where it would go before it's dropped, which is the only time a
     /// drop's own items can be read.
     @ObservationIgnored var draggedMediaIDs: [MediaItem.ID] = []
+    /// Settings matching the first video put on an empty timeline, offered
+    /// until they're taken or turned down.
+    var suggestedSettings: ProjectSettings?
     /// The media the library is to show and select, until it has.
     var revealedMediaID: MediaItem.ID?
 

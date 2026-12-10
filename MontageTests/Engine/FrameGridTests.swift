@@ -153,3 +153,33 @@ struct FrameGridEditingTests {
         #expect(fixture.isOnGrid(fixture.clips[0]))
     }
 }
+
+struct ProjectSettingsEditingTests {
+    @Test func changingTheRateMovesEverythingOntoTheNewFrames() throws {
+        let thirtieth = CMTime(value: 1, timescale: 30)
+        let first = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: CMTimeMultiply(thirtieth, multiplier: 31)))
+        let second = Clip(
+            mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: CMTimeMultiply(thirtieth, multiplier: 10)),
+            timelineStart: CMTimeMultiply(thirtieth, multiplier: 31)
+        )
+        var project = Project(tracks: [Track(kind: .video, clips: [first, second])])
+        project.addMarker(at: CMTimeMultiply(thirtieth, multiplier: 7))
+        project.changeSettings(ProjectSettings(renderSize: CGSize(width: 1080, height: 1920), frameDuration: CMTime(value: 1, timescale: 24)))
+        let grid = project.frames
+        let clips = project.tracks[0].clips
+        #expect(project.settings.renderSize == CGSize(width: 1080, height: 1920))
+        #expect(clips.allSatisfy { grid.isOnFrame($0.timelineStart) && grid.isOnFrame($0.timelineRange.end) })
+        #expect(clips[0].timelineRange.end == clips[1].timelineStart)
+        #expect(project.markers.allSatisfy { grid.isOnFrame($0.time) })
+    }
+
+    @Test func matchesAVideosSizeAndRate() throws {
+        let item = MediaItem(
+            name: "clip", kind: .video, location: .package(path: "Media/clip"),
+            metadata: MediaMetadata(duration: CMTime(value: 5, timescale: 1), naturalSize: CGSize(width: 1920, height: 1080), rotation: 90, nominalFrameRate: 29.97)
+        )
+        let settings = try #require(ProjectSettings(matching: item))
+        #expect(settings.renderSize == CGSize(width: 1080, height: 1920))
+        #expect(settings.frameDuration == CMTime(value: 1001, timescale: 30000))
+    }
+}

@@ -69,6 +69,9 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Mac.Menu.ExportFCPXML"), #selector(ProjectWindowController.exportFCPXML(_:))))
         menu.addItem(item(String(localized: "Mac.Menu.ExportEDL"), #selector(ProjectWindowController.exportEDL(_:))))
         menu.addItem(item(String(localized: "Mac.Menu.ExportOTIO"), #selector(ProjectWindowController.exportOTIO(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item(String(localized: "Mac.Menu.ProjectSettings"), #selector(ProjectWindowController.showProjectSettings(_:)),
+                          "j", [.command]))
         return menu
     }
 

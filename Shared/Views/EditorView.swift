@@ -99,6 +99,7 @@ struct EditorView<Controls: View>: View {
         .background { TransportShortcuts() }
         // Media dragged in from the library.
         .libraryDropDestination(editor)
+        .projectSettingsSuggestion(editor)
     }
 
     /// The preview over the timeline, and the divider under it to drag.

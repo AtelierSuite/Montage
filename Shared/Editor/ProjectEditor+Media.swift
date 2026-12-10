@@ -13,9 +13,11 @@ extension ProjectEditor {
     /// video and images on the first video track, audio on the first audio
     /// track, making the track if there's none.
     func addToTimeline(_ ids: [MediaItem.ID]) {
+        let previous = project
         perform(String(localized: "Action.AddToTimeline")) { project in
             for id in ids { project.appendClip(of: id) }
         }
+        suggestMatchingSettings(after: previous)
     }
 
     /// Takes media out of the library, and its clips off the timeline. The

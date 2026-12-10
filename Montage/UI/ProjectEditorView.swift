@@ -37,6 +37,7 @@ struct ProjectEditorView: View {
     @Namespace private var previewTransition
     @State private var sidebarVisibility = NavigationSplitViewVisibility.all
     @State private var isShowingExport = false
+    @State private var isShowingSettings = false
     @State private var isImportingProject = false
     /// The document's location while it's being read from, for media in it.
     @State private var accessedURL: URL?
@@ -200,6 +201,10 @@ struct ProjectEditorView: View {
         .sheet(isPresented: $isShowingExport) {
             ExportSheet(editor: editor, title: projectTitle)
         }
+        .sheet(isPresented: $isShowingSettings) {
+            ProjectSettingsView()
+                .environment(editor)
+        }
         .projectInterchange(editor: editor, importer: importer, title: projectTitle, isImporting: $isImportingProject)
     }
 
@@ -297,6 +302,9 @@ struct ProjectEditorView: View {
                     .disabled(!editor.canExport && ExportCenter.queue.jobs.isEmpty)
                     .keyboardShortcut("e", modifiers: .command)
                 Button("Toolbar.ImportProject", systemImage: "square.and.arrow.down") { isImportingProject = true }
+            }
+            Section {
+                Button("ProjectSettings.Title", systemImage: "rectangle.ratio.16.to.9") { isShowingSettings = true }
             }
         }
         .accessibilityIdentifier("more")
