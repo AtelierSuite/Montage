@@ -160,6 +160,17 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
 
     // MARK: - Editing
 
+    /// Edit > Copy, Cut and Paste, when no text takes them first: clips.
+    @objc func copy(_ sender: Any?) { editor.copySelection() }
+    @objc func cut(_ sender: Any?) { editor.cutSelection() }
+    @objc func paste(_ sender: Any?) { editor.paste() }
+    @objc func duplicateClips(_ sender: Any?) { editor.duplicateSelection() }
+    /// Edit > Paste Attributes: the menu item's tag is the choice's place.
+    @objc func pasteAttributes(_ sender: Any?) {
+        let choices = ClipAttributes.choices
+        let index = (sender as? NSMenuItem)?.tag ?? 0
+        editor.pasteAttributes(choices.indices.contains(index) ? choices[index].attributes : .all)
+    }
     /// Edit > Delete, when no text takes it first: the selected clips.
     @objc func delete(_ sender: Any?) { editor.deleteSelection() }
     @objc func rippleDelete(_ sender: Any?) { editor.deleteSelection(ripple: true) }
@@ -202,7 +213,8 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     private static let unavailableWhileTyping: Set<Selector> = [
         #selector(splitClips(_:)), #selector(detachAudio(_:)), #selector(rippleDelete(_:)), #selector(delete(_:)),
         #selector(addMarker(_:)), #selector(goToPreviousKeyframe(_:)), #selector(goToNextKeyframe(_:)),
-        #selector(goToPreviousMarker(_:)), #selector(goToNextMarker(_:)),
+        #selector(goToPreviousMarker(_:)), #selector(goToNextMarker(_:)), #selector(copy(_:)), #selector(cut(_:)),
+        #selector(paste(_:)), #selector(duplicateClips(_:)), #selector(pasteAttributes(_:)),
         #selector(deleteMarkedRange(_:)), #selector(rippleDeleteMarkedRange(_:)), #selector(playMarkedRange(_:)),
         #selector(addCrossDissolve(_:)), #selector(toggleTrackHidden(_:)), #selector(toggleTrackMuted(_:)),
     ]
@@ -215,6 +227,9 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
             return editor.canExport
         case #selector(importProject(_:)): return !projectImport.isImporting
         case #selector(delete(_:)), #selector(rippleDelete(_:)): return editor.canDelete
+        case #selector(copy(_:)), #selector(cut(_:)), #selector(duplicateClips(_:)): return editor.canCopy
+        case #selector(paste(_:)): return editor.canPaste
+        case #selector(pasteAttributes(_:)): return editor.canPasteAttributes
         case #selector(splitClips(_:)): return editor.canSplit
         case #selector(detachAudio(_:)): return editor.canDetachAudio
         case #selector(addMarker(_:)): return editor.playback.hasContent

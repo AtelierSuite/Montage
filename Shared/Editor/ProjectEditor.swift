@@ -122,6 +122,8 @@ final class ProjectEditor {
     /// Called after a change that isn't an undo step, as when stale
     /// bookmarks are made again, for the document to know to save it.
     @ObservationIgnored var onAmend: () -> Void = {}
+    /// Copies the files of media pasted from another project into this one.
+    @ObservationIgnored var importForPaste: ([URL]) async -> [URL: MediaItem] = { _ in [:] }
     /// Brings the library into sight, where it can be hidden, to reveal media.
     @ObservationIgnored var showLibrary: () -> Void = {}
     /// Fresh bookmarks made, since last asked, for media found through stale

@@ -34,6 +34,16 @@ struct TimelineOptionsMenu<Label: View>: View {
                     .disabled(!editor.canAddTransition)
                 Button("Edit.SelectAll", systemImage: "checklist") { editor.selectAllClips() }
             }
+            Section {
+                Button("Edit.Paste", systemImage: "doc.on.clipboard") { editor.paste() }
+                    .disabled(!editor.canPaste)
+                Menu("Edit.PasteAttributes", systemImage: "paintbrush") {
+                    ForEach(ClipAttributes.choices, id: \.title) { choice in
+                        Button(choice.title) { editor.pasteAttributes(choice.attributes) }
+                    }
+                }
+                .disabled(!editor.canPasteAttributes)
+            }
             if editor.markedRange != nil {
                 Section("Timeline.MarkedRange") {
                     Button("Transport.PlayRange", systemImage: "play") { editor.playMarkedRange(loops: false) }

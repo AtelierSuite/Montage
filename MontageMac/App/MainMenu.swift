@@ -83,6 +83,15 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Mac.Menu.Cut"), #selector(NSText.cut(_:)), "x"))
         menu.addItem(item(String(localized: "Mac.Menu.Copy"), #selector(NSText.copy(_:)), "c"))
         menu.addItem(item(String(localized: "Mac.Menu.Paste"), #selector(NSText.paste(_:)), "v"))
+        let attributes = NSMenu(title: String(localized: "Edit.PasteAttributes"))
+        for (index, choice) in ClipAttributes.choices.enumerated() {
+            let entry = item(choice.title, #selector(ProjectWindowController.pasteAttributes(_:)), index == 0 ? "v" : "",
+                             [.command, .option])
+            entry.tag = index
+            attributes.addItem(entry)
+        }
+        menu.addItem(submenu(attributes))
+        menu.addItem(item(String(localized: "Edit.Duplicate"), #selector(ProjectWindowController.duplicateClips(_:)), "d"))
         menu.addItem(item(String(localized: "Mac.Menu.Delete"), #selector(NSText.delete(_:))))
         menu.addItem(item(String(localized: "Mac.Menu.SelectAll"), #selector(NSText.selectAll(_:)), "a"))
         menu.addItem(.separator())

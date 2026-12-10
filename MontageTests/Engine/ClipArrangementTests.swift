@@ -184,3 +184,43 @@ struct ClipLinkingTests {
         #expect(project.location(of: audio)?.clip.timelineRange.end == second(6))
     }
 }
+
+struct ClipClipboardTests {
+    private func s(_ n: Int64) -> CMTime { CMTime(value: n, timescale: 1) }
+
+    @Test func pastesCopiesAtATimeOnTheSameTracksWithTheirTransition() throws {
+        let first = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)))
+        let next = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)), timelineStart: s(2))
+        let audio = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(1)))
+        var project = Project(tracks: [Track(kind: .video, clips: [first, next]), Track(kind: .audio, clips: [audio])])
+        project.transitions = [ClipTransition(from: first.id, to: next.id, duration: s(1))]
+        let clipboard = try #require(project.copyClips([first.id, next.id, audio.id]))
+        let pasted = project.pasteClips(clipboard, at: s(10))
+        #expect(pasted.count == 3)
+        #expect(project.tracks.count == 2)
+        #expect(project.tracks[0].clips.map(\.timelineStart) == [.zero, s(2), s(10), s(12)])
+        #expect(project.tracks[1].clips.map(\.timelineStart) == [.zero, s(10)])
+        #expect(project.transitions.count == 2)
+        let decoded = try JSONDecoder().decode(ClipClipboard.self, from: JSONEncoder().encode(clipboard))
+        #expect(decoded == clipboard)
+    }
+
+    @Test func duplicatesAfterTheSelection() {
+        let clip = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)))
+        var project = Project(tracks: [Track(kind: .video, clips: [clip])])
+        let copies = project.duplicateClips([clip.id])
+        #expect(project.location(of: copies[0])?.clip.timelineStart == s(2))
+    }
+
+    @Test func pastesEffectsAndTransformOntoOtherClips() {
+        var source = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)), effects: [Effect(.colorCorrection(ColorCorrection()))])
+        source.opacity = Animatable(0.5)
+        let target = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)), timelineStart: s(2))
+        var project = Project(tracks: [Track(kind: .video, clips: [source, target])])
+        project.pasteAttributes([.videoEffects, .transform], from: source, to: [target.id])
+        let pasted = project.location(of: target.id)!.clip
+        #expect(pasted.effects.count == 1)
+        #expect(pasted.effects[0].id != source.effects[0].id)
+        #expect(pasted.opacity == Animatable(0.5))
+    }
+}

@@ -4,7 +4,7 @@ import MontageEngine
 /// What a clip's menu on the timeline offers, the same on a Mac and on iOS.
 struct ClipMenuAction: Identifiable {
     enum ID {
-        case split, detachAudio, addCrossDissolve, link, revealInLibrary, delete, rippleDelete
+        case split, detachAudio, addCrossDissolve, link, copy, cut, duplicate, revealInLibrary, delete, rippleDelete
     }
 
     let id: ID
@@ -45,6 +45,14 @@ extension ProjectEditor {
                     : ClipMenuAction(id: .link, title: String(localized: "Edit.Link"), systemImage: "link",
                                      isEnabled: targets.count > 1,
                                      perform: { [weak self] in self?.act(on: id) { $0.linkSelection() } }),
+            ],
+            [
+                ClipMenuAction(id: .copy, title: String(localized: "Edit.Copy"), systemImage: "doc.on.doc",
+                               perform: { [weak self] in self?.act(on: id) { $0.copySelection() } }),
+                ClipMenuAction(id: .cut, title: String(localized: "Edit.Cut"), systemImage: "scissors",
+                               perform: { [weak self] in self?.act(on: id) { $0.cutSelection() } }),
+                ClipMenuAction(id: .duplicate, title: String(localized: "Edit.Duplicate"), systemImage: "plus.square.on.square",
+                               perform: { [weak self] in self?.act(on: id) { $0.duplicateSelection() } }),
             ],
             [
                 ClipMenuAction(id: .revealInLibrary, title: String(localized: "Timeline.Clip.RevealInLibrary"),

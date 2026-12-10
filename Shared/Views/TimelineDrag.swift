@@ -1,6 +1,9 @@
 import CoreMedia
 import Foundation
 import MontageEngine
+#if os(macOS)
+import AppKit
+#endif
 
 /// A drag on the timeline under way: clips being moved, or a clip's edge
 /// being trimmed. The whole drag is one gesture on the editor, so it's one
@@ -13,6 +16,9 @@ struct TimelineDrag {
         /// of `kind` in `row`. `range` runs from the earliest start among
         /// them to the latest end.
         case move(ids: Set<Clip.ID>, kind: Track.Kind, row: Int, range: CMTimeRange)
+        /// Copies of clips being placed, leaving the clips where they were:
+        /// an Option-drag on a Mac.
+        case copy(ClipClipboard, newIDs: [Clip.ID: Clip.ID], kind: Track.Kind, row: Int)
         case trim(Clip.ID, ClipEdge)
     }
 
@@ -44,12 +50,30 @@ struct TimelineDrag {
         let clips = editor.project.tracks.flatMap(\.clips).filter { ids.contains($0.id) }
         let start = clips.map(\.timelineStart).min() ?? clip.timelineStart
         let end = clips.map(\.timelineRange.end).max() ?? clip.timelineRange.end
+        if Self.isCopying, let clipboard = editor.project.copyClips(ids) {
+            editor.beginGesture(String(localized: "Action.Duplicate"))
+            let newIDs = Dictionary(uniqueKeysWithValues: clipboard.items.map { ($0.clip.id, UUID()) })
+            return TimelineDrag(
+                action: .copy(clipboard, newIDs: newIDs, kind: kind, row: row), start: point, layout: layout,
+                frames: editor.playback.frames,
+                snapper: TimelineSnapper(project: editor.project, playhead: editor.playback.currentTime, excluding: [])
+            )
+        }
         editor.beginGesture(String(localized: "Action.MoveClip"))
         return TimelineDrag(
             action: .move(ids: ids, kind: kind, row: row, range: CMTimeRange(start: start, end: end)),
             start: point, layout: layout, frames: editor.playback.frames,
             snapper: TimelineSnapper(project: editor.project, playhead: editor.playback.currentTime, excluding: ids)
         )
+    }
+
+    /// Whether Option is held, to drag copies rather than the clips.
+    private static var isCopying: Bool {
+        #if os(macOS)
+        NSEvent.modifierFlags.contains(.option)
+        #else
+        false
+        #endif
     }
 
     /// Starts trimming one edge of a clip.
@@ -87,6 +111,18 @@ struct TimelineDrag {
             let trackOffset = kind == .video ? row - target : target - row
             let delta = offset
             editor.updateGesture { $0.moveClips(ids, by: delta, trackOffsets: [kind: trackOffset]) }
+
+        case let .copy(clipboard, newIDs, kind, row):
+            let range = CMTimeRange(start: clipboard.start, end: clipboard.end)
+            var offset = frames.rounded(seconds: layout.seconds(atX: point.x - start.x))
+            offset = max(offset, .zero - range.start)
+            snap = isSnapping ? snapper.snap(CMTimeRange(start: range.start + offset, duration: range.duration), tolerance: tolerance) : nil
+            if let snap { offset = max(offset + snap.adjustment, .zero - range.start) }
+            let target = layout.rowIndex(atY: point.y)
+            let trackOffset = kind == .video ? row - target : target - row
+            let time = range.start + offset
+            editor.updateGesture { $0.pasteClips(clipboard, at: time, trackOffsets: [kind: trackOffset], newIDs: newIDs) }
+            editor.timeline.selectedClipIDs = Set(newIDs.values)
 
         case let .trim(id, edge):
             var time = max(.zero, frames.rounded(seconds: layout.seconds(atX: point.x)))

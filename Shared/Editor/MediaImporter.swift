@@ -69,6 +69,25 @@ final class MediaImporter {
     init(store: PackageMediaStore, editor: ProjectEditor) {
         self.store = store
         self.editor = editor
+        editor.importForPaste = { [weak self] in await self?.importForPaste($0) ?? [:] }
+    }
+
+    /// Brings in the files of media pasted from another project, copied into
+    /// this one, without adding them to the library: the paste does. Files
+    /// that can't be read are listed in `failures` and left out.
+    func importForPaste(_ files: [URL]) async -> [URL: MediaItem] {
+        var items: [URL: MediaItem] = [:]
+        for url in files {
+            let taken = (editor?.project.packageMediaPaths ?? []).union(items.values.compactMap {
+                if case .package(let path) = $0.location { path } else { nil }
+            })
+            do {
+                items[url] = try await Self.prepare(.file(url), store: store, takenPaths: taken)
+            } catch {
+                failures.append(Failure(name: url.lastPathComponent, message: Self.message(for: error)))
+            }
+        }
+        return items
     }
 
     /// Imports files the user chose: copied into the project, or on the Mac,
