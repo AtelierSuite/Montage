@@ -24,6 +24,7 @@ struct TimelineOptionsMenu<Label: View>: View {
                 Text("Timeline.TrimStyle.Roll").tag(TrimStyle.roll)
             }
             .pickerStyle(.menu)
+            Toggle("Timeline.SyncTracks", systemImage: "rectangle.stack", isOn: $timeline.syncsTracks)
             Section {
                 Button("Edit.RippleDelete", systemImage: "delete.backward") { editor.deleteSelection(ripple: true) }
                     .disabled(!editor.canDelete)

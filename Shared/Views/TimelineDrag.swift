@@ -57,7 +57,9 @@ struct TimelineDrag {
         editor.beginGesture(String(localized: "Action.TrimClip"))
         return TimelineDrag(
             action: .trim(id, edge), start: point, layout: layout, frames: editor.playback.frames,
-            snapper: TimelineSnapper(project: editor.project, playhead: editor.playback.currentTime, excluding: [id])
+            snapper: TimelineSnapper(
+                project: editor.project, playhead: editor.playback.currentTime, excluding: editor.project.includingLinked([id])
+            )
         )
     }
 
@@ -91,8 +93,11 @@ struct TimelineDrag {
             snap = isSnapping ? snapper.snap(time, tolerance: tolerance) : nil
             if let snap { time = snap.point.time }
             let style = editor.timeline.trimStyle
+            let syncs = editor.timeline.syncsTracks
             let edgeTime = time
-            editor.updateGesture { $0.trimClip(id, edge: edge, to: edgeTime, style: style) }
+            editor.updateGesture {
+                $0.trimClip(id, edge: edge, to: edgeTime, style: style, followingLinks: true, syncingTracks: syncs)
+            }
         }
     }
 }

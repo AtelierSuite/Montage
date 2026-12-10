@@ -32,14 +32,15 @@ extension ProjectEditor {
     /// selecting it again takes it out.
     func select(_ id: Clip.ID, extending: Bool = false) {
         guard !project.isClipLocked(id) else { return }
+        let ids = project.includingLinked([id]).filter { !project.isClipLocked($0) }
         if extending {
             if timeline.selectedClipIDs.contains(id) {
-                timeline.selectedClipIDs.remove(id)
+                timeline.selectedClipIDs.subtract(ids)
             } else {
-                timeline.selectedClipIDs.insert(id)
+                timeline.selectedClipIDs.formUnion(ids)
             }
         } else {
-            timeline.selectedClipIDs = [id]
+            timeline.selectedClipIDs = ids
         }
     }
 
@@ -104,7 +105,7 @@ extension ProjectEditor {
         }
         let name = String(localized: ripple ? "Action.RippleDelete" : "Action.Delete")
         perform(name) { project in
-            if ripple { project.rippleDeleteClips(ids) } else { project.removeClips(ids) }
+            if ripple { project.rippleDeleteClips(ids, syncingTracks: timeline.syncsTracks) } else { project.removeClips(ids) }
         }
         deselectAll()
     }
@@ -127,6 +128,21 @@ extension ProjectEditor {
             detached = ids.compactMap { project.detachAudio(from: $0) }
         }
         timeline.selectedClipIDs.formUnion(detached)
+    }
+
+    // MARK: - Linking
+
+    var canUnlink: Bool { project.areLinked(selectedClipIDs) }
+    var canLink: Bool { selectedClipIDs.count > 1 && !canUnlink }
+
+    func unlinkSelection() {
+        let ids = selectedClipIDs
+        perform(String(localized: "Action.Unlink")) { $0.unlinkClips(ids) }
+    }
+
+    func linkSelection() {
+        let ids = selectedClipIDs
+        perform(String(localized: "Action.Link")) { $0.linkClips(ids) }
     }
 
     // MARK: - Tracks

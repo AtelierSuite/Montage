@@ -144,3 +144,43 @@ struct RangeRemovalTests {
         #expect(project.markers.first?.time == second(5))
     }
 }
+
+struct ClipLinkingTests {
+    private func second(_ n: Int64) -> CMTime { CMTime(value: n, timescale: 1) }
+
+    private func fixture() -> (Project, video: Clip.ID, audio: Clip.ID, later: Clip.ID) {
+        let item = MediaItem(
+            name: "video", kind: .video, location: .package(path: "Media/video"),
+            metadata: MediaMetadata(duration: second(20), naturalSize: CGSize(width: 1920, height: 1080), audioChannelCount: 2)
+        )
+        let first = Clip(mediaID: item.id, sourceRange: CMTimeRange(start: .zero, duration: second(4)))
+        let later = Clip(mediaID: item.id, sourceRange: CMTimeRange(start: second(10), duration: second(4)), timelineStart: second(4))
+        var project = Project(media: [item], tracks: [Track(kind: .video, clips: [first, later])])
+        let audio = project.detachAudio(from: later.id)!
+        return (project, later.id, audio, first.id)
+    }
+
+    @Test func detachedSoundIsLinkedAndStaysInSyncThroughASyncedRipple() {
+        var (project, video, audio, first) = fixture()
+        #expect(project.includingLinked([video]) == [video, audio])
+        project.rippleDeleteClips([first], syncingTracks: true)
+        #expect(project.location(of: video)?.clip.timelineStart == .zero)
+        #expect(project.location(of: audio)?.clip.timelineStart == .zero)
+        #expect(project.syncOffset(of: video) == nil)
+    }
+
+    @Test func showsHowFarLinkedClipsHaveSlipped() {
+        var (project, video, audio, first) = fixture()
+        project.rippleDeleteClips([first])
+        #expect(project.syncOffset(of: audio) == second(4))
+        project.unlinkClips([video])
+        #expect(project.syncOffset(of: audio) == nil)
+        #expect(project.includingLinked([video]) == [video])
+    }
+
+    @Test func trimmingAClipTrimsTheSoundLinkedToIt() {
+        var (project, video, audio, _) = fixture()
+        project.trimClip(video, edge: .end, to: second(6), style: .trim, followingLinks: true, syncingTracks: false)
+        #expect(project.location(of: audio)?.clip.timelineRange.end == second(6))
+    }
+}

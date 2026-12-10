@@ -91,6 +91,7 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Edit.DetachAudio"), #selector(ProjectWindowController.detachAudio(_:)),
                           "s", [.command, .control, .shift]))
         menu.addItem(item(String(localized: "Edit.RippleDelete"), #selector(ProjectWindowController.rippleDelete(_:))))
+        menu.addItem(item(String(localized: "Edit.Link"), #selector(ProjectWindowController.toggleLink(_:))))
         menu.addItem(item(String(localized: "Edit.DeleteRange"), #selector(ProjectWindowController.deleteMarkedRange(_:))))
         menu.addItem(item(String(localized: "Edit.RippleDeleteRange"), #selector(ProjectWindowController.rippleDeleteMarkedRange(_:))))
         menu.addItem(item(String(localized: "Edit.AddMarker"), #selector(ProjectWindowController.addMarker(_:))))
@@ -107,6 +108,7 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Inspector.Keyframes.Next"),
                           #selector(ProjectWindowController.goToNextKeyframe(_:)), "]", [.option]))
         menu.addItem(item(String(localized: "Timeline.Snapping"), #selector(ProjectWindowController.toggleSnapping(_:))))
+        menu.addItem(item(String(localized: "Timeline.SyncTracks"), #selector(ProjectWindowController.toggleSyncTracks(_:))))
         return menu
     }
 

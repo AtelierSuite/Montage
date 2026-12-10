@@ -43,6 +43,10 @@ final class TimelineState {
     /// Whether a clip made longer by slowing it down moves the clips after
     /// it along, rather than stopping at the next one.
     var speedRipples = false
+    /// Whether rippling takes time out of, or adds it to, every track that
+    /// isn't locked, so they all stay in sync, rather than only the edited
+    /// track.
+    var syncsTracks = false
     /// How far apart, in points, the timeline draws each second.
     var pointsPerSecond = 60.0
     /// The range marked with I and O, for playing or acting on a part of

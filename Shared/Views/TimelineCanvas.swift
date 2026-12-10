@@ -24,6 +24,9 @@ struct TimelineCanvas: View {
     var markedOut: CMTime?
     /// Where a drag has snapped to, to show the line it's snapped to.
     var snapTime: CMTime?
+    /// How far linked clips have slipped out of sync with the clips they're
+    /// linked to.
+    var syncOffsets: [Clip.ID: CMTime] = [:]
     var thumbnails: [MediaItem.ID: CGImage] = [:]
     var waveforms: [MediaItem.ID: WaveformPeaks] = [:]
     /// Whether the first lane says how to fill the timeline.
@@ -217,6 +220,22 @@ struct TimelineCanvas: View {
                 let symbol = layer.resolve(Text(Image(systemName: "speaker.slash.fill")).font(.caption2).foregroundStyle(.white))
                 layer.draw(symbol, at: CGPoint(x: labelX, y: rect.minY + 3), anchor: .topLeading)
                 labelX += symbol.measure(in: rect.size).width + 4
+            }
+            if clip.linkID != nil {
+                let symbol = layer.resolve(Text(Image(systemName: "link")).font(.caption2).foregroundStyle(.white))
+                layer.draw(symbol, at: CGPoint(x: labelX, y: rect.minY + 3), anchor: .topLeading)
+                labelX += symbol.measure(in: rect.size).width + 4
+            }
+            // Slipped out of sync, by how many frames.
+            if let offset = syncOffsets[clip.id] {
+                let frames = Int64((offset.seconds / self.frames.frameDuration.seconds).rounded())
+                let badge = layer.resolve(Text(verbatim: frames > 0 ? "+\(frames)" : "\(frames)")
+                    .font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(.white))
+                let size = badge.measure(in: rect.size)
+                let box = CGRect(x: labelX, y: rect.minY + 2, width: size.width + 8, height: size.height + 2)
+                layer.fill(RoundedRectangle(cornerRadius: 3).path(in: box), with: .color(.red))
+                layer.draw(badge, at: CGPoint(x: box.midX, y: box.midY), anchor: .center)
+                labelX = box.maxX + 4
             }
             let label = Text(verbatim: label(for: clip)).font(.caption2.weight(.medium)).foregroundStyle(.white)
             layer.draw(label, at: CGPoint(x: labelX, y: rect.minY + 3), anchor: .topLeading)

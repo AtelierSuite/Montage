@@ -188,6 +188,10 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     @objc func goToPreviousKeyframe(_ sender: Any?) { editor.goToPreviousKeyframe() }
     @objc func goToNextKeyframe(_ sender: Any?) { editor.goToNextKeyframe() }
     @objc func toggleSnapping(_ sender: Any?) { editor.timeline.isSnapping.toggle() }
+    @objc func toggleSyncTracks(_ sender: Any?) { editor.timeline.syncsTracks.toggle() }
+    @objc func toggleLink(_ sender: Any?) {
+        if editor.canUnlink { editor.unlinkSelection() } else { editor.linkSelection() }
+    }
     @objc func zoomInTimeline(_ sender: Any?) { editor.timeline.zoom(by: 1.5) }
     @objc func zoomOutTimeline(_ sender: Any?) { editor.timeline.zoom(by: 1 / 1.5) }
     @objc func toggleProxies(_ sender: Any?) { editor.usesProxies.toggle() }
@@ -233,6 +237,12 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         case #selector(toggleSnapping(_:)):
             menuItem.state = editor.timeline.isSnapping ? .on : .off
             return true
+        case #selector(toggleSyncTracks(_:)):
+            menuItem.state = editor.timeline.syncsTracks ? .on : .off
+            return true
+        case #selector(toggleLink(_:)):
+            menuItem.title = String(localized: editor.canUnlink ? "Edit.Unlink" : "Edit.Link")
+            return editor.canUnlink || editor.canLink
         case #selector(toggleProxies(_:)):
             menuItem.state = editor.usesProxies ? .on : .off
             return true

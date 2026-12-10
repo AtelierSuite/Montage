@@ -28,6 +28,7 @@ extension ProjectEditor {
     func setSpeed(percent: Double, ofClips ids: [Clip.ID]) {
         guard let speed = ClipSpeed(rate: min(max(percent, 1), 10_000) / 100) else { return }
         let ripple = timeline.speedRipples
+        let ids = project.includingLinked(Set(ids))
         perform(String(localized: "Action.ChangeSpeed")) { project in
             for id in ids { project.setSpeed(speed, ofClip: id, ripple: ripple) }
         }

@@ -333,7 +333,7 @@ struct TimelineView: View {
                 hovered: hoveredClipID,
                 markers: editor.project.markers, selectedMarker: editor.timeline.selectedMarkerID,
                 markedIn: editor.timeline.markedIn, markedOut: editor.timeline.markedOut,
-                snapTime: drag?.snap?.point.time, thumbnails: thumbnails, waveforms: waveforms,
+                snapTime: drag?.snap?.point.time, syncOffsets: syncOffsets, thumbnails: thumbnails, waveforms: waveforms,
                 showsEmptyMessage: editor.project.tracks.allSatisfy(\.clips.isEmpty), viewportWidth: viewport.width
             )
             .frame(width: canvasWidth, height: layout.height)
@@ -374,6 +374,15 @@ struct TimelineView: View {
                 if hoveredClip != nil { hoveredClip = nil }
             }
         }
+    }
+
+    private var syncOffsets: [Clip.ID: CMTime] {
+        let project = editor.project
+        var offsets: [Clip.ID: CMTime] = [:]
+        for clip in project.tracks.flatMap(\.clips) where clip.linkID != nil {
+            if let offset = project.syncOffset(of: clip.id) { offsets[clip.id] = offset }
+        }
+        return offsets
     }
 
     private var mediaByID: [MediaItem.ID: MediaItem] {

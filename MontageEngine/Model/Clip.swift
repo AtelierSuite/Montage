@@ -39,6 +39,9 @@ public struct Clip: Identifiable, Equatable, Sendable {
     /// Whether the clip's sound keeps its pitch at another speed, rather
     /// than going up or down with it.
     public var preservesPitch = true
+    /// Shared by a video clip and the sound detached from it, which are
+    /// selected, moved, trimmed and deleted together until they're unlinked.
+    public var linkID: UUID?
 
     /// A clip of a media item: a stretch of a video or a sound, or a still.
     public init(
@@ -98,7 +101,7 @@ public struct Clip: Identifiable, Equatable, Sendable {
 extension Clip: Codable {
     private enum CodingKeys: String, CodingKey {
         case id, content, mediaID, sourceRange, timelineStart, volume, opacity, transform, blendMode, isAudioDetached,
-             effects, fit, kenBurns, speed, preservesPitch
+             effects, fit, kenBurns, speed, preservesPitch, linkID
     }
 
     public init(from decoder: Decoder) throws {
@@ -119,6 +122,7 @@ extension Clip: Codable {
         kenBurns = try container.decodeIfPresent(KenBurnsMotion.self, forKey: .kenBurns)
         speed = try container.decodeIfPresent(ClipSpeed.self, forKey: .speed) ?? .normal
         preservesPitch = try container.decodeIfPresent(Bool.self, forKey: .preservesPitch) ?? true
+        linkID = try container.decodeIfPresent(UUID.self, forKey: .linkID)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -140,6 +144,7 @@ extension Clip: Codable {
         try container.encodeIfPresent(kenBurns, forKey: .kenBurns)
         if !speed.isNormal { try container.encode(speed, forKey: .speed) }
         if !preservesPitch { try container.encode(preservesPitch, forKey: .preservesPitch) }
+        try container.encodeIfPresent(linkID, forKey: .linkID)
     }
 }
 

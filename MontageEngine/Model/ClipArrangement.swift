@@ -107,7 +107,33 @@ extension Project {
 
     /// Takes clips off the timeline and closes up the gaps they leave: the
     /// clips after each one on its track move back by its length. Other
-    /// tracks stay as they are.
+    /// tracks stay as they are, unless `syncingTracks`: then the time the
+    /// clips took is taken out of every track that isn't locked, so they all
+    /// stay in sync.
+    public mutating func rippleDeleteClips(_ ids: Set<Clip.ID>, syncingTracks: Bool) {
+        guard syncingTracks else { return rippleDeleteClips(ids) }
+        let ranges = tracks.filter { !$0.isLocked }.flatMap(\.clips).filter { ids.contains($0.id) }.map(\.timelineRange)
+        removeClips(ids)
+        for range in Self.union(of: ranges).reversed() {
+            removeRange(range, ripple: true)
+        }
+    }
+
+    /// Ranges joined where they overlap or meet, in time order.
+    static func union(of ranges: [CMTimeRange]) -> [CMTimeRange] {
+        var merged: [CMTimeRange] = []
+        for range in ranges.sorted(by: { $0.start < $1.start }) {
+            if let last = merged.last, range.start <= last.end {
+                merged[merged.count - 1] = CMTimeRange(start: last.start, end: max(last.end, range.end))
+            } else {
+                merged.append(range)
+            }
+        }
+        return merged
+    }
+
+    /// Takes clips off the timeline and closes up the gaps they leave on
+    /// their own tracks.
     public mutating func rippleDeleteClips(_ ids: Set<Clip.ID>) {
         for index in tracks.indices where !tracks[index].isLocked {
             let removed = tracks[index].clips.filter { ids.contains($0.id) }
@@ -162,7 +188,11 @@ extension Project {
             volume: clip.volume, effects: clip.effects.filter { !$0.kind.isVideo }
         )
         audio.speed = clip.speed
+        audio.preservesPitch = clip.preservesPitch
+        let linkID = clip.linkID ?? UUID()
+        audio.linkID = linkID
         tracks[trackIndex].update(id) { clip in
+            clip.linkID = linkID
             clip.isAudioDetached = true
             clip.volume = Animatable(1)
             clip.effects.removeAll { !$0.kind.isVideo }
