@@ -390,6 +390,16 @@ struct OTIOImporter {
         return block
     }
 
+    private static func cropEdge(_ id: String) -> WritableKeyPath<ClipCrop, Animatable<Double>>? {
+        switch id {
+        case "cropleft": \.left
+        case "cropright": \.right
+        case "croptop": \.top
+        case "cropbottom": \.bottom
+        default: nil
+        }
+    }
+
     private static func parameters(of block: Object) -> [Object] {
         (block["Parameters"] as? [Any] ?? []).compactMap { $0 as? Object }
     }
@@ -412,8 +422,8 @@ struct OTIOImporter {
 
     /// Takes the settings a Resolve block changes into the clip's: zoom,
     /// position, rotation and opacity, as they are or as they change over
-    /// the clip, and clip volume. A block left as it was is no loss; one
-    /// with changes that aren't brought in (cropping, the anchor point, a
+    /// the clip, crop, and clip volume. A block left as it was is no loss;
+    /// one with changes that aren't brought in (crop softness, the anchor point, a
     /// volume that changes), is reported under its own name, such as
     /// "Transform".
     ///
@@ -450,6 +460,9 @@ struct OTIOImporter {
                 isMoved = true
             } else if id == "transformationrotationangle" {
                 clip.transform.rotation = curve.map { $0 == 0 ? 0 : -$0 }
+            } else if let edge = Self.cropEdge(id), curve.values.allSatisfy({ (0...1).contains($0) }) {
+                // Fractions of the picture, as in Resolve's own projects.
+                clip.crop[keyPath: edge] = curve
             } else if id.contains("opacity") {
                 // Composite's opacity is a percentage, even where its block
                 // gives no default to tell by.
