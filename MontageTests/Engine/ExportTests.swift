@@ -294,6 +294,41 @@ struct ExportEndTests {
         #expect(abs(sink.record.videoFrames - 30) <= 1)
         #expect(abs(sink.record.pcmBytes - 192_000) <= 4096 * 4)
     }
+
+    @Test func exportsAroundClipsWhoseMediaIsMissing() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ExportMissingTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try await TestMovie.write(to: folder.appending(path: "picture.mov"), width: 640, height: 360)
+
+        let metadata = MediaMetadata(duration: seconds(1), naturalSize: CGSize(width: 640, height: 360), nominalFrameRate: 30)
+        let picture = MediaItem(name: "picture.mov", kind: .video, location: .package(path: "picture.mov"), metadata: metadata)
+        let gone = MediaItem(name: "gone.mov", kind: .video, location: .package(path: "gone.mov"), metadata: metadata)
+        let whole = CMTimeRange(start: .zero, duration: seconds(1))
+        let missing = Clip(mediaID: gone.id, sourceRange: whole, timelineStart: seconds(1))
+        let removed = UUID()
+        let unknown = Clip(mediaID: removed, sourceRange: whole, timelineStart: seconds(1))
+        let project = Project(media: [picture, gone], tracks: [
+            Track(kind: .video, clips: [
+                Clip(mediaID: picture.id, sourceRange: whole), missing, Clip(mediaID: picture.id, sourceRange: whole, timelineStart: seconds(2)),
+            ]),
+            Track(kind: .video, clips: [unknown]),
+        ])
+        let resolver = MediaResolver { item in
+            guard case .package(let path) = item.location else { return nil }
+            return folder.appending(path: path)
+        }
+        let built = try await CompositionBuilder(project: project, mediaResolver: resolver).build()
+        #expect(Dictionary(uniqueKeysWithValues: built.skippedClips.map { ($0.clipID, $0.reason) }) == [
+            missing.id: .fileNotFound, unknown.id: .mediaNotInProject,
+        ])
+        #expect(Set(built.missingMedia) == [gone.id, removed])
+
+        let mp4 = folder.appending(path: "export.mp4")
+        try await Exporter().export(RenderSource(built), settings: ExportSettings(resolution: .project, frameRate: .fps(30), quality: .low), to: mp4)
+        let output = AVURLAsset(url: mp4)
+        #expect(abs(try await output.load(.duration).seconds - 3) < 0.05)
+    }
 }
 
 /// Counts what the AVI pipeline hands a container writer.
