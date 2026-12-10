@@ -121,6 +121,26 @@ enum ResolveBlobs {
         return entries
     }
 
+    /// A clip's speed from its time map, `MediaTimemapBA`: a keyed
+    /// dictionary whose `KeyframesBA` is one of keyframes, each a keyed
+    /// dictionary with an `X` in the clip's time and a `Y` in its media's,
+    /// in seconds. A two-point retime is a straight line from (0, 0), whose
+    /// slope is the speed; nil for a ramp, a freeze or a reverse.
+    static func constantSpeed(fromTimeMap data: Data) -> Double? {
+        guard let map = try? keyedDictionary(data),
+              let keyframesData = map.first(where: { $0.key == "KeyframesBA" })?.value.bytes,
+              let entries = try? keyedDictionary(keyframesData), entries.count == 2 else { return nil }
+        let points = entries.sorted { $0.key < $1.key }.compactMap { entry -> (x: Double, y: Double)? in
+            guard let bytes = entry.value.bytes, let point = try? keyedDictionary(bytes),
+                  let x = point.first(where: { $0.key == "X" })?.value.double,
+                  let y = point.first(where: { $0.key == "Y" })?.value.double,
+                  (point.first(where: { $0.key == "interp" })?.value.integer ?? 0) == 0 else { return nil }
+            return (x, y)
+        }
+        guard points.count == 2, abs(points[0].x) < 1e-9, abs(points[0].y) < 1e-9, points[1].x > 0, points[1].y > 0 else { return nil }
+        return points[1].y / points[1].x
+    }
+
     // MARK: - Messages
 
     /// The protocol buffer inside an envelope, `[version][length][codec]`

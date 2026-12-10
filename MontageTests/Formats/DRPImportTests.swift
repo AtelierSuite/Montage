@@ -118,6 +118,30 @@ struct DRPImportTests {
         #expect(transition.kind == .crossDissolve)
         let placed = try #require(imported.project.placedTransitions().first)
         #expect(placed.transition.timelineRange.start == frames(36))
+        let opening = try #require(clipOn(.video, at: .zero))
+        #expect(transition.outgoingClipID == opening.id)
+    }
+
+    @Test func playsATwoPointRetimeAtItsSpeed() throws {
+        func point(_ x: Double, _ y: Double) -> Data {
+            ResolveBlobWriter.keyedDictionary([("X", .double(x)), ("Y", .double(y))])
+        }
+        let keyframes = ResolveBlobWriter.keyedDictionary([("0", .bytes(point(0, 0))), ("1", .bytes(point(1, 2)))])
+        let map = ResolveBlobWriter.keyedDictionary([("DbType", .string("Sm2TimeMap")), ("XMax", .double(1)),
+                                                     ("YMax", .double(2)), ("KeyframesBA", .bytes(keyframes))])
+        let hex = map.map { String(format: "%02x", $0) }.joined()
+        var builder = DRPTestBuilder()
+        builder.overrides["SeqContainer/0b6f0e2c-edit.xml"] = DRPTestBuilder.container(id: "c", video: [
+            DRPTestBuilder.track(0, sequence: "seq-edit", items: [
+                DRPTestBuilder.item("Sm2TiVideoClip", id: "i", start: 86400, duration: 24, inPoint: "10",
+                                    media: "media-a001", name: "A001.mov", extra: "<MediaTimemapBA>\(hex)</MediaTimemapBA>"),
+            ]),
+        ])
+        let project = try DRPImporter.read(builder.archive(), baseURL: nil)
+        let clip = try #require(project.project.tracks.first?.clips.first)
+        #expect(clip.speed == ClipSpeed(media: 2, timeline: 1))
+        #expect(clip.sourceRange == CMTimeRange(start: frames(20), duration: frames(48)))
+        #expect(!project.report.items.contains { $0.issue == .speedChange })
     }
 
     @Test func readsTheTimelineThatWasOpen() throws {

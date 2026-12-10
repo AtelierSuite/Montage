@@ -419,10 +419,11 @@ struct DRPImporter {
         case "Sm2TiTransition":
             let range = placement.window.map { $0.intersection(clipRange) } ?? clipRange
             let transitionName = prettyType.isEmpty ? (name ?? "Transition") : prettyType
-            if track == .video, let kind = ClipTransition.Kind.imported(named: transitionName) {
-                assembler.addTransition(range, lane: lane, as: kind, name: transitionName)
+            let kind: Track.Kind = track == .audio ? .audio : .video
+            if kind == .video, let transitionKind = ClipTransition.Kind.imported(named: transitionName) {
+                assembler.addTransition(range, lane: lane, as: transitionKind, name: transitionName, trackKind: kind)
             } else {
-                assembler.addTransition(range, lane: lane)
+                assembler.addTransition(range, lane: lane, trackKind: kind)
                 report.add(.transition(name: transitionName), time: timelineStart)
             }
             return
@@ -497,8 +498,15 @@ struct DRPImporter {
         if mediaItem.kind != .image, let timeMap = item.child("MediaTimemapBA").flatMap({ ResolveBlobs.hex($0.text) }),
            timeMap.starts(with: [0, 0, 0, 1]) {
             // A retimed clip's map; a clip at its own speed has a short one.
-            // Stills always have the long one, holding their one frame.
-            report.add(.speedChange, clipName: name, time: timelineStart)
+            // Stills always have the long one, holding their one frame. At a
+            // constant speed, its in point is counted at that speed.
+            if let speed = ResolveBlobs.constantSpeed(fromTimeMap: timeMap).flatMap(ClipSpeed.imported(rate:)) {
+                let written = ResolveBlobs.frames(item.child("In")?.text).map { Double($0.whole) + $0.fraction } ?? 0
+                clip.sourceRange.start = placement.duration(Int64((written * speed.rate).rounded()))
+                clip.play(at: speed)
+            } else {
+                report.add(.speedChange, clipName: name, time: timelineStart)
+            }
         }
 
         var linkedAudio: MarkupElement?
