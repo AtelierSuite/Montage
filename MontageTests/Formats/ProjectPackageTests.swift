@@ -97,6 +97,31 @@ struct ProjectPackageTests {
         #expect(ProjectPackage.unusedMediaPaths(in: pruned, for: emptied).isEmpty)
     }
 
+    @Test func takesOutMediaLeftUnusedBeforeTheProjectWasOpened() throws {
+        let scratch = try Scratch()
+        let package = { (n: Int) in scratch.directory.appending(path: "Project \(n).montage") }
+        let store = PackageMediaStore()
+        let old = try store.stage(copying: scratch.file("Old.mov"))
+        try write(ProjectPackage.fileWrapper(for: Project(media: [item(at: old)]), existing: nil, media: store), to: package(1))
+        try write(ProjectPackage.fileWrapper(for: Project(), existing: FileWrapper(url: package(1))), to: package(2), original: package(1))
+        #expect(FileManager.default.fileExists(atPath: package(2).appending(path: old).path))
+
+        // Opened again: the removal can't be undone any more.
+        let opened = try FileWrapper(url: package(2))
+        let project = try ProjectPackage.read(opened)
+        let media = PackageMediaStore(packageURL: package(2))
+        media.discardableMediaPaths = Set(ProjectPackage.unusedMediaPaths(in: opened, for: project))
+        #expect(media.discardableMediaPaths == [old])
+        let new = try media.stage(copying: scratch.file("New.mov"))
+        try write(ProjectPackage.fileWrapper(for: Project(media: [item(at: new)]), existing: opened, media: media), to: package(3), original: package(2))
+        #expect(!FileManager.default.fileExists(atPath: package(3).appending(path: old).path))
+
+        // Removed this session, it stays for undo.
+        media.packageURL = package(3)
+        try write(ProjectPackage.fileWrapper(for: Project(), existing: FileWrapper(url: package(3)), media: media), to: package(4), original: package(3))
+        #expect(FileManager.default.fileExists(atPath: package(4).appending(path: new).path))
+    }
+
     @Test func keepsTheCacheOnDiskThroughASave() throws {
         let scratch = try Scratch()
         let packageURL = scratch.directory.appending(path: "Project.montage")

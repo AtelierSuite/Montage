@@ -25,6 +25,8 @@ struct MontageDocument: FileDocument {
     init(configuration: ReadConfiguration) throws {
         project = try ProjectPackage.read(configuration.file)
         media = PackageMediaStore()
+        // Media removed in an earlier session is out of undo's reach now.
+        media.discardableMediaPaths = Set(ProjectPackage.unusedMediaPaths(in: configuration.file, for: project))
         cache = PackageCache()
     }
 

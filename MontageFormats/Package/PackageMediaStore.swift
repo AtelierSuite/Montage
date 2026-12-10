@@ -20,6 +20,9 @@ public final class PackageMediaStore: Sendable {
         var packageURL: URL?
         /// Staged files, by their path in the package.
         var staged: [String: URL] = [:]
+        /// Files in the package that no media item pointed at when it was
+        /// opened, so no undo can bring them back.
+        var discardable: Set<String> = []
     }
 
     private let state: Mutex<State>
@@ -36,6 +39,13 @@ public final class PackageMediaStore: Sendable {
 
     deinit {
         try? FileManager.default.removeItem(at: stagingDirectory)
+    }
+
+    /// Files in the package left behind by media removed before the project
+    /// was opened, for the next save to take out of the package.
+    public var discardableMediaPaths: Set<String> {
+        get { state.withLock { $0.discardable } }
+        set { state.withLock { $0.discardable = newValue } }
     }
 
     /// Where the project's package is on disk, once it has been saved.
