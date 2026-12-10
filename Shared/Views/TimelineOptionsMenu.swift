@@ -33,6 +33,15 @@ struct TimelineOptionsMenu<Label: View>: View {
                     .disabled(!editor.canAddTransition)
                 Button("Edit.SelectAll", systemImage: "checklist") { editor.selectAllClips() }
             }
+            if editor.markedRange != nil {
+                Section("Timeline.MarkedRange") {
+                    Button("Transport.PlayRange", systemImage: "play") { editor.playMarkedRange(loops: false) }
+                    Button("Transport.LoopRange", systemImage: "repeat") { editor.playMarkedRange(loops: true) }
+                    Button("Edit.DeleteRange", systemImage: "scissors") { editor.deleteMarkedRange(ripple: false) }
+                    Button("Edit.RippleDeleteRange", systemImage: "delete.backward") { editor.deleteMarkedRange(ripple: true) }
+                    Button("Transport.ClearRange", systemImage: "xmark") { editor.clearMarkedRange() }
+                }
+            }
             Section {
                 Button("Marker.Previous", systemImage: "chevron.left") { editor.goToPreviousMarker() }
                     .disabled(editor.previousMarker == nil)

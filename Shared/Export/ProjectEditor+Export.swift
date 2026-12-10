@@ -1,3 +1,4 @@
+import CoreMedia
 import MontageEngine
 
 extension ProjectEditor {
@@ -9,7 +10,7 @@ extension ProjectEditor {
     /// What an export of the project as it is now renders: the composition
     /// preview plays, built from a snapshot of the project, so edits made
     /// while it waits or renders don't change it.
-    func makeRenderSource() -> @Sendable (RenderContext) async throws -> RenderSource {
+    func makeRenderSource(range: CMTimeRange? = nil) -> @Sendable (RenderContext) async throws -> RenderSource {
         let project = project, resolver = mediaResolver, derivedMedia = derivedMedia
         return { context in
             // Mono media that's panned plays from a stereo copy, made now if
@@ -22,7 +23,11 @@ extension ProjectEditor {
             builder.usesGPU = context.allowsGPU
             let built = try await builder.build()
             guard !built.isEmpty else { throw ExportError.nothingToExport }
-            return RenderSource(built)
+            var source = RenderSource(built)
+            if let range, let full = source.timeRange {
+                source.timeRange = range.intersection(full)
+            }
+            return source
         }
     }
 }

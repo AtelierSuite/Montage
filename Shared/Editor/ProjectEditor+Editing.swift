@@ -238,4 +238,30 @@ extension ProjectEditor {
         timeline.markedIn = nil
         timeline.markedOut = nil
     }
+
+    /// The range marked with I and O: from the start without an in point,
+    /// to the end without an out point. Nil with neither marked.
+    var markedRange: CMTimeRange? {
+        guard timeline.markedIn != nil || timeline.markedOut != nil else { return nil }
+        let start = timeline.markedIn ?? .zero
+        let end = timeline.markedOut ?? project.duration
+        return end > start ? CMTimeRange(start: start, end: end) : nil
+    }
+
+    /// Takes the marked range out of every track that isn't locked; with
+    /// `ripple`, closing the gap.
+    func deleteMarkedRange(ripple: Bool) {
+        guard let range = markedRange else { return }
+        perform(String(localized: ripple ? "Action.RippleDeleteRange" : "Action.DeleteRange")) {
+            $0.removeRange(range, ripple: ripple)
+        }
+        if ripple { timeline.markedOut = range.start == .zero ? nil : timeline.markedOut.map { _ in range.start } }
+        deselectAll()
+    }
+
+    /// Plays the marked range, once or over and over.
+    func playMarkedRange(loops: Bool) {
+        guard let range = markedRange else { return }
+        playback.play(range: range, loops: loops)
+    }
 }

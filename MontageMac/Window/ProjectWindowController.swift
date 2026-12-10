@@ -168,6 +168,11 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     @objc func splitClips(_ sender: Any?) { editor.splitAtPlayhead() }
     @objc func detachAudio(_ sender: Any?) { editor.detachAudio() }
     @objc func addMarker(_ sender: Any?) { editor.addMarkerAtPlayhead() }
+    @objc func deleteMarkedRange(_ sender: Any?) { editor.deleteMarkedRange(ripple: false) }
+    @objc func rippleDeleteMarkedRange(_ sender: Any?) { editor.deleteMarkedRange(ripple: true) }
+    @objc func playMarkedRange(_ sender: Any?) { editor.playMarkedRange(loops: false) }
+    @objc func loopMarkedRange(_ sender: Any?) { editor.playMarkedRange(loops: true) }
+    @objc func clearMarkedRange(_ sender: Any?) { editor.clearMarkedRange() }
     @objc func addCrossDissolve(_ sender: Any?) { editor.addCrossDissolve() }
     /// Hides the selected clips' video tracks, or shows them if all are hidden.
     @objc func toggleTrackHidden(_ sender: Any?) {
@@ -194,6 +199,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         #selector(splitClips(_:)), #selector(detachAudio(_:)), #selector(rippleDelete(_:)), #selector(delete(_:)),
         #selector(addMarker(_:)), #selector(goToPreviousKeyframe(_:)), #selector(goToNextKeyframe(_:)),
         #selector(goToPreviousMarker(_:)), #selector(goToNextMarker(_:)),
+        #selector(deleteMarkedRange(_:)), #selector(rippleDeleteMarkedRange(_:)), #selector(playMarkedRange(_:)),
         #selector(addCrossDissolve(_:)), #selector(toggleTrackHidden(_:)), #selector(toggleTrackMuted(_:)),
     ]
 
@@ -208,6 +214,9 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         case #selector(splitClips(_:)): return editor.canSplit
         case #selector(detachAudio(_:)): return editor.canDetachAudio
         case #selector(addMarker(_:)): return editor.playback.hasContent
+        case #selector(deleteMarkedRange(_:)), #selector(rippleDeleteMarkedRange(_:)), #selector(playMarkedRange(_:)),
+             #selector(loopMarkedRange(_:)), #selector(clearMarkedRange(_:)):
+            return editor.markedRange != nil
         case #selector(addCrossDissolve(_:)): return editor.canAddTransition
         case #selector(toggleTrackHidden(_:)):
             let ids = editor.selectedVideoTrackIDs

@@ -40,6 +40,7 @@ struct ExportSheet: View {
     @State private var kind = ExportSheet.lastKind
     @State private var settings = ExportSheet.lastSettings
     @State private var destination = Destination.files
+    @State private var rangeOnly = false
     @State private var timelineFormat = ExportSheet.lastTimelineFormat
     @State private var isShowingPhotosDenied = false
     @State private var timelineFile: TimelineFile?
@@ -143,8 +144,11 @@ struct ExportSheet: View {
         Section {
             ExportOptionsForm(
                 settings: $settings, formats: formats,
-                projectSettings: editor.project.settings, duration: editor.project.duration
+                projectSettings: editor.project.settings, duration: editor.project.duration,
+                markedRange: editor.markedRange, rangeOnly: $rangeOnly
             )
+        } footer: {
+            if editor.markedRange != nil { Text("Export.MarkedRange.NotKept") }
         }
     }
 
@@ -180,7 +184,7 @@ struct ExportSheet: View {
             delivery = .deliver { url in try await PhotoLibrary.saveVideo(at: url) }
         }
         Self.lastSettings = settings
-        queue.enqueue(title: title, settings: settings, delivery: delivery, makeSource: editor.makeRenderSource())
+        queue.enqueue(title: title, settings: settings, delivery: delivery, makeSource: editor.makeRenderSource(range: rangeOnly ? editor.markedRange : nil))
         // On to the queue, which brings up the Files exporter once it's rendered.
         path = [.exports]
     }

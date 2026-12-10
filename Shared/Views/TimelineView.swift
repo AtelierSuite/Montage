@@ -754,7 +754,7 @@ struct TimelineView: View {
     private var shortcuts: some View {
         let keys: [(KeyEquivalent, EventModifiers)] = [
             ("j", []), ("k", []), ("l", []), ("i", []), ("o", []), ("x", []), ("m", []), ("b", []), ("t", []), ("n", []),
-            (";", []), ("'", []),
+            (";", []), ("'", []), ("/", []),
             ("=", []), ("-", []), ("z", .shift), ("a", .command), (.delete, []), (.delete, .shift), (.escape, []),
         ]
         return ZStack {
@@ -816,6 +816,8 @@ struct TimelineView: View {
             editor.markOut()
         case "x":
             editor.clearMarkedRange()
+        case "/":
+            editor.playMarkedRange(loops: modifiers.contains(.shift))
         case "m":
             editor.addMarkerAtPlayhead()
         case ";":

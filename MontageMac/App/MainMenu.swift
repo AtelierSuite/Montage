@@ -91,6 +91,8 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Edit.DetachAudio"), #selector(ProjectWindowController.detachAudio(_:)),
                           "s", [.command, .control, .shift]))
         menu.addItem(item(String(localized: "Edit.RippleDelete"), #selector(ProjectWindowController.rippleDelete(_:))))
+        menu.addItem(item(String(localized: "Edit.DeleteRange"), #selector(ProjectWindowController.deleteMarkedRange(_:))))
+        menu.addItem(item(String(localized: "Edit.RippleDeleteRange"), #selector(ProjectWindowController.rippleDeleteMarkedRange(_:))))
         menu.addItem(item(String(localized: "Edit.AddMarker"), #selector(ProjectWindowController.addMarker(_:))))
         menu.addItem(item(String(localized: "Marker.Previous"), #selector(ProjectWindowController.goToPreviousMarker(_:)),
                           ";", [.control]))
@@ -130,6 +132,11 @@ enum MainMenu {
                           "s", [.command, .control]))
         menu.addItem(item(String(localized: "Mac.Menu.ShowInspector"), #selector(NSSplitViewController.toggleInspector(_:)),
                           "i", [.command, .option]))
+        menu.addItem(.separator())
+        menu.addItem(item(String(localized: "Transport.PlayRange"), #selector(ProjectWindowController.playMarkedRange(_:))))
+        menu.addItem(item(String(localized: "Transport.LoopRange"), #selector(ProjectWindowController.loopMarkedRange(_:)),
+                          "l", [.command, .shift]))
+        menu.addItem(item(String(localized: "Transport.ClearRange"), #selector(ProjectWindowController.clearMarkedRange(_:))))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Timeline.ZoomIn"), #selector(ProjectWindowController.zoomInTimeline(_:)), "="))
         menu.addItem(item(String(localized: "Timeline.ZoomOut"), #selector(ProjectWindowController.zoomOutTimeline(_:)), "-"))

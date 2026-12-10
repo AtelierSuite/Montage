@@ -121,6 +121,23 @@ extension Project {
         }
     }
 
+    /// Takes a stretch of time out of every track that isn't locked: clips
+    /// in it are taken off, and clips reaching into it are cut back to it.
+    /// With `ripple`, everything after it moves back to close the gap.
+    public mutating func removeRange(_ range: CMTimeRange, ripple: Bool) {
+        let range = CMTimeRange(start: frames.nearest(range.start), end: frames.nearest(range.end))
+        guard range.duration > .zero else { return }
+        for index in tracks.indices where !tracks[index].isLocked {
+            clearRange(range, onTrackAt: index)
+            if ripple { shiftClips(onTrackAt: index, from: range.end, by: .zero - range.duration) }
+        }
+        if ripple {
+            for index in markers.indices where markers[index].time >= range.end {
+                markers[index].time = markers[index].time - range.duration
+            }
+        }
+    }
+
     /// Whether a clip's sound can be split off into a clip of its own: a
     /// video's clip on a video track, with sound, that's still attached.
     public func canDetachAudio(from id: Clip.ID) -> Bool {

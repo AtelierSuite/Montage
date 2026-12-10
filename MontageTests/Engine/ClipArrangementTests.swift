@@ -124,3 +124,23 @@ struct DetachAudioTests {
         #expect(fixture.project.detachAudio(from: clip.id) == nil)
     }
 }
+
+struct RangeRemovalTests {
+    @Test func rippleRemovingARangeClosesItOnEveryUnlockedTrack() {
+        let second = { (n: Int64) in CMTime(value: n, timescale: 1) }
+        let video = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: second(10)))
+        let music = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: second(10)))
+        let locked = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: second(10)))
+        var lockedTrack = Track(kind: .audio, clips: [locked])
+        lockedTrack.isLocked = true
+        var project = Project(tracks: [Track(kind: .video, clips: [video]), Track(kind: .audio, clips: [music]), lockedTrack])
+        project.addMarker(at: second(8))
+        project.removeRange(CMTimeRange(start: second(2), end: second(5)), ripple: true)
+        #expect(project.tracks[0].clips.map(\.timelineRange) == [
+            CMTimeRange(start: .zero, duration: second(2)), CMTimeRange(start: second(2), duration: second(5)),
+        ])
+        #expect(project.tracks[1].end == second(7))
+        #expect(project.tracks[2].clips == [locked])
+        #expect(project.markers.first?.time == second(5))
+    }
+}
