@@ -26,7 +26,7 @@ import Synchronization
 /// layers bottom to top and evaluates each clip's transform, opacity, blend
 /// mode and effects every frame. It reads them from `snapshot`, so edits to
 /// them show without a rebuild; only what's placed where is fixed here.
-/// Keyframed volume is followed with the audio mix's straight ramps.
+/// The taps apply each clip's volume too, read from `snapshot` the same way.
 public struct CompositionBuilder: Sendable {
     public var project: Project
     public var mediaResolver: MediaResolver
@@ -283,8 +283,8 @@ public struct CompositionBuilder: Sendable {
         ))
     }
 
-    /// Each layer's volumes, and a tap that runs its clips' effects and
-    /// meters them, adding their meters to `meters`.
+    /// Each layer's tap, which runs its clips' effects and volume and meters
+    /// them, adding their meters to `meters`.
     private func audioMix(for layers: [LayerWriter], duration: CMTime, meters: inout [Clip.ID: AudioMeter]) -> AVAudioMix {
         let mix = AVMutableAudioMix()
         let snapshot = self.snapshot ?? ProjectSnapshot(project)
@@ -426,20 +426,11 @@ private struct LayerWriter {
         lastPlaced = (source, sourceRange)
         segments.append(CompositionLayer.Segment(clipID: clip.id, mediaID: clip.mediaID, timelineRange: timelineRange, sourceRange: sourceRange))
 
-        switch kind {
-        case .video:
+        if kind == .video {
             placements.append(CompositorLayer(
                 source: .track(compositionTrack.trackID), clip: clip,
                 naturalSize: source.naturalSize, preferredTransform: source.preferredTransform
             ))
-        case .audio:
-            let ramps = clip.volume.ramps(over: timelineRange, clipStart: clip.timelineStart)
-            if ramps.isEmpty {
-                audioParameters?.setVolume(Float(clip.volume.value(at: clip.localTime(start))), at: start)
-            }
-            for ramp in ramps {
-                audioParameters?.setVolumeRamp(fromStartVolume: Float(ramp.start), toEndVolume: Float(ramp.end), timeRange: ramp.timeRange)
-            }
         }
         return true
     }

@@ -141,8 +141,8 @@ public final class PlaybackController {
     /// Whether a change could change the composition. Conservative: anything
     /// but how clips' pictures look (their transform, opacity, blend mode,
     /// fit, effects, and the look of text and shapes), which the compositor
-    /// reads from the snapshot, rebuilds. The
-    /// audio taps read the snapshot too, and only need building again when a
+    /// reads from the snapshot, and their volume, rebuilds. The
+    /// audio taps read the snapshot too, volume included, and only need building again when a
     /// clip's audio effects change shape: one is added, removed or moved, or
     /// its tail gets longer or shorter.
     ///
@@ -154,6 +154,7 @@ public final class PlaybackController {
             for index in project.tracks.indices {
                 project.tracks[index].updateEach {
                     $0.effects = []
+                    $0.volume = Animatable(1)
                     $0.opacity = Animatable(1)
                     $0.transform = ClipTransform()
                     $0.blendMode = .normal
