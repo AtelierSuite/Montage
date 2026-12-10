@@ -24,8 +24,10 @@ import SwiftUI
 ///   without moving it, brings up its menu.
 /// - Pinching zooms about where the pinch is.
 /// - Media dragged from the library goes where it's dropped.
+/// - Tapping a marker in the ruler selects it and goes to it; dragging one
+///   moves it.
 /// - With the timeline focused, keys edit: J, K and L shuttle, I and O mark
-///   a range, M adds a marker, B splits, T adds a cross dissolve, Delete
+///   a range, M adds a marker, ; and ' go to the previous and next marker, B splits, T adds a cross dissolve, Delete
 ///   deletes and Shift-Delete ripple deletes, N turns snapping on and off,
 ///   and + and - zoom.
 ///
@@ -69,6 +71,10 @@ struct TimelineView: View {
     /// The pinch under way: the zoom it began at, and the time and place in
     /// the view it's kept over.
     @State private var pinch: (pointsPerSecond: Double, time: Double, x: Double)?
+    /// The marker taken hold of in the ruler, and whether it's been moved.
+    @State private var markerDrag: (id: Marker.ID, moved: Bool)?
+    /// Whether the drag along the ruler is scrubbing, rather than a marker's.
+    @State private var isScrubbing = false
     /// The clip under the pointer. Kept rather than the pointer's place, so
     /// the timeline is only redrawn when the pointer moves onto another clip.
     @State private var hoveredClip: Clip.ID?
@@ -298,7 +304,8 @@ struct TimelineView: View {
                 layout: layout, origin: origin, media: mediaByID, frames: editor.playback.frames,
                 selected: editor.timeline.selectedClipIDs, selectedTransition: editor.timeline.selectedTransitionID,
                 hovered: hoveredClipID,
-                markers: editor.project.markers, markedIn: editor.timeline.markedIn, markedOut: editor.timeline.markedOut,
+                markers: editor.project.markers, selectedMarker: editor.timeline.selectedMarkerID,
+                markedIn: editor.timeline.markedIn, markedOut: editor.timeline.markedOut,
                 snapTime: drag?.snap?.point.time, thumbnails: thumbnails, waveforms: waveforms,
                 showsEmptyMessage: editor.project.tracks.allSatisfy(\.clips.isEmpty), viewportWidth: viewport.width
             )
@@ -614,17 +621,53 @@ struct TimelineView: View {
 
     // MARK: - Scrubbing
 
+    #if os(macOS)
+    private let markerReach = 6.0
+    #else
+    private let markerReach = 12.0
+    #endif
+
     /// Tapping or dragging along the ruler moves the playhead there, onto
-    /// the start of the frame under the finger.
+    /// the start of the frame under the finger. On a marker, a tap selects
+    /// it and goes to it, and a drag moves it.
     private func scrubbing(_ layout: TimelineLayout) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
             .onChanged { value in
-                let playback = editor.playback
                 let time = CMTime(seconds: max(0, layout.seconds(atX: value.location.x)), preferredTimescale: 6000)
-                playback.scrub(to: playback.frames.snapped(time))
+                if markerDrag == nil, !isScrubbing {
+                    focus()
+                    let x = value.startLocation.x
+                    let hit = editor.project.markers
+                        .filter { abs(layout.x($0.time) - x) <= markerReach }
+                        .min { abs(layout.x($0.time) - x) < abs(layout.x($1.time) - x) }
+                    if let hit {
+                        markerDrag = (hit.id, false)
+                        editor.selectMarker(hit.id)
+                    } else {
+                        isScrubbing = true
+                    }
+                }
+                if let drag = markerDrag {
+                    guard drag.moved || abs(value.translation.width) > 3 else { return }
+                    markerDrag = (drag.id, true)
+                    editor.dragMarker(drag.id, to: time)
+                } else {
+                    let playback = editor.playback
+                    playback.scrub(to: playback.frames.snapped(time))
+                }
             }
             .onEnded { _ in
-                editor.playback.endScrubbing()
+                if let drag = markerDrag {
+                    if drag.moved {
+                        editor.endGesture()
+                    } else if let marker = editor.project.marker(id: drag.id) {
+                        editor.goToMarker(marker)
+                    }
+                } else {
+                    editor.playback.endScrubbing()
+                }
+                markerDrag = nil
+                isScrubbing = false
             }
     }
 
@@ -682,6 +725,7 @@ struct TimelineView: View {
     private var shortcuts: some View {
         let keys: [(KeyEquivalent, EventModifiers)] = [
             ("j", []), ("k", []), ("l", []), ("i", []), ("o", []), ("x", []), ("m", []), ("b", []), ("t", []), ("n", []),
+            (";", []), ("'", []),
             ("=", []), ("-", []), ("z", .shift), ("a", .command), (.delete, []), (.delete, .shift), (.escape, []),
         ]
         return ZStack {
@@ -745,6 +789,10 @@ struct TimelineView: View {
             editor.clearMarkedRange()
         case "m":
             editor.addMarkerAtPlayhead()
+        case ";":
+            editor.goToPreviousMarker()
+        case "'":
+            editor.goToNextMarker()
         case "b":
             editor.splitAtPlayhead()
         case "t" where modifiers.isEmpty:

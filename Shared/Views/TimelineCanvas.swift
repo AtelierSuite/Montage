@@ -19,6 +19,7 @@ struct TimelineCanvas: View {
     var selectedTransition: ClipTransition.ID?
     var hovered: Clip.ID?
     var markers: [Marker] = []
+    var selectedMarker: Marker.ID?
     var markedIn: CMTime?
     var markedOut: CMTime?
     /// Where a drag has snapped to, to show the line it's snapped to.
@@ -372,16 +373,24 @@ struct TimelineCanvas: View {
         for marker in markers {
             let x = layout.x(marker.time)
             guard visible.contains(x) else { continue }
+            let color = marker.color.color
+            let isSelected = marker.id == selectedMarker
             var line = Path()
             line.move(to: CGPoint(x: x, y: ruler))
             line.addLine(to: CGPoint(x: x, y: bottom))
-            context.stroke(line, with: .color(.orange.opacity(0.35)), lineWidth: 1)
+            context.stroke(line, with: .color(color.opacity(isSelected ? 0.8 : 0.35)), lineWidth: isSelected ? 1.5 : 1)
+            let size = isSelected ? 7.0 : 5.0
             var pin = Path()
-            pin.move(to: CGPoint(x: x - 5, y: ruler - 10))
-            pin.addLine(to: CGPoint(x: x + 5, y: ruler - 10))
+            pin.move(to: CGPoint(x: x - size, y: ruler - 2 - size * 1.6))
+            pin.addLine(to: CGPoint(x: x + size, y: ruler - 2 - size * 1.6))
             pin.addLine(to: CGPoint(x: x, y: ruler - 2))
             pin.closeSubpath()
-            context.fill(pin, with: .color(.orange))
+            context.fill(pin, with: .color(color))
+            if isSelected { context.stroke(pin, with: .color(.primary), lineWidth: 1) }
+            if !marker.name.isEmpty, layout.pointsPerSecond > 0 {
+                let label = Text(verbatim: marker.name).font(.system(size: 9, weight: .semibold)).foregroundStyle(color)
+                context.draw(label, at: CGPoint(x: x + size + 2, y: ruler - 2), anchor: .bottomLeading)
+            }
         }
 
         if let snapTime {

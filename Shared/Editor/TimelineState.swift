@@ -20,12 +20,19 @@ final class TimelineState {
         didSet {
             guard selectedClipIDs != oldValue else { return }
             editedMaskEffectID = nil
-            if !selectedClipIDs.isEmpty { selectedTransitionID = nil }
+            if !selectedClipIDs.isEmpty {
+                selectedTransitionID = nil
+                selectedMarkerID = nil
+            }
         }
     }
     /// The transition selected on the timeline, for the inspector and
     /// Delete to act on. Selecting clips lets go of it.
-    var selectedTransitionID: ClipTransition.ID?
+    var selectedTransitionID: ClipTransition.ID? {
+        didSet { if selectedTransitionID != nil { selectedMarkerID = nil } }
+    }
+    /// The marker selected in the ruler, for the inspector and Delete.
+    var selectedMarkerID: Marker.ID?
     /// Whether tapping a clip adds it to the selection, or takes it out,
     /// rather than selecting it alone. A modifier key does the same on a Mac.
     var selectsMultiple = false

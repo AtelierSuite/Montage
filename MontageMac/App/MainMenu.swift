@@ -89,6 +89,10 @@ enum MainMenu {
                           "s", [.command, .control, .shift]))
         menu.addItem(item(String(localized: "Edit.RippleDelete"), #selector(ProjectWindowController.rippleDelete(_:))))
         menu.addItem(item(String(localized: "Edit.AddMarker"), #selector(ProjectWindowController.addMarker(_:))))
+        menu.addItem(item(String(localized: "Marker.Previous"), #selector(ProjectWindowController.goToPreviousMarker(_:)),
+                          ";", [.control]))
+        menu.addItem(item(String(localized: "Marker.Next"), #selector(ProjectWindowController.goToNextMarker(_:)),
+                          "'", [.control]))
         menu.addItem(item(String(localized: "Timeline.Track.Hide"), #selector(ProjectWindowController.toggleTrackHidden(_:)),
                           "h", [.command, .shift]))
         menu.addItem(item(String(localized: "Timeline.Track.Mute"), #selector(ProjectWindowController.toggleTrackMuted(_:)),

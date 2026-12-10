@@ -49,6 +49,7 @@ extension ProjectEditor {
     func deselectAll() {
         timeline.selectedClipIDs = []
         timeline.selectedTransitionID = nil
+        timeline.selectedMarkerID = nil
     }
 
     // MARK: - Splitting
@@ -89,15 +90,15 @@ extension ProjectEditor {
 
     // MARK: - Deleting
 
-    var canDelete: Bool { !selectedClipIDs.isEmpty || selectedTransition != nil }
+    var canDelete: Bool { !selectedClipIDs.isEmpty || selectedTransition != nil || selectedMarker != nil }
 
     /// Takes the selected clips off the timeline; `ripple` closes up the
     /// gaps they leave. With no clips selected, takes off the selected
-    /// transition.
+    /// transition or marker.
     func deleteSelection(ripple: Bool = false) {
         let ids = selectedClipIDs
         guard !ids.isEmpty else {
-            removeSelectedTransition()
+            if selectedTransition != nil { removeSelectedTransition() } else { removeSelectedMarker() }
             return
         }
         let name = String(localized: ripple ? "Action.RippleDelete" : "Action.Delete")

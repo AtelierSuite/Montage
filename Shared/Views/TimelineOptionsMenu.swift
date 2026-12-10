@@ -34,6 +34,23 @@ struct TimelineOptionsMenu<Label: View>: View {
                 Button("Edit.SelectAll", systemImage: "checklist") { editor.selectAllClips() }
             }
             Section {
+                Button("Marker.Previous", systemImage: "chevron.left") { editor.goToPreviousMarker() }
+                    .disabled(editor.previousMarker == nil)
+                Button("Marker.Next", systemImage: "chevron.right") { editor.goToNextMarker() }
+                    .disabled(editor.nextMarker == nil)
+                if !editor.project.markers.isEmpty {
+                    Menu("Inspector.Markers", systemImage: "bookmark") {
+                        ForEach(editor.project.markers) { marker in
+                            Button {
+                                editor.goToMarker(marker)
+                            } label: {
+                                Text(verbatim: "\(editor.playback.frames.timecode(marker.time))  \(marker.name)")
+                            }
+                        }
+                    }
+                }
+            }
+            Section {
                 Button("Inspector.Keyframes.Previous", systemImage: "chevron.left.2") { editor.goToPreviousKeyframe() }
                     .disabled(editor.previousKeyframeTime == nil)
                 Button("Inspector.Keyframes.Next", systemImage: "chevron.right.2") { editor.goToNextKeyframe() }

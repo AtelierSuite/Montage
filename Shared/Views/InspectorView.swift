@@ -10,6 +10,8 @@ struct InspectorView: View {
             ClipInspector(track: track, clip: clip)
         } else if let transition = editor.selectedTransition {
             TransitionInspector(transition: transition)
+        } else if let marker = editor.selectedMarker {
+            MarkerInspector(marker: marker)
         } else {
             empty
         }

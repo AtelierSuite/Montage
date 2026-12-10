@@ -166,6 +166,8 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         let ids = editor.selectedTrackIDs
         editor.setTracksMuted(ids, !editor.areTracksMuted(ids))
     }
+    @objc func goToPreviousMarker(_ sender: Any?) { editor.goToPreviousMarker() }
+    @objc func goToNextMarker(_ sender: Any?) { editor.goToNextMarker() }
     @objc func goToPreviousKeyframe(_ sender: Any?) { editor.goToPreviousKeyframe() }
     @objc func goToNextKeyframe(_ sender: Any?) { editor.goToNextKeyframe() }
     @objc func toggleSnapping(_ sender: Any?) { editor.timeline.isSnapping.toggle() }
@@ -179,6 +181,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     private static let unavailableWhileTyping: Set<Selector> = [
         #selector(splitClips(_:)), #selector(detachAudio(_:)), #selector(rippleDelete(_:)), #selector(delete(_:)),
         #selector(addMarker(_:)), #selector(goToPreviousKeyframe(_:)), #selector(goToNextKeyframe(_:)),
+        #selector(goToPreviousMarker(_:)), #selector(goToNextMarker(_:)),
         #selector(addCrossDissolve(_:)), #selector(toggleTrackHidden(_:)), #selector(toggleTrackMuted(_:)),
     ]
 
@@ -202,6 +205,8 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
             let ids = editor.selectedTrackIDs
             menuItem.title = String(localized: editor.areTracksMuted(ids) ? "Timeline.Track.Unmute" : "Timeline.Track.Mute")
             return !ids.isEmpty
+        case #selector(goToPreviousMarker(_:)): return editor.previousMarker != nil
+        case #selector(goToNextMarker(_:)): return editor.nextMarker != nil
         case #selector(goToPreviousKeyframe(_:)): return editor.previousKeyframeTime != nil
         case #selector(goToNextKeyframe(_:)): return editor.nextKeyframeTime != nil
         case #selector(toggleSnapping(_:)):
