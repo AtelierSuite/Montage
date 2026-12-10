@@ -48,6 +48,9 @@ struct ExportSheet: View {
     @State private var timelineFailure: String?
     /// What a saved timeline had to leave out.
     @State private var timelineOmission: String?
+    /// What a video export would leave out, asked about before it starts.
+    @State private var videoOmission: String?
+    @State private var isCheckingExport = false
 
     private var queue: ExportQueue { ExportCenter.queue }
 
@@ -87,7 +90,7 @@ struct ExportSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Export.Action", systemImage: "checkmark") { Task { await start() } }
-                        .disabled(!editor.canExport)
+                        .disabled(!editor.canExport || isCheckingExport)
                 }
             }
             .navigationDestination(for: Page.self) { _ in
@@ -122,6 +125,15 @@ struct ExportSheet: View {
                 Button("ProjectImport.Failed.OK") { timelineFailure = nil }
             } message: { failure in
                 Text(failure)
+            }
+            .alert("Export.LeftOut.Title", isPresented: isShowingVideoOmission, presenting: videoOmission) { _ in
+                Button("Export.Cancel", role: .cancel) { videoOmission = nil }
+                Button("Export.LeftOut.Continue") {
+                    videoOmission = nil
+                    Task { await startVideo() }
+                }
+            } message: { message in
+                Text(message)
             }
             .alert("FCPXMLExport.LeftOut.Title", isPresented: isShowingTimelineOmission, presenting: timelineOmission) { _ in
                 Button("ProjectImport.Failed.OK") { dismiss() }
@@ -165,7 +177,11 @@ struct ExportSheet: View {
     private func start() async {
         Self.lastKind = kind
         switch kind {
-        case .video: await startVideo()
+        case .video:
+            isCheckingExport = true
+            let omission = await editor.exportOmissionMessage()
+            isCheckingExport = false
+            if let omission { videoOmission = omission } else { await startVideo() }
         case .timeline: startTimeline()
         }
     }
@@ -197,6 +213,10 @@ struct ExportSheet: View {
 
     private var isShowingTimelineFailure: Binding<Bool> {
         Binding { timelineFailure != nil } set: { if !$0 { timelineFailure = nil } }
+    }
+
+    private var isShowingVideoOmission: Binding<Bool> {
+        Binding { videoOmission != nil } set: { if !$0 { videoOmission = nil } }
     }
 
     private var isShowingTimelineOmission: Binding<Bool> {
