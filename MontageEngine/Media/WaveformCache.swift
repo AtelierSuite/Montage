@@ -23,7 +23,7 @@ public actor WaveformCache {
         let store = store
         let id = item.id
         let task = Task.detached(priority: .utility) { () -> WaveformPeaks? in
-            if let waveform = await store?.waveform(for: id) { return waveform }
+            if let waveform = await store?.waveform(for: id, madeSince: url.fileModificationDate) { return waveform }
             guard let waveform = try? await WaveformGenerator.peaks(of: url) else { return nil }
             await store?.store(waveform, for: id)
             return waveform
@@ -49,8 +49,30 @@ public actor WaveformCache {
 /// Somewhere waveforms outlast the cache in memory, such as files in the
 /// project package's cache.
 public protocol WaveformStore: Sendable {
-    func waveform(for mediaID: MediaItem.ID) async -> WaveformPeaks?
+    /// The kept waveform, or nil if there's none made since `date`, when
+    /// its media's file last changed.
+    func waveform(for mediaID: MediaItem.ID, madeSince date: Date?) async -> WaveformPeaks?
     func store(_ waveform: WaveformPeaks, for mediaID: MediaItem.ID) async
+}
+
+extension WaveformStore {
+    public func waveform(for mediaID: MediaItem.ID) async -> WaveformPeaks? {
+        await waveform(for: mediaID, madeSince: nil)
+    }
+}
+
+extension URL {
+    /// When the file was last changed, or nil if it can't be found.
+    public var fileModificationDate: Date? {
+        (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+    }
+
+    /// Whether a file made from another is older than it, so the other has
+    /// changed since. False if either can't be found.
+    public func isOlder(than source: Date?) -> Bool {
+        guard let source, let made = fileModificationDate else { return false }
+        return made < source
+    }
 }
 
 /// A store on disk for everything made from media: thumbnails and

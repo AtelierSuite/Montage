@@ -24,7 +24,8 @@ extension ProjectEditor {
             let missing = kind.media(neededIn: project).filter { item in
                 let key = Self.settledKey(kind, item)
                 guard !settledDerivedMedia.contains(key) else { return false }
-                guard store.existingURL(for: item, kind) == nil else {
+                let source = mediaResolver.url(for: item)?.fileModificationDate
+                guard store.existingURL(for: item, kind, madeSince: source) == nil else {
                     settledDerivedMedia.insert(key)
                     return false
                 }
