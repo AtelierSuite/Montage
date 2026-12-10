@@ -17,7 +17,7 @@ extension Project {
     /// start. The offset is evened out so the earliest of them starts on a
     /// frame.
     public mutating func moveClips(_ ids: Set<Clip.ID>, by offset: CMTime, trackOffsets: [Track.Kind: Int] = [:]) {
-        let moving = tracks.enumerated().flatMap { index, track in
+        let moving = tracks.enumerated().filter { !$0.element.isLocked }.flatMap { index, track in
             track.clips.filter { ids.contains($0.id) }.map { (trackIndex: index, clip: $0) }
         }
         guard !moving.isEmpty else { return }
@@ -31,7 +31,11 @@ extension Project {
             let ofKind = tracks.indices.filter { tracks[$0].kind == kind }
             let places = moving.compactMap { item in ofKind.firstIndex(of: item.trackIndex).map { (item.clip, $0) } }
             guard let lowest = places.map(\.1).min(), let highest = places.map(\.1).max() else { continue }
-            let trackOffset = min(max(trackOffsets[kind] ?? 0, -lowest), ofKind.count - highest)
+            var trackOffset = min(max(trackOffsets[kind] ?? 0, -lowest), ofKind.count - highest)
+            // Nothing is moved onto a locked track.
+            if places.contains(where: { $0.1 + trackOffset < ofKind.count && tracks[ofKind[$0.1 + trackOffset]].isLocked }) {
+                trackOffset = 0
+            }
             destinations += places.map { ($0.0, kind, $0.1 + trackOffset) }
         }
 
@@ -94,7 +98,7 @@ extension Project {
 
     /// Takes clips off the timeline, leaving gaps where they were.
     public mutating func removeClips(_ ids: Set<Clip.ID>) {
-        for index in tracks.indices {
+        for index in tracks.indices where !tracks[index].isLocked {
             for clip in tracks[index].clips where ids.contains(clip.id) {
                 tracks[index].remove(clip.id)
             }
@@ -105,7 +109,7 @@ extension Project {
     /// clips after each one on its track move back by its length. Other
     /// tracks stay as they are.
     public mutating func rippleDeleteClips(_ ids: Set<Clip.ID>) {
-        for index in tracks.indices {
+        for index in tracks.indices where !tracks[index].isLocked {
             let removed = tracks[index].clips.filter { ids.contains($0.id) }
             guard !removed.isEmpty else { continue }
             for clip in removed { tracks[index].remove(clip.id) }

@@ -37,7 +37,8 @@ struct TimelineDrag {
     /// selection if it's part of it, else selecting it alone. Nil if there's
     /// no clip there.
     static func move(at point: CGPoint, layout: TimelineLayout, editor: ProjectEditor) -> TimelineDrag? {
-        guard let (clip, row) = layout.clip(at: point), let kind = layout.rows[row].track?.kind else { return nil }
+        guard let (clip, row) = layout.clip(at: point), let track = layout.rows[row].track, !track.isLocked else { return nil }
+        let kind = track.kind
         if !editor.timeline.selectedClipIDs.contains(clip.id) { editor.select(clip.id) }
         let ids = editor.selectedClipIDs
         let clips = editor.project.tracks.flatMap(\.clips).filter { ids.contains($0.id) }

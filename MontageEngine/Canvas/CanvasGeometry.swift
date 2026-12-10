@@ -148,7 +148,8 @@ extension Project {
     /// layers.
     public func layerPlacements(at time: CMTime, excluding: Set<Clip.ID> = []) -> [LayerPlacement] {
         let renderSize = settings.renderSize
-        return tracks.filter { $0.kind == .video && !$0.isHidden }.flatMap { track in
+        let videoSoloed = soloState.video
+        return tracks.filter { $0.isSeen(videoSoloed: videoSoloed) }.flatMap { track in
             track.clips.filter { clip in
                 clip.timelineRange.containsTime(time) && !excluding.contains(clip.id)
                     && clip.opacity.value(at: clip.localTime(time)) > 0

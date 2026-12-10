@@ -54,6 +54,8 @@ struct TimelineCanvas: View {
     // MARK: - Lanes
 
     private func drawLanes(in context: inout GraphicsContext, visible: ClosedRange<Double>) {
+        let tracks = layout.rows.compactMap(\.track)
+        let solo = (any: tracks.contains(where: \.isSolo), video: tracks.contains { $0.isSolo && $0.kind == .video })
         for (index, row) in layout.rows.enumerated() {
             let top = layout.rowTop(index)
             var separator = Path()
@@ -65,8 +67,10 @@ struct TimelineCanvas: View {
                 drawEmptyLane(index, in: &context, isFirst: index == 0)
                 continue
             }
-            // A hidden or muted track's clips are left out of playback.
-            let isOff = track.kind == .video && track.isHidden || track.kind == .audio && track.isMuted
+            // A hidden or muted track's clips are left out of playback, as
+            // are those of tracks that aren't soloed while others are.
+            let isOff = track.kind == .video ? !track.isSeen(videoSoloed: solo.video) : !track.isHeard(anySoloed: solo.any)
+            if track.isLocked { drawLock(row: index, in: &context, visible: visible) }
             for clip in track.clips
             where layout.x(clip.timelineRange.end) >= visible.lowerBound && layout.x(clip.timelineStart) <= visible.upperBound {
                 var clipContext = context
@@ -81,6 +85,22 @@ struct TimelineCanvas: View {
                 drawTransition(transition, in: rect, context: &transitionContext)
             }
         }
+    }
+
+    /// Diagonal stripes along a locked track's lane.
+    private func drawLock(row: Int, in context: inout GraphicsContext, visible: ClosedRange<Double>) {
+        let top = layout.rowTop(row)
+        let height = TimelineLayout.trackHeight
+        var stripes = Path()
+        var x = (visible.lowerBound / 12).rounded(.down) * 12 - height
+        while x < visible.upperBound {
+            stripes.move(to: CGPoint(x: x, y: top + height))
+            stripes.addLine(to: CGPoint(x: x + height, y: top))
+            x += 12
+        }
+        var lane = context
+        lane.clip(to: Path(CGRect(x: visible.lowerBound, y: top, width: visible.upperBound - visible.lowerBound, height: height)))
+        lane.stroke(stripes, with: .color(.secondary.opacity(0.25)), lineWidth: 1)
     }
 
     /// A transition as a box over its cut, crossed from corner to corner the

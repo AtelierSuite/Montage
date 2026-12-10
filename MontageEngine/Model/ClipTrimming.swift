@@ -217,7 +217,7 @@ extension Project {
     /// moved back by its old length: where the start would have gone.
     @discardableResult
     public mutating func trimClip(_ id: Clip.ID, edge: ClipEdge, to time: CMTime, style: TrimStyle = .trim) -> CMTime? {
-        guard let (trackIndex, clip) = location(of: id) else { return nil }
+        guard let (trackIndex, clip) = location(of: id), !tracks[trackIndex].isLocked else { return nil }
         let time = frames.nearest(time)
         if style == .roll, let rolled = roll(clip, onTrackAt: trackIndex, edge: edge, to: time) { return rolled }
         let minimum = minimumClipDuration
@@ -294,7 +294,7 @@ extension Project {
     /// Moves every clip on a track that starts at or after a time along by
     /// an offset.
     mutating func shiftClips(onTrackAt index: Int, from time: CMTime, by offset: CMTime, except ids: Set<Clip.ID> = []) {
-        guard offset != .zero else { return }
+        guard offset != .zero, !tracks[index].isLocked else { return }
         for clip in tracks[index].clips where clip.timelineStart >= time && !ids.contains(clip.id) {
             tracks[index].update(clip.id) { $0.timelineStart = $0.timelineStart + offset }
         }
@@ -308,7 +308,7 @@ extension Project {
     /// inside the clip, at least a frame from either end.
     @discardableResult
     public mutating func splitClip(_ id: Clip.ID, at time: CMTime) -> Clip.ID? {
-        guard let (trackIndex, clip) = location(of: id) else { return nil }
+        guard let (trackIndex, clip) = location(of: id), !tracks[trackIndex].isLocked else { return nil }
         let time = frames.nearest(time)
         let minimum = minimumClipDuration
         guard time >= clip.timelineStart + minimum, time <= clip.timelineRange.end - minimum else { return nil }

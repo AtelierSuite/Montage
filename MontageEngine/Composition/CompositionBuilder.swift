@@ -77,9 +77,10 @@ public struct CompositionBuilder: Sendable {
         var sounds: [LayerWriter] = []
         let overLimit = VideoLayerLimit.clipsOverLimit(in: project, limit: maximumVideoLayers)
 
+        let solo = project.soloState
         for track in project.tracks {
-            let wantsPicture = track.kind == .video && !track.isHidden
-            let wantsSound = !track.isMuted
+            let wantsPicture = track.isSeen(videoSoloed: solo.video)
+            let wantsSound = track.isHeard(anySoloed: solo.any)
             guard wantsPicture || wantsSound else { continue }
             var picture = wantsPicture ? LayerWriter(kind: .video, trackID: track.id) : nil
             // Where each clip placed on the picture's frames come from, for

@@ -39,7 +39,7 @@ struct TimelineView: View {
     @Environment(ProjectEditor.self) private var editor
     @Environment(\.displayScale) private var displayScale
 
-    private let headerWidth = 88.0
+    private let headerWidth = 112.0
     /// Room after the last clip, to see that it's the end.
     private let trailingRoom = 120.0
     /// The lanes' coordinate space, that every gesture's location is in.
@@ -224,6 +224,25 @@ struct TimelineView: View {
                            systemImage: track.isMuted ? "speaker.wave.2" : "speaker.slash") {
                         editor.setTracksMuted([track.id], !track.isMuted)
                     }
+                    Button(track.isSolo ? "Timeline.Track.Unsolo" : "Timeline.Track.Solo",
+                           systemImage: track.isSolo ? "headphones.slash" : "headphones") {
+                        editor.setTrackSolo(track.id, !track.isSolo)
+                    }
+                    Button(track.isLocked ? "Timeline.Track.Unlock" : "Timeline.Track.Lock",
+                           systemImage: track.isLocked ? "lock.open" : "lock") {
+                        editor.setTrackLocked(track.id, !track.isLocked)
+                    }
+                }
+                Section {
+                    Button("Timeline.Track.MoveUp", systemImage: "arrow.up") { editor.moveTrackUp(track.id, true) }
+                        .disabled(!editor.canMoveTrackUp(track.id, true))
+                    Button("Timeline.Track.MoveDown", systemImage: "arrow.down") { editor.moveTrackUp(track.id, false) }
+                        .disabled(!editor.canMoveTrackUp(track.id, false))
+                }
+                Section {
+                    Button("Timeline.Track.Delete", systemImage: "trash", role: .destructive) { editor.removeTrack(track.id) }
+                    Button("Timeline.Track.DeleteEmpty", systemImage: "rectangle.stack.badge.minus") { editor.removeEmptyTracks() }
+                        .disabled(!editor.hasEmptyTracks)
                 }
             }
         }
@@ -243,17 +262,25 @@ struct TimelineView: View {
                 isOn: !track.isMuted, on: "speaker.wave.2", off: "speaker.slash",
                 label: track.isMuted ? "Timeline.Track.Unmute" : "Timeline.Track.Mute"
             ) { editor.setTracksMuted([track.id], !track.isMuted) }
+            trackToggle(
+                isOn: !track.isSolo, on: "headphones", off: "headphones", offColor: .yellow,
+                label: track.isSolo ? "Timeline.Track.Unsolo" : "Timeline.Track.Solo"
+            ) { editor.setTrackSolo(track.id, !track.isSolo) }
+            trackToggle(
+                isOn: !track.isLocked, on: "lock.open", off: "lock.fill", offColor: .red,
+                label: track.isLocked ? "Timeline.Track.Unlock" : "Timeline.Track.Lock"
+            ) { editor.setTrackLocked(track.id, !track.isLocked) }
         }
     }
 
     private func trackToggle(
-        isOn: Bool, on: String, off: String, label: LocalizedStringKey, action: @escaping () -> Void
+        isOn: Bool, on: String, off: String, offColor: Color = .orange, label: LocalizedStringKey, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: isOn ? on : off)
                 .font(.system(size: 11))
-                .foregroundStyle(isOn ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
-                .frame(width: 26, height: 22)
+                .foregroundStyle(isOn ? AnyShapeStyle(.secondary) : AnyShapeStyle(offColor))
+                .frame(width: 24, height: 22)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -490,7 +517,7 @@ struct TimelineView: View {
         marquee.point = point
         self.marquee = marquee
         let layout = TimelineLayout(project: editor.project, pointsPerSecond: editor.timeline.pointsPerSecond)
-        let crossed = layout.clips(under: marquee.rect).map(\.clip.id)
+        let crossed = layout.clips(under: marquee.rect).filter { layout.rows[$0.row].track?.isLocked != true }.map(\.clip.id)
         let selection = marquee.base.union(crossed)
         if selection != editor.timeline.selectedClipIDs { editor.timeline.selectedClipIDs = selection }
     }
@@ -573,7 +600,9 @@ struct TimelineView: View {
     private func trimHandles(_ layout: TimelineLayout, visible: ClosedRange<Double>) -> some View {
         let selected = editor.timeline.selectedClipIDs
         let hovered = hoveredClipID
-        let clips = layout.clips(in: visible).filter { selected.contains($0.clip.id) || $0.clip.id == hovered }
+        let clips = layout.clips(in: visible).filter {
+            (selected.contains($0.clip.id) || $0.clip.id == hovered) && layout.rows[$0.row].track?.isLocked != true
+        }
         return ForEach(clips, id: \.clip.id) { clip, row in
             let rect = layout.rect(of: clip, inRow: row)
             trimHandle(clip.id, edge: .start, rect: rect, layout: layout)

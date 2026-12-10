@@ -18,6 +18,12 @@ public struct Track: Identifiable, Equatable, Sendable, Codable {
     public var isMuted: Bool
     /// Hidden, a video track's picture is left out of playback and export.
     public var isHidden: Bool
+    /// Locked, a track's clips can't be selected, moved, trimmed or
+    /// deleted, and nothing is dropped, pasted or rippled onto it.
+    public var isLocked = false
+    /// Soloed, only soloed tracks are heard, and if a video track is
+    /// soloed, only soloed video tracks are seen.
+    public var isSolo = false
 
     public init(
         id: UUID = UUID(), kind: Kind, name: String? = nil, clips: [Clip] = [], isMuted: Bool = false, isHidden: Bool = false
@@ -90,7 +96,7 @@ public struct Track: Identifiable, Equatable, Sendable, Codable {
 
     // Decoded by hand so the clips are back in order whatever the file says.
     private enum CodingKeys: String, CodingKey {
-        case id, kind, name, clips, isMuted, isHidden
+        case id, kind, name, clips, isMuted, isHidden, isLocked, isSolo
     }
 
     public init(from decoder: Decoder) throws {
@@ -103,5 +109,30 @@ public struct Track: Identifiable, Equatable, Sendable, Codable {
             isMuted: try container.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false,
             isHidden: try container.decodeIfPresent(Bool.self, forKey: .isHidden) ?? false
         )
+        isLocked = try container.decodeIfPresent(Bool.self, forKey: .isLocked) ?? false
+        isSolo = try container.decodeIfPresent(Bool.self, forKey: .isSolo) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(kind, forKey: .kind)
+        try container.encodeIfPresent(name, forKey: .name)
+        try container.encode(clips, forKey: .clips)
+        try container.encode(isMuted, forKey: .isMuted)
+        try container.encode(isHidden, forKey: .isHidden)
+        if isLocked { try container.encode(isLocked, forKey: .isLocked) }
+        if isSolo { try container.encode(isSolo, forKey: .isSolo) }
+    }
+
+    /// Whether the track's picture shows, given whether any video track is
+    /// soloed.
+    public func isSeen(videoSoloed: Bool) -> Bool {
+        kind == .video && !isHidden && (!videoSoloed || isSolo)
+    }
+
+    /// Whether the track's sound is heard, given whether any track is soloed.
+    public func isHeard(anySoloed: Bool) -> Bool {
+        !isMuted && (!anySoloed || isSolo)
     }
 }
