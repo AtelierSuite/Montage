@@ -80,6 +80,32 @@ extension URL {
 public protocol MediaCacheStore: ThumbnailStore, WaveformStore {
     /// Throws away everything made from a media item.
     func removeCache(for mediaID: MediaItem.ID)
+    /// Records the file the item's cache is made from, throwing the cache
+    /// away and returning true if it was made from a file that has changed.
+    func checkSource(_ stamp: MediaFileStamp, for mediaID: MediaItem.ID) -> Bool
+}
+
+extension MediaCacheStore {
+    public func checkSource(_ stamp: MediaFileStamp, for mediaID: MediaItem.ID) -> Bool { false }
+}
+
+/// A file's size and modification date, to tell when it's been replaced.
+public struct MediaFileStamp: Codable, Equatable, Sendable {
+    public var byteCount: Int64
+    public var modified: Date
+
+    public init(byteCount: Int64, modified: Date) {
+        self.byteCount = byteCount
+        self.modified = modified
+    }
+
+    public init?(fileAt url: URL) {
+        var url = url
+        url.removeAllCachedResourceValues()
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+              let size = values.fileSize, let modified = values.contentModificationDate else { return nil }
+        self.init(byteCount: Int64(size), modified: modified)
+    }
 }
 
 // MARK: - Encoding
