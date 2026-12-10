@@ -42,6 +42,10 @@ public struct Clip: Identifiable, Equatable, Sendable {
     /// Shared by a video clip and the sound detached from it, which are
     /// selected, moved, trimmed and deleted together until they're unlinked.
     public var linkID: UUID?
+    /// How long the clip's sound takes to come up from silence at its
+    /// start, and to go down to silence at its end.
+    public var audioFadeIn = CMTime.zero
+    public var audioFadeOut = CMTime.zero
 
     /// A clip of a media item: a stretch of a video or a sound, or a still.
     public init(
@@ -101,7 +105,7 @@ public struct Clip: Identifiable, Equatable, Sendable {
 extension Clip: Codable {
     private enum CodingKeys: String, CodingKey {
         case id, content, mediaID, sourceRange, timelineStart, volume, opacity, transform, blendMode, isAudioDetached,
-             effects, fit, kenBurns, speed, preservesPitch, linkID
+             effects, fit, kenBurns, speed, preservesPitch, linkID, audioFadeIn, audioFadeOut
     }
 
     public init(from decoder: Decoder) throws {
@@ -123,6 +127,8 @@ extension Clip: Codable {
         speed = try container.decodeIfPresent(ClipSpeed.self, forKey: .speed) ?? .normal
         preservesPitch = try container.decodeIfPresent(Bool.self, forKey: .preservesPitch) ?? true
         linkID = try container.decodeIfPresent(UUID.self, forKey: .linkID)
+        audioFadeIn = try container.contains(.audioFadeIn) ? container.decode(CMTime.self, forKey: .audioFadeIn) : .zero
+        audioFadeOut = try container.contains(.audioFadeOut) ? container.decode(CMTime.self, forKey: .audioFadeOut) : .zero
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -145,6 +151,8 @@ extension Clip: Codable {
         if !speed.isNormal { try container.encode(speed, forKey: .speed) }
         if !preservesPitch { try container.encode(preservesPitch, forKey: .preservesPitch) }
         try container.encodeIfPresent(linkID, forKey: .linkID)
+        if audioFadeIn > .zero { try container.encode(audioFadeIn, forKey: .audioFadeIn) }
+        if audioFadeOut > .zero { try container.encode(audioFadeOut, forKey: .audioFadeOut) }
     }
 }
 

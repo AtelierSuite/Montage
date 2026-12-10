@@ -206,6 +206,9 @@ struct TimelineCanvas: View {
             if let id = clip.mediaID, let peaks = waveforms[id], track.kind == .audio || !clip.isAudioDetached {
                 drawWaveform(peaks, of: clip, in: rect, context: &layer, visible: visible, onPicture: track.kind == .video)
             }
+            if track.kind == .audio || !clip.isAudioDetached {
+                drawFades(of: clip, in: rect, context: &layer)
+            }
             if clip.id == hovered {
                 layer.fill(shape, with: .color(.white.opacity(0.15)))
             }
@@ -270,6 +273,38 @@ struct TimelineCanvas: View {
             Gradient(colors: [.black.opacity(0.45), .clear]),
             startPoint: CGPoint(x: 0, y: shade.minY), endPoint: CGPoint(x: 0, y: shade.maxY)
         ))
+    }
+
+    /// A clip's sound fading in and out, as shade over the corners it fades
+    /// across.
+    private func drawFades(of clip: Clip, in rect: CGRect, context: inout GraphicsContext) {
+        let fadeIn = min(clip.audioFadeIn.seconds * layout.pointsPerSecond, rect.width)
+        let fadeOut = min(clip.audioFadeOut.seconds * layout.pointsPerSecond, rect.width)
+        guard fadeIn > 0 || fadeOut > 0 else { return }
+        var shade = Path()
+        if fadeIn > 0 {
+            shade.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            shade.addLine(to: CGPoint(x: rect.minX + fadeIn, y: rect.minY))
+            shade.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            shade.closeSubpath()
+        }
+        if fadeOut > 0 {
+            shade.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+            shade.addLine(to: CGPoint(x: rect.maxX - fadeOut, y: rect.minY))
+            shade.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+            shade.closeSubpath()
+        }
+        context.fill(shade, with: .color(.black.opacity(0.35)))
+        var line = Path()
+        if fadeIn > 0 {
+            line.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+            line.addLine(to: CGPoint(x: rect.minX + fadeIn, y: rect.minY))
+        }
+        if fadeOut > 0 {
+            line.move(to: CGPoint(x: rect.maxX - fadeOut, y: rect.minY))
+            line.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        }
+        context.stroke(line, with: .color(.white.opacity(0.8)), lineWidth: 1)
     }
 
     /// The clip's sound, as a bar for each point across it: over the whole

@@ -18,6 +18,7 @@ struct AudioEffectsSection: View {
             Section {
                 AudioLevelMeter(clipID: clipID)
                 VolumeSlider(clip: clip)
+                AudioFadeControls(clipIDs: [clip.id])
                 addMenu
             } header: {
                 Text("Inspector.Audio")

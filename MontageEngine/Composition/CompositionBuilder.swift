@@ -89,8 +89,21 @@ public struct CompositionBuilder: Sendable {
             // The track's sound, on as many composition tracks as it takes
             // to keep clips out of the tails of the ones before them.
             var sound: [LayerWriter] = []
+            // Dissolves crossfade the sound of the clips they join, where
+            // both have sound on this track.
+            let crossfades = wantsSound ? project.placedTransitions(on: track).filter {
+                track.kind == .audio || (!$0.outgoing.isAudioDetached && !$0.incoming.isAudioDetached)
+            } : []
+            var crossfadeFades: [Clip.ID: [AudioFade]] = [:]
+            for placed in crossfades {
+                let range = CMTimeRange(start: placed.cut - placed.beforeCut, end: placed.cut + placed.afterCut)
+                crossfadeFades[placed.outgoing.id, default: []].append(AudioFade(timelineRange: range, from: 1, to: 0))
+                crossfadeFades[placed.incoming.id, default: []].append(AudioFade(timelineRange: range, from: 0, to: 1))
+            }
+            var soundSources: [Clip.ID: SourceTrack] = [:]
             func placeSound(_ clip: Clip, from audio: SourceTrack) throws -> Bool {
                 guard wantsSound else { return true }
+                soundSources[clip.id] = audio
                 // Clips that change pitch with their speed go on lanes of
                 // their own, since the pitch is kept or not for a whole lane.
                 let preservesPitch = clip.preservesPitch || clip.speed.isNormal
@@ -98,7 +111,10 @@ public struct CompositionBuilder: Sendable {
                     sound.append(LayerWriter(kind: .audio, trackID: track.id, preservesPitch: preservesPitch))
                     return sound.count - 1
                 }()
-                return try sound[lane].place(clip, from: audio, in: composition, settings: project.settings)
+                return try sound[lane].place(
+                    clip, from: audio, in: composition, settings: project.settings,
+                    fades: clip.ownAudioFades + (crossfadeFades[clip.id] ?? [])
+                )
             }
 
             for clip in track.clips {
@@ -210,6 +226,7 @@ public struct CompositionBuilder: Sendable {
                 }
             }
             sounds += sound.filter { $0.compositionTrack != nil }
+            sounds += try placeAudioHandles(of: crossfades, sources: soundSources, track: track, in: composition)
         }
 
         let writers = pictures + sounds
@@ -333,6 +350,37 @@ public struct CompositionBuilder: Sendable {
         return handles.compositionTrack == nil ? nil : handles
     }
 
+    /// The sound a track's dissolves play from beyond the ends of their
+    /// clips, fading as the clips' own sound does, so the two crossfade:
+    /// over the stretch before each cut, the incoming clip's media from
+    /// before its start, and after it, the outgoing clip's from after its
+    /// end. On lanes of their own, as many as overlapping handles need.
+    private func placeAudioHandles(
+        of crossfades: [PlacedTransition], sources: [Clip.ID: SourceTrack], track: Track, in composition: AVMutableComposition
+    ) throws -> [LayerWriter] {
+        var lanes: [LayerWriter] = []
+        for placed in crossfades {
+            guard let from = sources[placed.outgoing.id], let to = sources[placed.incoming.id] else { continue }
+            let range = CMTimeRange(start: placed.cut - placed.beforeCut, end: placed.cut + placed.afterCut)
+            let pieces: [(clip: Clip, source: SourceTrack, range: CMTimeRange, fade: AudioFade, isIncoming: Bool)] = [
+                (placed.incoming, to, CMTimeRange(start: range.start, end: placed.cut), AudioFade(timelineRange: range, from: 0, to: 1), true),
+                (placed.outgoing, from, CMTimeRange(start: placed.cut, end: range.end), AudioFade(timelineRange: range, from: 1, to: 0), false),
+            ]
+            for piece in pieces where piece.range.duration > .zero {
+                let preservesPitch = piece.clip.preservesPitch || piece.clip.speed.isNormal
+                let lane = lanes.firstIndex { $0.cursor <= piece.range.start && $0.preservesPitch == preservesPitch } ?? {
+                    lanes.append(LayerWriter(kind: .audio, trackID: track.id, preservesPitch: preservesPitch))
+                    return lanes.count - 1
+                }()
+                try lanes[lane].placeAudioHandle(
+                    of: piece.clip, over: piece.range, isIncoming: piece.isIncoming, from: piece.source,
+                    fades: [piece.fade], in: composition
+                )
+            }
+        }
+        return lanes.filter { $0.compositionTrack != nil }
+    }
+
     // MARK: - Fitting pictures
 
     /// Where a picture goes in the frame: turned upright by its track's
@@ -396,7 +444,8 @@ private struct LayerWriter {
     /// timeline, after empty time from the clip before, played at the clip's
     /// speed. False when none of the clip's source range is in the media.
     mutating func place(
-        _ clip: Clip, from source: SourceTrack, in composition: AVMutableComposition, settings: ProjectSettings
+        _ clip: Clip, from source: SourceTrack, in composition: AVMutableComposition, settings: ProjectSettings,
+        fades: [AudioFade] = []
     ) throws -> Bool {
         let speed = clip.speed
         var sourceRange = clip.sourceRange.intersection(source.timeRange)
@@ -436,15 +485,58 @@ private struct LayerWriter {
                 naturalSize: source.naturalSize, preferredTransform: source.preferredTransform
             ))
         case .audio:
-            let ramps = clip.volume.ramps(over: timelineRange, clipStart: clip.timelineStart)
-            if ramps.isEmpty {
-                audioParameters?.setVolume(Float(clip.volume.value(at: clip.localTime(start))), at: start)
-            }
-            for ramp in ramps {
-                audioParameters?.setVolumeRamp(fromStartVolume: Float(ramp.start), toEndVolume: Float(ramp.end), timeRange: ramp.timeRange)
-            }
+            setVolume(of: clip, over: timelineRange, fades: fades)
         }
         return true
+    }
+
+    private func setVolume(of clip: Clip, over timelineRange: CMTimeRange, fades: [AudioFade]) {
+        let ramps = clip.volumeRamps(over: timelineRange, fades: fades)
+        if ramps.isEmpty {
+            audioParameters?.setVolume(Float(clip.volume.value(at: clip.localTime(timelineRange.start))), at: timelineRange.start)
+        }
+        for ramp in ramps {
+            audioParameters?.setVolumeRamp(fromStartVolume: Float(ramp.start), toEndVolume: Float(ramp.end), timeRange: ramp.timeRange)
+        }
+    }
+
+    /// Puts the sound from beyond one end of a clip over a stretch of the
+    /// timeline, for a crossfade: from before its start for the clip the
+    /// crossfade goes to, from after its end for the one it comes from.
+    /// Where the media runs out, there's silence.
+    mutating func placeAudioHandle(
+        of clip: Clip, over range: CMTimeRange, isIncoming: Bool, from source: SourceTrack, fades: [AudioFade],
+        in composition: AVMutableComposition
+    ) throws {
+        guard range.duration > .zero, range.start >= cursor, let compositionTrack = makeCompositionTrack(in: composition) else { return }
+        if range.start > cursor {
+            compositionTrack.insertEmptyTimeRange(CMTimeRange(start: cursor, end: range.start))
+        }
+        let speed = clip.speed
+        let length = speed.mediaDuration(ofTimeline: range.duration)
+        let wanted = isIncoming
+            ? CMTimeRange(start: clip.sourceRange.start - length, duration: length)
+            : CMTimeRange(start: clip.sourceRange.end, duration: length)
+        let available = wanted.intersection(source.timeRange)
+        if available.isValid, !available.isEmpty, available.duration > .zero {
+            let duration = speed.timelineDuration(ofMedia: available.duration)
+            let start = isIncoming ? range.end - duration : range.start
+            if start > range.start { compositionTrack.insertEmptyTimeRange(CMTimeRange(start: range.start, end: start)) }
+            try compositionTrack.insertTimeRange(available, of: source.track, at: start)
+            if !speed.isNormal {
+                compositionTrack.scaleTimeRange(CMTimeRange(start: start, duration: available.duration), toDuration: duration)
+            }
+            let end = start + duration
+            if end < range.end { compositionTrack.insertEmptyTimeRange(CMTimeRange(start: end, end: range.end)) }
+            segments.append(CompositionLayer.Segment(
+                clipID: clip.id, mediaID: clip.mediaID, timelineRange: CMTimeRange(start: start, duration: duration), sourceRange: available
+            ))
+            setVolume(of: clip, over: range, fades: fades)
+        } else {
+            compositionTrack.insertEmptyTimeRange(range)
+        }
+        cursor = range.end
+        lastPlaced = nil
     }
 
     /// Puts a clip the compositor draws itself (a still, text or a shape) at

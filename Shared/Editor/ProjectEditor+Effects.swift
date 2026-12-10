@@ -40,6 +40,22 @@ extension ProjectEditor {
         }
     }
 
+    /// Sets how long clips' sound fades in or out, in seconds, to the
+    /// nearest frame.
+    func setAudioFade(_ edge: ClipEdge, seconds: Double, ofClips ids: [Clip.ID]) {
+        let duration = max(playback.frames.rounded(seconds: seconds), .zero)
+        coalescingChanges("Audio.Fade.\(edge)") {
+            perform(String(localized: "Action.ChangeFade")) { project in
+                for id in ids {
+                    project.updateClip(id) { clip in
+                        let fade = min(duration, clip.duration)
+                        if edge == .start { clip.audioFadeIn = fade } else { clip.audioFadeOut = fade }
+                    }
+                }
+            }
+        }
+    }
+
     func addEffect(_ kind: Effect.Kind, toClip clipID: Clip.ID) {
         perform(String(localized: "Inspector.Action.AddEffect")) { $0.addEffect(Effect(kind), toClip: clipID) }
     }
