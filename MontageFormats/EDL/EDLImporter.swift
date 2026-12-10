@@ -156,10 +156,10 @@ struct EDLImporter {
             assembler.add(entry.clip, kind: entry.kind, lane: entry.lane, name: entry.name)
         }
         for transition in transitions {
-            if let kind = transition.kind {
-                assembler.addTransition(transition.range, lane: transition.lane, as: kind, name: transition.name)
+            if let name = transition.dissolve {
+                assembler.addTransition(transition.range, lane: transition.lane, as: .crossDissolve, name: name, trackKind: transition.kind)
             } else {
-                assembler.addTransition(transition.range, lane: transition.lane)
+                assembler.addTransition(transition.range, lane: transition.lane, trackKind: transition.kind)
             }
         }
         var project = Project(settings: settings, media: media.items)
@@ -175,7 +175,9 @@ struct EDLImporter {
         return ImportedProject(project: project, report: report, name: document.title, mediaSources: media.sources)
     }
 
-    private var transitions: [(range: CMTimeRange, lane: Int, kind: ClipTransition.Kind?, name: String)] = []
+    /// The list's transitions, by lane, with the name of each that's a
+    /// dissolve between two clips.
+    private var transitions: [(range: CMTimeRange, lane: Int, kind: Track.Kind, dissolve: String?)] = []
 
     private func frames(_ timecode: EDLTimecode, _ event: EDLDocument.Event) -> Int {
         timecode.frameCount(at: rate, dropFrame: event.isDropFrame)
@@ -245,8 +247,8 @@ struct EDLImporter {
         return items
     }
 
-    /// The stretch of the source an event plays, in frames: as long as it
-    /// lasts on the timeline, as Montage plays everything at normal speed.
+    /// The stretch of the source an event plays, in frames, as long as it
+    /// lasts on the timeline: an M2 line's speed scales it afterwards.
     private func sourceRange(of event: EDLDocument.Event) -> (start: Int, duration: Int) {
         let sourceIn = frames(event.sourceIn, event)
         let sourceOut = frames(event.sourceOut, event)
@@ -272,13 +274,15 @@ struct EDLImporter {
             case .wipe(let code): incoming.effectName ?? (code.isEmpty ? "Wipe" : "Wipe \(code)")
             default: incoming.effectName ?? "Dissolve"
             }
-            // A dissolve's picture dissolves; its sound, and anything else, cuts.
-            let isDissolve = incoming.edit == .dissolve && (incoming.effectName == nil || ClipTransition.Kind.imported(named: name) != nil)
+            // A dissolve from one clip to another becomes one of Montage's
+            // on the picture; its sound, one from or to black, or a wipe, cuts.
+            let isDissolve = incoming.edit == .dissolve && !incoming.isBlack && outgoing?.isBlack != true
+                && (incoming.effectName == nil || ClipTransition.Kind.imported(named: name) != nil)
             let incomingLanes = lanes(of: incoming)
             let dissolves = isDissolve && incomingLanes.contains { $0.kind == .video }
             if !dissolves { report.add(.transition(name: name), clipName: incoming.clipName, time: start) }
             for lane in incomingLanes {
-                transitions.append((range, lane.lane, dissolves && lane.kind == .video ? .crossDissolve : nil, name))
+                transitions.append((range, lane.lane, lane.kind, dissolves && lane.kind == .video ? name : nil))
             }
             // The outgoing material plays on through the transition; into
             // black, only to the middle of it, where the cut goes.
@@ -405,7 +409,8 @@ struct EDLImporter {
             guard let index = placed.lastIndex(where: {
                 $0.kind == lane.kind && $0.lane == lane.lane && $0.clip.timelineRange.end == time
             }) else { continue }
-            placed[index].clip.sourceRange.duration = placed[index].clip.duration + rate.time(length)
+            let clip = placed[index].clip
+            placed[index].clip.sourceRange.duration = clip.speed.mediaDuration(ofTimeline: clip.duration + rate.time(length))
             placed[index].overlap = placed[index].overlap + rate.time(length)
         }
     }
