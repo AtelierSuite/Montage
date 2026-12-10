@@ -129,4 +129,45 @@ struct ProjectRoundTripTests {
         #expect(clips.allSatisfy { $0.opacity == Animatable(1) && $0.transform == ClipTransform() && $0.fit == .fit })
         #expect(project.settings == ProjectSettings())
     }
+
+    @Test func unknownValuesFromALaterBuildStillOpen() throws {
+        var object = try savedJSON(populatedProject())
+        var tracks = try #require(object["tracks"] as? [[String: Any]])
+        var clips = try #require(tracks[0]["clips"] as? [[String: Any]])
+        clips[0]["blendMode"] = "pinLight"
+        clips[0]["fit"] = "smart"
+        var effects = try #require(clips[0]["effects"] as? [[String: Any]])
+        var mask = try #require(effects[0]["mask"] as? [String: Any])
+        mask["shape"] = "star"
+        effects[0]["mask"] = mask
+        effects.append(["id": UUID().uuidString, "isEnabled": true, "kind": ["type": "glow", "parameters": ["radius": 4]]])
+        clips[0]["effects"] = effects
+        tracks[0]["clips"] = clips
+        var shapeClips = try #require(tracks[2]["clips"] as? [[String: Any]])
+        let index = try #require(shapeClips.firstIndex { ($0["content"] as? [String: Any])?["shape"] != nil })
+        var content = try #require(shapeClips[index]["content"] as? [String: Any])
+        var shape = try #require(content["shape"] as? [String: Any])
+        shape["kind"] = "heart"
+        content["shape"] = shape
+        shapeClips[index]["content"] = content
+        tracks[2]["clips"] = shapeClips
+        object["tracks"] = tracks
+        var transitions = try #require(object["transitions"] as? [[String: Any]])
+        transitions[0]["kind"] = "wipe"
+        object["transitions"] = transitions
+
+        let project = try read(object)
+        let clip = project.tracks[0].clips[0]
+        #expect(clip.blendMode == .normal)
+        #expect(clip.fit == .fit)
+        #expect(clip.effects.count == 3)
+        if case .unsupported(let effect) = clip.effects.last?.kind {
+            #expect(effect.identifier == "glow")
+        } else {
+            Issue.record("A later build's effect didn't come back as one kept but doing nothing")
+        }
+        #expect(clip.effects[0].mask?.shape == .rectangle)
+        #expect(project.transitions[0].kind == .crossDissolve)
+        #expect(project.tracks[2].clips.contains { if case .shape(let shape) = $0.content { shape.kind == .rectangle } else { false } })
+    }
 }
