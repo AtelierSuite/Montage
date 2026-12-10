@@ -599,9 +599,13 @@ struct PremiereProjectImporter {
             }
         }
         // Recent releases have crop in Motion, in percent of each edge.
-        let crops = ["Crop Left", "Crop Top", "Crop Right", "Crop Bottom"].compactMap(number)
-        if crops.contains(where: { $0.isAnimated || $0.value != 0 }) {
-            report.add(.setting(name: "Crop"), clipName: clipName, time: clip.timelineStart)
+        let edges: [(String, WritableKeyPath<ClipCrop, Animatable<Double>>)] = [
+            ("Crop Left", \.left), ("Crop Top", \.top), ("Crop Right", \.right), ("Crop Bottom", \.bottom),
+        ]
+        for (name, edge) in edges {
+            if let crop = number(name), crop.isAnimated || crop.value != 0 {
+                clip.crop[keyPath: edge] = crop.mapped { min(max($0 / 100, 0), 1) }
+            }
         }
     }
 

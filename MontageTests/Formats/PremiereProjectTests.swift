@@ -877,7 +877,7 @@ struct PremiereRealProjectRegressionTests {
         #expect(try #require(imported.clip("Interview.mov", on: .video)).clip.transform.scale.value == 2)
     }
 
-    @Test func reportsCropInMotion() throws {
+    @Test func importsCropInMotion() throws {
         // A 2025 project wipes a still off with Motion's Crop Right, keyframed.
         let xml = PremiereFixtures.xml
             .replacingOccurrences(of: #"<Param Index="5" ObjectRef="616"/>"#,
@@ -890,8 +890,12 @@ struct PremiereRealProjectRegressionTests {
                 </VideoComponentParam>
                 <VideoFilterComponent ObjectID="620"
                 """)
-        #expect(try PremiereFixtures.read(xml).issues(.notImported).contains(.setting(name: "Crop")))
-        #expect(try !PremiereFixtures.read().issues(.notImported).contains(.setting(name: "Crop")))
+        let imported = try PremiereFixtures.read(xml)
+        #expect(!imported.issues(.notImported).contains(.setting(name: "Crop")))
+        let cropped = imported.project.tracks.flatMap(\.clips).filter { !$0.crop.isEmpty }
+        #expect(cropped.count == 1)
+        #expect(cropped.first?.crop.right.keyframes.map(\.value) == [0, 1])
+        #expect(try PremiereFixtures.read().project.tracks.flatMap(\.clips).allSatisfy(\.crop.isEmpty))
     }
 
     /// Music.wav with Channel Volume as a 2024 project writes it: unnamed
