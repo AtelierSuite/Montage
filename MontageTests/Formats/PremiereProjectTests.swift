@@ -358,8 +358,9 @@ struct PremiereProjectImportTests {
         #expect(imported.issues(.unsupportedEffect) == [.unsupportedEffect(name: "Lumetri Color")])
     }
 
-    @Test func cutsAtTransitionsAndReportsThem() throws {
-        #expect(imported.report.items.contains { $0.issue == .transition(name: "Cross Dissolve") && $0.time == seconds(9, 2) })
+    @Test func dissolvesAtTheCut() throws {
+        #expect(!imported.report.items.contains { $0.issue == .transition(name: "Cross Dissolve") })
+        #expect(imported.project.transitions.map(\.kind) == [.crossDissolve])
         let interview = try #require(imported.clip("Interview.mov", on: .video)).clip
         #expect(interview.timelineRange.end == seconds(5))
     }
@@ -401,7 +402,7 @@ struct PremiereProjectImportTests {
         let transitions = try PremiereFixtures.read(xml).report.items.filter {
             if case .transition = $0.issue { true } else { false }
         }
-        #expect(transitions.map(\.issue) == [.transition(name: "Cross Dissolve"), .transition(name: "Push")])
+        #expect(transitions.map(\.issue) == [.transition(name: "Push")])
         #expect(transitions.last?.time == seconds(3, 2))
     }
 

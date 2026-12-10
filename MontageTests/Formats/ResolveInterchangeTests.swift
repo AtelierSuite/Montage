@@ -142,7 +142,7 @@ struct ResolveXMEMLImportTests {
 
     @Test func reportsWhatDidntComeAcross() {
         let issues = imported.report.items.map(\.issue)
-        #expect(issues.contains(.transition(name: "Cross Dissolve")))
+        #expect(!issues.contains(.transition(name: "Cross Dissolve")))
         #expect(!issues.contains { if case .marker = $0 { true } else { false } })
         #expect(!issues.contains { if case .setting = $0 { true } else { false } })
         #expect(imported.issues(.unsupportedEffect).isEmpty)
