@@ -71,7 +71,9 @@ extension Effect.Kind: Codable {
         guard let kindType = KindType(rawValue: type) else {
             // Kept as it was, to be written back for the build that knows it.
             let parameters = try container.decodeIfPresent(JSONValue.self, forKey: .parameters)
-            let original = try parameters.flatMap { String(data: try JSONEncoder().encode($0), encoding: .utf8) }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            let original = try parameters.flatMap { String(data: try encoder.encode($0), encoding: .utf8) }
             self = .unsupported(UnsupportedEffect(
                 format: Self.laterBuildFormat, identifier: type, name: type,
                 isVideo: try container.decode(.isVideo, or: true), original: original
