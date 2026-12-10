@@ -138,12 +138,20 @@ enum ResolveClipSettings {
                     }
                 }
                 if !parameters.isEmpty { notes.append(.setting("Composite")) }
-            case Filter.cropping:
-                // Left, right, top and bottom (54 to 57) as fractions of
-                // the picture's width and height, cut before Position moves
-                // it, and softness (58). A mask only limits where an effect
-                // changes the picture, so none can cut it away; reported.
-                notes.append(.setting("Crop"))
+            case Filter.cropping where isVideo:
+                // Left, right, top and bottom as fractions of the picture's
+                // width and height, cut before Position moves it.
+                for (key, edge) in [(54, \ClipCrop.left), (55, \.right), (56, \.top), (57, \.bottom)] {
+                    if let value = animatable(parameters.removeValue(forKey: key), default: 0) {
+                        clip.crop[keyPath: edge] = value
+                    }
+                }
+                // Softness's scale hasn't been seen in a project, so it's
+                // reported rather than guessed.
+                if let softness = parameters.removeValue(forKey: 58), (softness.number ?? 0) != 0 || !softness.keyframes.isEmpty {
+                    notes.append(.setting("Crop softness"))
+                }
+                if !parameters.isEmpty { notes.append(.setting("Crop")) }
             case Filter.retimeAndScaling:
                 // Scaling set to Fit, as Montage fits every picture.
                 if parameters[92]?.number == 2 { parameters[92] = nil }
