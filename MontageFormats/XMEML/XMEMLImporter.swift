@@ -309,8 +309,18 @@ struct XMEMLImporter {
                     report.add(.speedChange, clipName: clipName, time: clip.timelineStart)
                 }
             case "crop":
-                if isEnabled, parameters.contains(where: { Double($0.child("value")?.text ?? "") ?? 0 != 0 }) {
-                    report.add(.setting(name: "Crop"), clipName: clipName, time: clip.timelineStart)
+                guard isEnabled else { continue }
+                // Each edge in percent of the picture.
+                let edges: [(String, WritableKeyPath<ClipCrop, Animatable<Double>>)] = [
+                    ("left", \.left), ("right", \.right), ("top", \.top), ("bottom", \.bottom),
+                ]
+                for (id, edge) in edges {
+                    if let value = number(id), value.isAnimated || value.value != 0 {
+                        clip.crop[keyPath: edge] = value.mapped { min(max($0 / 100, 0), 1) }
+                    }
+                }
+                if let feather = number("edgefeather"), feather.isAnimated || feather.value != 0 {
+                    report.add(.setting(name: "Crop softness"), clipName: clipName, time: clip.timelineStart)
                 }
             default:
                 let lookup = ImportedParameters { number($0) }
