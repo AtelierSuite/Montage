@@ -342,8 +342,15 @@ struct EDLImporter {
         let name = event.clipName ?? item.name
 
         let sourceLength = abs(frames(event.sourceOut, event) - frames(event.sourceIn, event))
+        // A constant speed forward, in tenths of a frame a second as M2 writes it.
+        var clipSpeed = ClipSpeed.normal
         if let speed = event.speed, abs(speed - Double(rate.timecodeBase)) > 0.05 {
-            report.add(.speedChange, clipName: name, time: start)
+            if speed > 0, item.kind != .image,
+               let constant = ClipSpeed(media: Int64((speed * 10).rounded()), timeline: Int64(rate.timecodeBase * 10)) {
+                clipSpeed = constant
+            } else {
+                report.add(.speedChange, clipName: name, time: start)
+            }
         } else if event.speed == nil, item.kind != .image, abs(sourceLength - source.duration) > 1, sourceLength > 0 {
             // Source and record lengths that don't match make a speed change too.
             report.add(.speedChange, clipName: name, time: start)
@@ -357,10 +364,12 @@ struct EDLImporter {
             var clip = Clip(
                 content: item.content,
                 sourceRange: CMTimeRange(
-                    start: item.kind == .image ? .zero : rate.time(source.start), duration: rate.time(duration)
+                    start: item.kind == .image ? .zero : rate.time(source.start),
+                    duration: clipSpeed.mediaDuration(ofTimeline: rate.time(duration))
                 ),
                 timelineStart: start
             )
+            clip.speed = clipSpeed
             if lane.kind == .video, item.kind == .video, event.audioChannels.isEmpty {
                 clip.isAudioDetached = true
             }
@@ -377,9 +386,9 @@ struct EDLImporter {
         if let index = placed.lastIndex(where: { $0.kind == entry.kind && $0.lane == entry.lane }) {
             let previous = placed[index]
             if previous.mediaKey == entry.mediaKey, previous.clip.content == entry.clip.content,
-               previous.clip.timelineRange.end == entry.clip.timelineStart,
+               previous.clip.speed == entry.clip.speed, previous.clip.timelineRange.end == entry.clip.timelineStart,
                previous.clip.content.hasSourceTime ? previous.clip.sourceRange.end == entry.clip.sourceRange.start : true {
-                placed[index].clip.sourceRange.duration = previous.clip.duration + entry.clip.duration
+                placed[index].clip.sourceRange.duration = previous.clip.sourceRange.duration + entry.clip.sourceRange.duration
                 placed[index].overlap = entry.overlap
                 return
             }
