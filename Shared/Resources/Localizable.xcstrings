@@ -4363,6 +4363,47 @@
         }
       }
     },
+    "FCPXMLExport.Crops.Message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld clip is cropped, which Final Cut Pro won’t show, so it goes out uncropped."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld clips are cropped, which Final Cut Pro won’t show, so they go out uncropped."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 個のクリップのクロップはFinal Cut Proに書き出されないため、クロップなしで書き出されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个片段的裁剪不会导出到 Final Cut Pro，因此将以未裁剪的形式导出。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 個片段的裁切不會輸出至 Final Cut Pro，因此將以未裁切的形式輸出。"
+          }
+        }
+      }
+    },
     "FCPXMLExport.Failed.Title" : {
       "extractionState" : "manual",
       "localizations" : {

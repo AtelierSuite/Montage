@@ -269,6 +269,12 @@ public enum ProjectInterchange {
             .flatMap(\.effects).filter { $0.mask != nil && $0.kind.isVideo }.map(\.id)
     }
 
+    /// The cropped clips in an FCPXML export, which go out uncropped.
+    public static func croppedClipsInFCPXML(in project: Project) -> [Clip.ID] {
+        project.tracks.filter { $0.kind == .video }.flatMap(\.clips)
+            .filter { !FCPXMLExporter.isLeftOut($0) && !$0.crop.isEmpty }.map(\.id)
+    }
+
     /// The project as a CMX 3600 EDL: its first video track and up to two
     /// audio tracks. `mediaResolver` finds the media's files, so the editor
     /// reading the list can find them too.
