@@ -13,7 +13,8 @@ import UniformTypeIdentifiers
 /// across as they are: video tracks in order, then audio tracks. A stack or
 /// track nested inside a track, which Montage has no place for, is flattened
 /// into the tracks around it, trimmed to its range. Transitions don't take
-/// time of their own in OTIO, so leaving one out leaves the cut it was over.
+/// time of their own in OTIO: a dissolve on a video track becomes one of
+/// Montage's, and leaving out any other leaves the cut it was over.
 ///
 /// As with Final Cut 7 XML, a clip's picture and sound are separate clips on
 /// video and audio tracks. Where the sound is in step with the picture
@@ -31,6 +32,9 @@ struct OTIOImporter {
     private var settings = ProjectSettings()
     private var markers: [(time: CMTime, name: String)] = []
     private var placed: [PlacedClip] = []
+    /// Dissolves over cuts on video tracks, for the assembler to make.
+    private var dissolves: [(range: CMTimeRange, lane: Int, name: String)] = []
+    private var transitions: [ClipTransition] = []
     /// The names of the top stack's tracks, by kind and lane.
     private var laneNames: [(kind: Track.Kind, lane: Int, name: String?)] = []
     /// Clips Resolve moves by fractions of their picture, placed for now as
@@ -138,6 +142,7 @@ struct OTIOImporter {
 
         var project = Project(settings: settings, media: media.items)
         project.tracks = assembleTracks()
+        project.transitions = transitions
         for marker in markers.sorted(by: { $0.time < $1.time }) {
             project.addMarker(at: marker.time, name: marker.name)
         }
@@ -216,9 +221,17 @@ struct OTIOImporter {
         for child in Self.children(of: track) {
             let schema = Self.schema(of: child)?.name
             if schema == "Transition" {
-                let name = (child["name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-                    ?? child["transition_type"] as? String ?? "Transition"
-                report.add(.transition(name: name), time: placement.timeline(cursor))
+                let type = child["transition_type"] as? String
+                let name = (child["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? type ?? "Transition"
+                let cut = placement.timeline(cursor)
+                if placement.kind == .video, !placement.isDisabled,
+                   type == "SMPTE_Dissolve" || ClipTransition.Kind.imported(named: name) != nil {
+                    let before = OTIOTime.time(child["in_offset"]) ?? .zero
+                    let after = OTIOTime.time(child["out_offset"]) ?? .zero
+                    dissolves.append((CMTimeRange(start: cut - before, end: cut + after), placement.lane, name))
+                } else {
+                    report.add(.transition(name: name), time: cut)
+                }
                 continue
             }
             let range = Self.shownRange(of: child)
@@ -683,8 +696,13 @@ struct OTIOImporter {
             assembler.add(item.clip, kind: item.kind, lane: item.lane, name: item.name)
             if item.isOnDisabledTrack { disabled.insert(item.clip.id) }
         }
+        for dissolve in dissolves {
+            assembler.addTransition(dissolve.range, lane: dissolve.lane, as: .crossDissolve, name: dissolve.name)
+        }
+        let (tracks, transitions) = assembler.timeline(report: &report)
+        self.transitions = transitions
         // Tracks turned off in the other app are hidden, or muted.
-        return assembler.tracks(report: &report).map { track in
+        return tracks.map { track in
             var track = track
             if !track.clips.isEmpty, track.clips.allSatisfy({ disabled.contains($0.id) }) {
                 if track.kind == .video { track.isHidden = true } else { track.isMuted = true }
