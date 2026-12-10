@@ -12,7 +12,7 @@ import Foundation
 public struct Project: Equatable, Sendable {
     /// The version of the project format this build writes. Raise it, with a
     /// migration from the version before, whenever the model changes shape.
-    public static let currentFormatVersion = 1
+    public static let currentFormatVersion = 2
 
     /// The version of the project format the project was saved in.
     public var formatVersion: Int

@@ -12,6 +12,7 @@ extension UTType {
 ///
 ///     MyProject.montage/
 ///     ├── project.json    the project model, versioned
+///     ├── LUTs/           each colour look-up table the project uses, once, by digest
 ///     ├── Media/          media imported into the project
 ///     └── Cache/          thumbnails, waveforms and proxies, made again when missing
 public enum ProjectPackage {
@@ -25,27 +26,33 @@ public enum ProjectPackage {
         guard let data = package.fileWrappers?[projectFileName]?.regularFileContents else {
             throw ProjectPackageError.missingProject
         }
-        return try decodeProject(from: data)
+        var tables: [String: Data] = [:]
+        for (name, file) in package.fileWrappers?[lutDirectoryName]?.fileWrappers ?? [:] {
+            if let contents = file.regularFileContents { tables[name] = contents }
+        }
+        return try decodeProject(from: data, luts: ColorLUTStore(tables))
     }
 
     /// Decodes `project.json`. The version is read first: a project from a
     /// later version is refused rather than misread, and one from an earlier
     /// version goes through `migrations` before it's decoded.
     static func decodeProject(
-        from data: Data, currentVersion: Int = Project.currentFormatVersion,
+        from data: Data, luts: ColorLUTStore = ColorLUTStore(), currentVersion: Int = Project.currentFormatVersion,
         migrations: [ProjectMigration] = ProjectMigration.all
     ) throws -> Project {
+        let decoder = JSONDecoder()
+        decoder.userInfo[ColorLUTStore.userInfoKey] = luts
         guard var object = (try? JSONSerialization.jsonObject(with: data)) as? ProjectMigration.JSONObject,
               let version = object[formatVersionKey] as? Int, version >= 1 else {
             throw ProjectPackageError.missingProject
         }
         guard version <= currentVersion else { throw ProjectPackageError.newerFormat }
         guard version < currentVersion else {
-            return try JSONDecoder().decode(Project.self, from: data)
+            return try decoder.decode(Project.self, from: data)
         }
         try ProjectMigration.migrate(&object, from: version, to: currentVersion, using: migrations)
         let migrated = try JSONSerialization.data(withJSONObject: object)
-        return try JSONDecoder().decode(Project.self, from: migrated)
+        return try decoder.decode(Project.self, from: migrated)
     }
 
     /// Writes the project into a package. Given the package as it is on disk,
@@ -66,6 +73,8 @@ public enum ProjectPackage {
         let encoder = JSONEncoder()
         // Sorted and indented, so a project's changes read as a diff.
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let luts = ColorLUTStore()
+        encoder.userInfo[ColorLUTStore.userInfoKey] = luts
         let data = try encoder.encode(project)
 
         let package = existing.flatMap { $0.isDirectory ? $0 : nil } ?? FileWrapper(directoryWithFileWrappers: [:])
@@ -76,6 +85,7 @@ public enum ProjectPackage {
         file.preferredFilename = projectFileName
         package.addFileWrapper(file)
 
+        writeLUTs(luts.all, to: package)
         try addStagedMedia(for: project, from: media, to: package)
         if removingUnusedMedia {
             removeUnusedMedia(from: package, for: project)
@@ -140,6 +150,31 @@ public enum ProjectPackage {
         directory.preferredFilename = name
         package.addFileWrapper(directory)
         return directory
+    }
+
+    // MARK: - Look-up tables
+
+    /// The folder look-up tables are saved in, each as its raw cube data,
+    /// named by its digest.
+    public static let lutDirectoryName = "LUTs"
+
+    /// Adds the tables the package doesn't have yet, leaving those it has
+    /// as they are, and takes out the ones the project no longer uses: the
+    /// project holds every table it uses, so an undo saves them again.
+    private static func writeLUTs(_ tables: [String: Data], to package: FileWrapper) {
+        if tables.isEmpty {
+            if let directory = package.fileWrappers?[lutDirectoryName] { package.removeFileWrapper(directory) }
+            return
+        }
+        let directory = subdirectory(lutDirectoryName, of: package)
+        for (name, file) in directory.fileWrappers ?? [:] where tables[name] == nil {
+            directory.removeFileWrapper(file)
+        }
+        for (digest, data) in tables where directory.fileWrappers?[digest] == nil {
+            let file = FileWrapper(regularFileWithContents: data)
+            file.preferredFilename = digest
+            directory.addFileWrapper(file)
+        }
     }
 
     // MARK: - Media
