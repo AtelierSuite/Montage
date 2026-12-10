@@ -164,6 +164,27 @@ struct ProjectPackageTests {
         }
     }
 
+    @Test func aSaveLeavesAnUnreadablePackageInPlace() throws {
+        let scratch = try Scratch()
+        let store = PackageMediaStore()
+        let path = try store.stage(copying: scratch.file("Clip.mov"))
+        let project = Project(media: [item(at: path)])
+        let packageURL = scratch.directory.appending(path: "Project.montage")
+        try write(ProjectPackage.fileWrapper(for: project, existing: nil, media: store), to: packageURL)
+        let saved = try Data(contentsOf: packageURL.appending(path: path))
+
+        // The package can't be read, as when its permissions or its file
+        // provider fail; staging no longer holds the media either.
+        let fresh = PackageMediaStore(packageURL: packageURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: packageURL.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: packageURL.path) }
+        #expect(throws: CocoaError.self) {
+            try ProjectPackage.fileWrapper(for: project, existingAt: packageURL, media: fresh)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: packageURL.path)
+        #expect(try Data(contentsOf: packageURL.appending(path: path)) == saved)
+    }
+
     @Test(arguments: ["../Secret.mov", "Media/../../Secret.mov", "/etc/hosts", "Media/..", ""])
     func refusesMediaPathsThatLeaveThePackage(path: String) throws {
         let scratch = try Scratch()
