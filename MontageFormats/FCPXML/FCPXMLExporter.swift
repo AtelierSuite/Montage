@@ -209,6 +209,8 @@ struct FCPXMLExporter {
             ]))
         }
         if !isAudioTrack && item.kind != .audio {
+            // Final Cut has no stretch; a fitted picture is its default.
+            if clip.fit == .fill { children.append(MarkupElement("adjust-conform", [("type", "fill")])) }
             if let transform = transformElement(clip.transform, local: local) { children.append(transform) }
             if clip.opacity.isAnimated || clip.opacity.value != 1 {
                 children.append(MarkupElement("adjust-blend", [("amount", Self.decimal(clip.opacity.value))],
