@@ -57,6 +57,8 @@ public final class PlaybackController {
     public var hasContent: Bool { !project.tracks.allSatisfy(\.clips.isEmpty) }
 
     @ObservationIgnored private var mediaResolver: MediaResolver
+    /// Media the last build opened, for the next to use again.
+    @ObservationIgnored private let mediaCache = MediaCache()
     /// How long after the last change a rebuild waits.
     @ObservationIgnored private let rebuildDelay: Duration
     @ObservationIgnored private var rebuildTask: Task<Void, Never>?
@@ -131,6 +133,8 @@ public final class PlaybackController {
     /// Hands in a new resolver, such as when the project has moved.
     public func update(mediaResolver: MediaResolver) {
         self.mediaResolver = mediaResolver
+        // The files it finds, or the copies made from them, may have changed.
+        mediaCache.removeAll()
         scheduleRebuild(after: rebuildDelay)
     }
 
@@ -181,6 +185,7 @@ public final class PlaybackController {
                 CompositionBuilder(project: $0.project, mediaResolver: $0.mediaResolver, snapshot: $0.snapshot)
             }) else { return }
             builder.usesProxies = self?.usesProxies ?? false
+            builder.mediaCache = self?.mediaCache
             // Builds off the main actor; only cancelling throws.
             guard let built = try? await builder.build(), !Task.isCancelled else { return }
             self?.install(built)
