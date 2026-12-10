@@ -163,4 +163,17 @@ struct ProjectPackageTests {
             try ProjectPackage.fileWrapper(for: Project(), existingAt: missing)
         }
     }
+
+    @Test(arguments: ["../Secret.mov", "Media/../../Secret.mov", "/etc/hosts", "Media/..", ""])
+    func refusesMediaPathsThatLeaveThePackage(path: String) throws {
+        let scratch = try Scratch()
+        let packageURL = scratch.directory.appending(path: "Project.montage", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: packageURL.appending(path: "Media"), withIntermediateDirectories: true)
+        _ = try scratch.file("Secret.mov")
+        let store = PackageMediaStore(packageURL: packageURL)
+        #expect(ProjectPackage.fileName(inMediaPath: path) == nil)
+        #expect(store.url(forPackagePath: path) == nil)
+        #expect(store.resolver.url(for: item(at: path)) == nil)
+        #expect(store.expectedURL(for: item(at: path)) == nil)
+    }
 }
