@@ -29,6 +29,8 @@ struct FCPXMLImporter {
     private var settings = ProjectSettings()
     /// Markers and chapter markers on the clips that show them, on the timeline.
     private var markers: [(time: CMTime, name: String)] = []
+    /// Compound and multicam media read so far.
+    private var expansions = 0
 
     static func read(_ root: MarkupElement, baseURL: URL?) throws -> ImportedProject {
         var importer = FCPXMLImporter(root: root, baseURL: baseURL)
@@ -303,7 +305,7 @@ struct FCPXMLImporter {
             case "ref-clip":
                 inside.component = Component.combine(Component(sourceEnable: element["srcEnable"]), context.component)
                 inside.inherited.append(own)
-                if let ref = element["ref"], inside.enter(ref), let spine = resources[ref]?.child("sequence")?.child("spine") {
+                if let ref = element["ref"], expand(ref, in: &inside), let spine = resources[ref]?.child("sequence")?.child("spine") {
                     importSequence(spine.children, in: inside)
                 }
             case "mc-clip":
@@ -348,11 +350,17 @@ struct FCPXMLImporter {
         importSequence(primary, in: context)
     }
 
+    private mutating func expand(_ resource: String, in context: inout Context) -> Bool {
+        guard expansions < ProjectInterchange.maximumNestedExpansions, context.enter(resource) else { return false }
+        expansions += 1
+        return true
+    }
+
     /// A multicam clip shows one angle's picture and one angle's sound,
     /// which may be different angles.
     private mutating func importMulticam(_ element: MarkupElement, in context: Context) {
         var context = context
-        guard let ref = element["ref"], context.enter(ref), let multicam = resources[ref]?.child("multicam") else { return }
+        guard let ref = element["ref"], expand(ref, in: &context), let multicam = resources[ref]?.child("multicam") else { return }
         let angles = multicam.children("mc-angle")
         let sources = element.children("mc-source")
         func angle(for components: Set<String>) -> MarkupElement? {

@@ -82,6 +82,10 @@ public enum ProjectInterchange {
     /// file can't expand to fill memory.
     static let maximumXMLSize = 512 * 1024 * 1024
 
+    /// Compound clips and nested timelines read in one import at most, as
+    /// each used many times over at every level would take forever to walk.
+    static let maximumNestedExpansions = 10_000
+
     static func decompressedXML(_ data: Data, limit: Int) throws -> Data {
         guard let xml = GzipInputStream.decompress(data, limit: limit + 1) else { throw InterchangeError.unreadable(nil) }
         guard xml.count <= limit else { throw InterchangeError.tooLarge }

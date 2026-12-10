@@ -36,6 +36,8 @@ struct PremiereProjectImporter {
     private var merged: Set<String> = []
     /// The sequences being read, by UID, so one nested in itself stops.
     private var nesting: Set<String> = []
+    /// Sequences read so far, nested ones counted each time they're shown.
+    private var expansions = 0
     /// The sequences' and clips' markers, where they fall on the timeline.
     private var timelineMarkers: [Marker] = []
     /// Whether the track being read, or one a nested sequence is on, is muted.
@@ -136,7 +138,8 @@ struct PremiereProjectImporter {
     /// counting up from `lane` and audio tracks counting down from it.
     private mutating func importSequence(_ sequence: MarkupElement, placement: Placement, lane: Int, kinds: Set<Track.Kind>) {
         let uid = sequence["ObjectUID"] ?? ""
-        guard !nesting.contains(uid) else { return }
+        guard !nesting.contains(uid), expansions < ProjectInterchange.maximumNestedExpansions else { return }
+        expansions += 1
         nesting.insert(uid)
         defer { nesting.remove(uid) }
 

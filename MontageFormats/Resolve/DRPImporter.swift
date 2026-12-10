@@ -57,6 +57,8 @@ struct DRPImporter {
     /// Audio clips made part of a picture's clip, by ID.
     private var mergedAudio: Set<String> = []
     private var reportedMulticam = false
+    /// Compound clips and nested timelines read so far.
+    private var expansions = 0
 
     static func read(_ data: Data, baseURL: URL?) throws -> ImportedProject {
         let archive: ZipArchive
@@ -445,7 +447,9 @@ struct DRPImporter {
 
         // A compound clip or a timeline in this one: the clips inside it.
         if let poolItem, poolItem.isNested, let inner = poolItem.sequenceID {
-            guard !visiting.contains(inner), visiting.count < 32 else { return }
+            guard !visiting.contains(inner), visiting.count < 32,
+                  expansions < ProjectInterchange.maximumNestedExpansions else { return }
+            expansions += 1
             let rate = sequences[inner].flatMap(Self.frameRate)
             let innerStart = poolItem.isTimeline ? startFrame(of: inner, fps: rate ?? 24) : 0
             let nested = Placement(
@@ -460,6 +464,7 @@ struct DRPImporter {
             // The angle it shows, named in its FieldsBlob as the angle's track
             // names it in the multicam clip's own sequence.
             if let poolItem, let inner = poolItem.sequenceID, !visiting.contains(inner), track != .subtitle,
+               expansions < ProjectInterchange.maximumNestedExpansions,
                let angle = item.child("FieldsBlob").flatMap({ ResolveBlobs.hex($0.text) }).flatMap(ResolveBlobs.multicamAngle(fromFieldsBlob:)),
                (tracks[inner] ?? []).contains(where: { $0.kind == track && Self.angleID(of: $0.element) == angle }) {
                 let rate = sequences[inner].flatMap(Self.frameRate)
@@ -467,6 +472,7 @@ struct DRPImporter {
                     base: timelineStart, origin: startFrame(of: inner, fps: rate ?? 24) + (inPoint ?? 0),
                     frameDuration: rate.map(Self.frameDuration) ?? placement.frameDuration, window: window
                 )
+                expansions += 1
                 importTracks(of: inner, placement: nested, lane: lane, visiting: visiting.union([inner]), angle: (track, angle))
                 if !reportedMulticam {
                     report.add(.setting(name: "Multicam angles other than the one each clip shows"))
