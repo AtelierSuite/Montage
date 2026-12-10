@@ -766,7 +766,7 @@ struct TimelineView: View {
         let keys: [(KeyEquivalent, EventModifiers)] = [
             ("j", []), ("k", []), ("l", []), ("i", []), ("o", []), ("x", []), ("m", []), ("b", []), ("t", []), ("n", []),
             (";", []), ("'", []), ("/", []),
-            ("=", []), ("-", []), ("z", .shift), ("a", .command), (.delete, []), (.delete, .shift), (.escape, []),
+            ("=", []), ("-", []), ("z", .shift), (.delete, []), (.delete, .shift), (.escape, []),
         ]
         return ZStack {
             ForEach(keys.indices, id: \.self) { index in

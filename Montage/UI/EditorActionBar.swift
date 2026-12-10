@@ -158,7 +158,7 @@ private struct AddActions: View {
 }
 
 /// The edits to the selected clips, or at the playhead, and how the
-/// timeline edits. Split and Delete have their keys for a hardware keyboard.
+/// timeline edits.
 private struct EditActions: View {
     let axis: Axis
     @Environment(ProjectEditor.self) private var editor
@@ -166,10 +166,8 @@ private struct EditActions: View {
     var body: some View {
         ActionGroup(axis: axis) {
             ActionButton("scissors", label: "Edit.Split", isEnabled: editor.canSplit) { editor.splitAtPlayhead() }
-                .keyboardShortcut("b", modifiers: .command)
             ActionButton("waveform", label: "Edit.DetachAudio", isEnabled: editor.canDetachAudio) { editor.detachAudio() }
             ActionButton("trash", label: "Edit.Delete", isEnabled: editor.canDelete) { editor.deleteSelection() }
-                .keyboardShortcut(.delete, modifiers: .command)
             TimelineOptionsMenu {
                 Image(systemName: "slider.horizontal.below.rectangle")
                     .font(.system(size: 17))

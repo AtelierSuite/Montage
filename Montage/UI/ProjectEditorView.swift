@@ -39,6 +39,7 @@ struct ProjectEditorView: View {
     @State private var isShowingExport = false
     @State private var isShowingSettings = false
     @State private var isImportingProject = false
+    @State private var isImportingMedia = false
     /// The document's location while it's being read from, for media in it.
     @State private var accessedURL: URL?
 
@@ -89,6 +90,19 @@ struct ProjectEditorView: View {
             .onChange(of: fileURL) { _, fileURL in locateMedia(at: fileURL) }
             .onChange(of: ObjectIdentifier(document.media)) { _, _ in locateMedia(at: fileURL) }
             .task(id: mediaDownload) { await downloadMedia() }
+            .focusedSceneValue(\.editorCommands, EditorCommandContext(
+                editor: editor,
+                importMedia: { isImportingMedia = true },
+                importProject: { isImportingProject = true },
+                export: { isShowingExport = true },
+                showSettings: { isShowingSettings = true }
+            ))
+            .fileImporter(
+                isPresented: $isImportingMedia, allowedContentTypes: MediaImporter.importableTypes,
+                allowsMultipleSelection: true
+            ) { result in
+                if case .success(let urls) = result { importer.importFiles(urls) }
+            }
             .onDisappear {
                 // Only the access is given up: the package is still where it is.
                 accessedURL?.stopAccessingSecurityScopedResource()
@@ -300,7 +314,6 @@ struct ProjectEditorView: View {
                 // the exports already under way can still be seen.
                 Button("Toolbar.Export", systemImage: "square.and.arrow.up") { isShowingExport = true }
                     .disabled(!editor.canExport && ExportCenter.queue.jobs.isEmpty)
-                    .keyboardShortcut("e", modifiers: .command)
                 Button("Toolbar.ImportProject", systemImage: "square.and.arrow.down") { isImportingProject = true }
             }
             Section {
