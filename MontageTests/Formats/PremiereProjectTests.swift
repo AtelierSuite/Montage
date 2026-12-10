@@ -144,10 +144,10 @@ struct PremiereProjectImportTests {
         #expect(broll.map(\.timelineRange) == [
             CMTimeRange(start: seconds(5), duration: seconds(3)), CMTimeRange(start: seconds(10), duration: seconds(2)),
         ])
-        // At double speed, the in point is written at that speed, and the
-        // clip is brought in at normal speed.
-        #expect(broll.last?.sourceRange.start == seconds(2))
-        #expect(imported.issues(.changed).contains(.speedChange))
+        // At double speed, the in point is written at that speed.
+        #expect(broll.last?.sourceRange == CMTimeRange(start: seconds(2), duration: seconds(4)))
+        #expect(broll.last?.speed == ClipSpeed(media: 2, timeline: 1))
+        #expect(!imported.issues(.changed).contains(.speedChange))
 
         let music = try #require(imported.clip("Music.wav", on: .audio))
         #expect(music.clip.timelineRange == CMTimeRange(start: .zero, duration: seconds(12)))
@@ -358,11 +358,13 @@ struct PremiereProjectImportTests {
         #expect(imported.issues(.unsupportedEffect) == [.unsupportedEffect(name: "Lumetri Color")])
     }
 
-    @Test func dissolvesAtTheCut() throws {
+    @Test func makesCrossDissolvesAtTheirAlignment() throws {
         #expect(!imported.report.items.contains { $0.issue == .transition(name: "Cross Dissolve") })
-        #expect(imported.project.transitions.map(\.kind) == [.crossDissolve])
         let interview = try #require(imported.clip("Interview.mov", on: .video)).clip
         #expect(interview.timelineRange.end == seconds(5))
+        let dissolve = try #require(imported.project.transitions.first)
+        #expect(dissolve.outgoingClipID == interview.id)
+        #expect(dissolve.beforeCut == seconds(1, 2) && dissolve.afterCut == seconds(1, 2))
     }
 
     @Test func cutsOnlyAtANestedSequencesTransitionsInThePartShown() throws {
