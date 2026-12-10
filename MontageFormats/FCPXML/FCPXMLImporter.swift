@@ -589,7 +589,11 @@ struct FCPXMLImporter {
                     clip.opacity = amount.mapped { max(0, min(1, $0)) }
                 }
                 if let mode = adjustment["mode"], mode != "0", mode.lowercased() != "normal" {
-                    report.add(.setting(name: "Blend mode"), clipName: clipName, time: start)
+                    if let blendMode = Self.blendMode(mode) {
+                        clip.blendMode = blendMode
+                    } else {
+                        report.add(.setting(name: "Blend mode"), clipName: clipName, time: start)
+                    }
                 }
             case "adjust-transform" where isVideo:
                 applyTransform(adjustment, to: &clip, item: item, conform: element.child("adjust-conform"),
@@ -597,7 +601,7 @@ struct FCPXMLImporter {
             case "adjust-conform" where isVideo:
                 // Applied with the transform; on its own, it scales.
                 if element.child("adjust-transform") == nil {
-                    clip.transform.scale = Animatable(conformScale(adjustment, item: item, clipName: clipName))
+                    clip.transform.scale = Animatable(conformScale(adjustment, item: item, clipName: clipName, clip: &clip))
                 }
             case "adjust-crop" where isVideo:
                 let rects = adjustment.children.filter { $0.name.hasSuffix("-rect") }
@@ -669,10 +673,19 @@ struct FCPXMLImporter {
             })
             clip.transform.position = mapped
         }
-        let conformScale = conformScale(conform, item: item, clipName: clipName)
-        if let scale = animatable(adjustment["scale"], adjustment.param("scale"), toClip, Self.pair) {
-            if ([scale.value] + scale.keyframes.map(\.value)).contains(where: { abs($0.x - $0.y) > 0.0001 }) {
-                report.add(.uneven(name: "Scale"), clipName: clipName, time: clip.timelineStart)
+        let conformScale = conformScale(conform, item: item, clipName: clipName, clip: &clip)
+        if var scale = animatable(adjustment["scale"], adjustment.param("scale"), toClip, Self.pair) {
+            let values = [scale.value] + scale.keyframes.map(\.value)
+            if values.contains(where: { abs($0.x - $0.y) > 0.0001 }) {
+                // Scaled across and down as far as a fitted picture is from
+                // filling the frame's shape: stretched, as Montage writes it.
+                if clip.fit == .fit, let stretch = stretchFactors(of: item),
+                   values.allSatisfy({ abs($0.x / stretch.width - $0.y / stretch.height) < 0.0001 }) {
+                    clip.fit = .stretch
+                    scale = scale.mapped { CGPoint(x: $0.x / stretch.width, y: $0.x / stretch.width) }
+                } else {
+                    report.add(.uneven(name: "Scale"), clipName: clipName, time: clip.timelineStart)
+                }
             }
             let mapped = Animatable(Double(scale.value.x) * conformScale, keyframes: scale.keyframes.map {
                 Keyframe(time: $0.time, value: Double($0.value.x) * conformScale, interpolation: $0.interpolation)
@@ -696,9 +709,13 @@ struct FCPXMLImporter {
     /// The scale that gives Final Cut's spatial conform in Montage, whose
     /// pictures always start fitted to the frame: filling it, or at the
     /// media's own size.
-    private mutating func conformScale(_ conform: MarkupElement?, item: MediaItem?, clipName: String) -> Double {
+    private mutating func conformScale(_ conform: MarkupElement?, item: MediaItem?, clipName: String, clip: inout Clip) -> Double {
         let type = conform?["type"] ?? "fit"
         guard type != "fit" else { return 1 }
+        if type == "fill" {
+            clip.fit = .fill
+            return 1
+        }
         let media = item?.metadata.presentationSize ?? .zero
         let frame = settings.renderSize
         guard media.width > 0, media.height > 0 else {
@@ -708,6 +725,28 @@ struct FCPXMLImporter {
         let across = frame.width / media.width, down = frame.height / media.height
         let fit = min(across, down)
         return type == "fill" ? max(across, down) / fit : 1 / fit
+    }
+
+    /// How much more a stretched picture is scaled across and down than a
+    /// fitted one, as Final Cut stretches one.
+    private func stretchFactors(of item: MediaItem?) -> CGSize? {
+        let media = item?.metadata.presentationSize ?? .zero, frame = settings.renderSize
+        guard media.width > 0, media.height > 0, frame.width > 0, frame.height > 0 else { return nil }
+        let across = frame.width / media.width, down = frame.height / media.height
+        let fit = min(across, down)
+        return CGSize(width: across / fit, height: down / fit)
+    }
+
+    /// A blend mode as Final Cut names it: "multiply", "Color Dodge", or
+    /// with its number, "12 (Multiply)".
+    static func blendMode(_ name: String) -> BlendMode? {
+        var key = name
+        if let open = key.firstIndex(of: "("), let close = key.lastIndex(of: ")"), open < close {
+            key = String(key[key.index(after: open)..<close])
+        }
+        key = key.filter { $0.isLetter }.lowercased()
+        if key == "lineardodge" { return .add }
+        return BlendMode.allCases.first { $0.rawValue.lowercased() == key }
     }
 
     // MARK: - Effects
