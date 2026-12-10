@@ -52,6 +52,7 @@ struct RenderReader {
         if !audioTracks.isEmpty {
             let output = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: Self.pcmSettings)
             output.audioMix = source.audioMix
+            output.audioTimePitchAlgorithm = .spectral
             audioOutput = output
         }
         guard videoOutput != nil || audioOutput != nil else { throw ExportError.nothingToExport }

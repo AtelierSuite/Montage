@@ -40,6 +40,9 @@ final class TimelineState {
     var isSnapping = true
     /// How dragging a clip's edge treats the clips after it.
     var trimStyle = TrimStyle.trim
+    /// Whether a clip made longer by slowing it down moves the clips after
+    /// it along, rather than stopping at the next one.
+    var speedRipples = false
     /// How far apart, in points, the timeline draws each second.
     var pointsPerSecond = 60.0
     /// The range marked with I and O, for playing or acting on a part of

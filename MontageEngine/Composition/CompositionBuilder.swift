@@ -91,8 +91,11 @@ public struct CompositionBuilder: Sendable {
             var sound: [LayerWriter] = []
             func placeSound(_ clip: Clip, from audio: SourceTrack) throws -> Bool {
                 guard wantsSound else { return true }
-                let lane = sound.firstIndex { $0.ringsUntil <= clip.timelineStart } ?? {
-                    sound.append(LayerWriter(kind: .audio, trackID: track.id))
+                // Clips that change pitch with their speed go on lanes of
+                // their own, since the pitch is kept or not for a whole lane.
+                let preservesPitch = clip.preservesPitch || clip.speed.isNormal
+                let lane = sound.firstIndex { $0.ringsUntil <= clip.timelineStart && $0.preservesPitch == preservesPitch } ?? {
+                    sound.append(LayerWriter(kind: .audio, trackID: track.id, preservesPitch: preservesPitch))
                     return sound.count - 1
                 }()
                 return try sound[lane].place(clip, from: audio, in: composition, settings: project.settings)
@@ -286,6 +289,7 @@ public struct CompositionBuilder: Sendable {
         let snapshot = self.snapshot ?? ProjectSnapshot(project)
         mix.inputParameters = layers.compactMap { layer in
             guard let parameters = layer.audioParameters else { return nil }
+            parameters.audioTimePitchAlgorithm = layer.preservesPitch ? .spectral : .varispeed
             parameters.audioTapProcessor = AudioEffectsProcessor.tap(
                 for: layer.layer, in: project, snapshot: snapshot, end: duration, meters: &meters
             )
@@ -354,6 +358,8 @@ public struct CompositionBuilder: Sendable {
 private struct LayerWriter {
     let kind: CompositionLayer.Kind
     let trackID: Track.ID
+    /// Whether the sound of clips at another speed keeps its pitch.
+    var preservesPitch = true
     /// Made when the first clip is placed, so a track with nothing to play
     /// adds nothing to the composition.
     private(set) var compositionTrack: AVMutableCompositionTrack?
@@ -370,9 +376,10 @@ private struct LayerWriter {
     /// its tail.
     private var lastPlaced: (source: SourceTrack, range: CMTimeRange)?
 
-    init(kind: CompositionLayer.Kind, trackID: Track.ID) {
+    init(kind: CompositionLayer.Kind, trackID: Track.ID, preservesPitch: Bool = true) {
         self.kind = kind
         self.trackID = trackID
+        self.preservesPitch = preservesPitch
     }
 
     var layer: CompositionLayer {

@@ -28,18 +28,25 @@ extension Clip {
     /// opposite amount they stay on the same frames of the media.
     mutating func shiftKeyframes(by offset: CMTime) {
         guard offset != .zero else { return }
-        volume = volume.shifted(by: offset)
-        opacity = opacity.shifted(by: offset)
-        transform.position = transform.position.shifted(by: offset)
-        transform.scale = transform.scale.shifted(by: offset)
-        transform.rotation = transform.rotation.shifted(by: offset)
-        for index in effects.indices { effects[index].shiftKeyframes(by: offset) }
+        retimeKeyframes { $0 + offset }
         content = content.shifted(by: offset)
+    }
+
+    /// Moves every keyframe of the clip's parameters and its effects' to a
+    /// new time. Not its content's: only media changes speed, and media's
+    /// content has no keyframes.
+    mutating func retimeKeyframes(_ retime: (CMTime) -> CMTime) {
+        volume = volume.retimed(retime)
+        opacity = opacity.retimed(retime)
+        transform.position = transform.position.retimed(retime)
+        transform.scale = transform.scale.retimed(retime)
+        transform.rotation = transform.rotation.retimed(retime)
+        for index in effects.indices { effects[index].retimeKeyframes(retime) }
         // The scale and position put back when Ken Burns comes off are on
         // the clip's time too, so they move with it.
         if var kenBurns {
-            kenBurns.previousScale = kenBurns.previousScale.shifted(by: offset)
-            kenBurns.previousPosition = kenBurns.previousPosition.shifted(by: offset)
+            kenBurns.previousScale = kenBurns.previousScale.retimed(retime)
+            kenBurns.previousPosition = kenBurns.previousPosition.retimed(retime)
             self.kenBurns = kenBurns
         }
     }
@@ -71,46 +78,52 @@ extension Effect {
     /// along by `offset`.
     mutating func shiftKeyframes(by offset: CMTime) {
         guard offset != .zero else { return }
-        mask?.shiftKeyframes(by: offset)
+        retimeKeyframes { $0 + offset }
+    }
+
+    /// Moves every keyframe of the effect's parameters, and its mask's, to
+    /// a new time.
+    mutating func retimeKeyframes(_ retime: (CMTime) -> CMTime) {
+        mask?.retimeKeyframes(retime)
         switch kind {
         case .colorCorrection(var correction):
-            correction.exposure = correction.exposure.shifted(by: offset)
-            correction.brightness = correction.brightness.shifted(by: offset)
-            correction.contrast = correction.contrast.shifted(by: offset)
-            correction.saturation = correction.saturation.shifted(by: offset)
-            correction.temperature = correction.temperature.shifted(by: offset)
-            correction.tint = correction.tint.shifted(by: offset)
-            correction.lift = correction.lift.shifted(by: offset)
-            correction.gamma = correction.gamma.shifted(by: offset)
-            correction.gain = correction.gain.shifted(by: offset)
-            correction.lutIntensity = correction.lutIntensity.shifted(by: offset)
+            correction.exposure = correction.exposure.retimed(retime)
+            correction.brightness = correction.brightness.retimed(retime)
+            correction.contrast = correction.contrast.retimed(retime)
+            correction.saturation = correction.saturation.retimed(retime)
+            correction.temperature = correction.temperature.retimed(retime)
+            correction.tint = correction.tint.retimed(retime)
+            correction.lift = correction.lift.retimed(retime)
+            correction.gamma = correction.gamma.retimed(retime)
+            correction.gain = correction.gain.retimed(retime)
+            correction.lutIntensity = correction.lutIntensity.retimed(retime)
             kind = .colorCorrection(correction)
         case .mosaic(var mosaic):
-            mosaic.scale = mosaic.scale.shifted(by: offset)
-            mosaic.strength = mosaic.strength.shifted(by: offset)
-            mosaic.firstColor = mosaic.firstColor.shifted(by: offset)
-            mosaic.secondColor = mosaic.secondColor.shifted(by: offset)
+            mosaic.scale = mosaic.scale.retimed(retime)
+            mosaic.strength = mosaic.strength.retimed(retime)
+            mosaic.firstColor = mosaic.firstColor.retimed(retime)
+            mosaic.secondColor = mosaic.secondColor.retimed(retime)
             kind = .mosaic(mosaic)
         case .gain(var gain):
-            gain.decibels = gain.decibels.shifted(by: offset)
+            gain.decibels = gain.decibels.retimed(retime)
             kind = .gain(gain)
         case .pan(var pan):
-            pan.position = pan.position.shifted(by: offset)
+            pan.position = pan.position.retimed(retime)
             kind = .pan(pan)
         case .equalizer(var equalizer):
             for index in equalizer.bands.indices {
-                equalizer.bands[index].frequency = equalizer.bands[index].frequency.shifted(by: offset)
-                equalizer.bands[index].gain = equalizer.bands[index].gain.shifted(by: offset)
-                equalizer.bands[index].bandwidth = equalizer.bands[index].bandwidth.shifted(by: offset)
+                equalizer.bands[index].frequency = equalizer.bands[index].frequency.retimed(retime)
+                equalizer.bands[index].gain = equalizer.bands[index].gain.retimed(retime)
+                equalizer.bands[index].bandwidth = equalizer.bands[index].bandwidth.retimed(retime)
             }
             kind = .equalizer(equalizer)
         case .delay(var delay):
-            delay.time = delay.time.shifted(by: offset)
-            delay.feedback = delay.feedback.shifted(by: offset)
-            delay.mix = delay.mix.shifted(by: offset)
+            delay.time = delay.time.retimed(retime)
+            delay.feedback = delay.feedback.retimed(retime)
+            delay.mix = delay.mix.retimed(retime)
             kind = .delay(delay)
         case .reverb(var reverb):
-            reverb.mix = reverb.mix.shifted(by: offset)
+            reverb.mix = reverb.mix.retimed(retime)
             kind = .reverb(reverb)
         case .unsupported:
             // Kept only to be written back out as it came in; its keyframes,
@@ -123,11 +136,15 @@ extension Effect {
 extension Mask {
     /// Moves every keyframe of the mask's parameters along by `offset`.
     mutating func shiftKeyframes(by offset: CMTime) {
-        center = center.shifted(by: offset)
-        size = size.shifted(by: offset)
-        rotation = rotation.shifted(by: offset)
-        feather = feather.shifted(by: offset)
-        path = path.shifted(by: offset)
+        retimeKeyframes { $0 + offset }
+    }
+
+    mutating func retimeKeyframes(_ retime: (CMTime) -> CMTime) {
+        center = center.retimed(retime)
+        size = size.retimed(retime)
+        rotation = rotation.retimed(retime)
+        feather = feather.retimed(retime)
+        path = path.retimed(retime)
     }
 }
 
@@ -137,6 +154,14 @@ extension Animatable {
         guard isAnimated, offset != .zero else { return self }
         var keyframes = self.keyframes
         for index in keyframes.indices { keyframes[index].time = keyframes[index].time + offset }
+        return Animatable(value, keyframes: keyframes)
+    }
+
+    /// The same parameter with every keyframe moved to a new time.
+    func retimed(_ retime: (CMTime) -> CMTime) -> Animatable {
+        guard isAnimated else { return self }
+        var keyframes = self.keyframes
+        for index in keyframes.indices { keyframes[index].time = retime(keyframes[index].time) }
         return Animatable(value, keyframes: keyframes)
     }
 }
@@ -197,7 +222,7 @@ extension Project {
     }
 
     /// The clips either side of one on its track.
-    private func neighbours(of clip: Clip, onTrackAt index: Int) -> (before: Clip?, after: Clip?) {
+    func neighbours(of clip: Clip, onTrackAt index: Int) -> (before: Clip?, after: Clip?) {
         let clips = tracks[index].clips
         let before = clips.last { $0.id != clip.id && $0.timelineRange.end <= clip.timelineStart }
         let after = clips.first { $0.id != clip.id && $0.timelineStart >= clip.timelineRange.end }

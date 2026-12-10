@@ -24,6 +24,21 @@ extension ProjectEditor {
         clip.timelineRange.containsTime(playback.currentTime)
     }
 
+    /// Plays clips at a percentage of their media's speed, as one undo step.
+    func setSpeed(percent: Double, ofClips ids: [Clip.ID]) {
+        guard let speed = ClipSpeed(rate: min(max(percent, 1), 10_000) / 100) else { return }
+        let ripple = timeline.speedRipples
+        perform(String(localized: "Action.ChangeSpeed")) { project in
+            for id in ids { project.setSpeed(speed, ofClip: id, ripple: ripple) }
+        }
+    }
+
+    func setPreservesPitch(_ preservesPitch: Bool, ofClips ids: [Clip.ID]) {
+        perform(String(localized: "Action.ChangeSpeed")) { project in
+            for id in ids { project.updateClip(id) { $0.preservesPitch = preservesPitch } }
+        }
+    }
+
     func addEffect(_ kind: Effect.Kind, toClip clipID: Clip.ID) {
         perform(String(localized: "Inspector.Action.AddEffect")) { $0.addEffect(Effect(kind), toClip: clipID) }
     }
