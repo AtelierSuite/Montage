@@ -76,7 +76,7 @@ struct EDLImportTests {
         #expect(imported.project.media[3].kind == .image)
     }
 
-    @Test func cutsHalfwayThroughTheDissolveAndJoinsSoundInStep() throws {
+    @Test func dissolvesAcrossTheCutHalfwayThroughAndJoinsSoundInStep() throws {
         let video = try #require(imported.project.tracks.first { $0.kind == .video })
         #expect(video.clips.count == 3)
         let opening = video.clips[0]
@@ -91,7 +91,9 @@ struct EDLImportTests {
         #expect(second.sourceRange.start == seconds(21, 2))
         #expect(second.timelineRange.end == seconds(8))
         #expect(second.isAudioDetached)
-        #expect(imported.issues(.changed).contains(.transition(name: "CROSS DISSOLVE")))
+        #expect(!imported.issues(.changed).contains(.transition(name: "CROSS DISSOLVE")))
+        let transition = try #require(imported.project.transitions.first { $0.incomingClipID == second.id })
+        #expect(transition.outgoingClipID == opening.id && transition.kind == .crossDissolve)
 
         let still = video.clips[2]
         #expect(still.content == .image(imported.project.media[3].id))

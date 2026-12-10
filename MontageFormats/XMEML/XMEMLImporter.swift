@@ -64,7 +64,7 @@ struct XMEMLImporter {
         importTracks(of: sequence, base: .zero, origin: .zero, lane: 0, window: nil)
 
         var project = Project(settings: settings, media: media.items)
-        project.tracks = assembler.tracks(report: &report)
+        (project.tracks, project.transitions) = assembler.timeline(report: &report)
         for marker in markers.sorted(by: { $0.time < $1.time }) {
             project.addMarker(at: marker.time, name: marker.name)
         }
@@ -124,8 +124,13 @@ struct XMEMLImporter {
                 let start = frames(item.child("start")?.text, placement.rate) ?? .zero
                 let end = frames(item.child("end")?.text, placement.rate) ?? start
                 let range = CMTimeRange(start: placement.timeline(start), end: placement.timeline(end))
-                assembler.addTransition(range, lane: lane)
-                report.add(.transition(name: item.descendant("effect", "name")?.text ?? "Transition"), time: range.start)
+                let name = item.descendant("effect", "name")?.text ?? "Transition"
+                if kind == .video, let transitionKind = ClipTransition.Kind.imported(named: name) {
+                    assembler.addTransition(range, lane: lane, as: transitionKind, name: name)
+                } else {
+                    assembler.addTransition(range, lane: lane)
+                    report.add(.transition(name: name), time: range.start)
+                }
                 transitionStart = start
                 transitionCut = Self.cut(of: item, start: start, end: end)
             case "clipitem":

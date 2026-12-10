@@ -193,7 +193,7 @@ struct DRPImporter {
         importMarkers(of: sequenceID, frameDuration: frameDuration)
 
         var montage = Project(settings: settings, media: media.items)
-        montage.tracks = assembler.tracks(report: &report)
+        (montage.tracks, montage.transitions) = assembler.timeline(report: &report)
         for marker in markers { montage.addMarker(at: marker.time, name: marker.name) }
         return ImportedProject(project: montage, report: report, name: timeline.name, mediaSources: media.sources)
     }
@@ -416,8 +416,13 @@ struct DRPImporter {
         switch item.name {
         case "Sm2TiTransition":
             let range = placement.window.map { $0.intersection(clipRange) } ?? clipRange
-            assembler.addTransition(range, lane: lane)
-            report.add(.transition(name: prettyType.isEmpty ? (name ?? "Transition") : prettyType), time: timelineStart)
+            let transitionName = prettyType.isEmpty ? (name ?? "Transition") : prettyType
+            if track == .video, let kind = ClipTransition.Kind.imported(named: transitionName) {
+                assembler.addTransition(range, lane: lane, as: kind, name: transitionName)
+            } else {
+                assembler.addTransition(range, lane: lane)
+                report.add(.transition(name: transitionName), time: timelineStart)
+            }
             return
         case "Sm2TiGenerator":
             report.add(.generator(name: prettyType.isEmpty ? (name ?? "Generator") : prettyType), clipName: name, time: timelineStart)

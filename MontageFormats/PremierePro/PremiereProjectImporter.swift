@@ -91,7 +91,7 @@ struct PremiereProjectImporter {
                        kinds: [.video, .audio])
 
         var project = Project(settings: settings, media: media.items)
-        project.tracks = assembler.tracks(report: &report)
+        (project.tracks, project.transitions) = assembler.timeline(report: &report)
         for marker in timelineMarkers.sorted(by: { $0.time < $1.time }) {
             project.addMarker(at: marker.time, name: marker.name)
         }
@@ -223,9 +223,14 @@ struct PremiereProjectImporter {
                 range = range.intersection(window)
                 guard range.duration > .zero else { continue }
             }
-            assembler.addTransition(range, lane: lane)
-            let name = transition.child("DisplayName")?.text ?? transition.child("MatchName")?.text ?? ""
-            report.add(.transition(name: name.isEmpty ? "Transition" : name), time: range.start)
+            let displayName = transition.child("DisplayName")?.text ?? transition.child("MatchName")?.text ?? ""
+            let name = displayName.isEmpty ? "Transition" : displayName
+            if kind == .video, let transitionKind = ClipTransition.Kind.imported(named: name) {
+                assembler.addTransition(range, lane: lane, as: transitionKind, name: name)
+            } else {
+                assembler.addTransition(range, lane: lane)
+                report.add(.transition(name: name), time: range.start)
+            }
         }
         for item in clipItems(of: track) {
             importClip(item, kind: kind, lane: lane, placement: placement, audioItems: audioItems)

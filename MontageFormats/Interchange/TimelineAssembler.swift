@@ -207,3 +207,11 @@ extension Animatable {
         })
     }
 }
+
+extension ClipTransition.Kind {
+    /// The kind Montage plays for a transition another editor names, if any.
+    static func imported(named name: String?) -> ClipTransition.Kind? {
+        let name = name?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        return ["cross dissolve", "dissolve", "video dissolve", "crossdissolve"].contains(name) ? .crossDissolve : nil
+    }
+}
