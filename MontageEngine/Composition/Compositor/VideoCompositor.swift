@@ -100,7 +100,7 @@ final class VideoCompositor: NSObject, AVVideoCompositing {
                 guard let source = request.sourceFrame(byTrackID: trackID) else { return nil }
                 return FrameComposer.Layer(image: CIImage(cvPixelBuffer: source), layer: layer, clip: clip)
             case .still(let still):
-                guard let image = still.picture(for: renderSize) else { return nil }
+                guard let image = still.picture(for: outputSize) else { return nil }
                 return FrameComposer.Layer(image: image, layer: layer, clip: clip)
             case .drawn:
                 let clipTime = layer.clip.localTime(time)

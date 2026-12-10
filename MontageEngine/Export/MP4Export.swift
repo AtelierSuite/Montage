@@ -13,9 +13,9 @@ struct MP4Export {
 
     func run() async throws {
         let frameDuration = settings.frameRate.frameDuration(project: source.frameDuration)
-        let render = try await RenderReader(source: source, frameDuration: frameDuration)
-        let timeRange = render.timeRange
         let outputSize = settings.resolution.size(for: source.renderSize)
+        let render = try await RenderReader(source: source, frameDuration: frameDuration, outputSize: outputSize)
+        let timeRange = render.timeRange
         let progress = self.progress
 
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
