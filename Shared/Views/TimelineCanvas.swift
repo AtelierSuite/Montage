@@ -28,6 +28,7 @@ struct TimelineCanvas: View {
     /// linked to.
     var syncOffsets: [Clip.ID: CMTime] = [:]
     var thumbnails: [MediaItem.ID: CGImage] = [:]
+    var stripFrames: [StripFrame: CGImage] = [:]
     var waveforms: [MediaItem.ID: WaveformPeaks] = [:]
     /// Whether the first lane says how to fill the timeline.
     var showsEmptyMessage = false
@@ -200,7 +201,11 @@ struct TimelineCanvas: View {
         context.drawLayer { layer in
             layer.clip(to: shape)
             if track.kind == .video, let id = clip.mediaID, let image = thumbnails[id] {
-                drawThumbnails(image, in: rect, context: &layer, visible: visible)
+                if media[id]?.kind == .video {
+                    drawFilmstrip(of: clip, mediaID: id, poster: image, in: rect, context: &layer, visible: visible)
+                } else {
+                    drawThumbnails(image, in: rect, context: &layer, visible: visible)
+                }
             }
             drawContent(of: clip, in: rect, context: &layer, visible: visible)
             if let id = clip.mediaID, let peaks = waveforms[id], track.kind == .audio || !clip.isAudioDetached {
@@ -251,6 +256,21 @@ struct TimelineCanvas: View {
     }
 
     /// The clip's media's picture, again and again along it.
+    /// A video clip's frames along it, from the part of the media it plays,
+    /// each its poster frame until its own is made.
+    private func drawFilmstrip(
+        of clip: Clip, mediaID: MediaItem.ID, poster: CGImage, in rect: CGRect,
+        context: inout GraphicsContext, visible: ClosedRange<Double>
+    ) {
+        context.opacity = 0.85
+        for tile in TimelineFilmstrip.tiles(of: clip, mediaID: mediaID, in: rect, poster: poster, visible: visible) {
+            let image = stripFrames[tile.frame] ?? poster
+            context.draw(context.resolve(Image(decorative: image, scale: displayScale)), in: tile.rect)
+        }
+        context.opacity = 1
+        drawNameShade(in: rect, context: &context)
+    }
+
     private func drawThumbnails(_ image: CGImage, in rect: CGRect, context: inout GraphicsContext, visible: ClosedRange<Double>) {
         guard image.height > 0 else { return }
         let height = rect.height
@@ -267,7 +287,11 @@ struct TimelineCanvas: View {
             x += width
         }
         context.opacity = 1
-        // A shade under the name, so it can be read over any picture.
+        drawNameShade(in: rect, context: &context)
+    }
+
+    /// A shade under the name, so it can be read over any picture.
+    private func drawNameShade(in rect: CGRect, context: inout GraphicsContext) {
         let shade = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 18)
         context.fill(Path(shade), with: .linearGradient(
             Gradient(colors: [.black.opacity(0.45), .clear]),

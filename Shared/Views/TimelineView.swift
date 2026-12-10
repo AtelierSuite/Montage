@@ -79,6 +79,7 @@ struct TimelineView: View {
     /// the timeline is only redrawn when the pointer moves onto another clip.
     @State private var hoveredClip: Clip.ID?
     @State private var thumbnails: [MediaItem.ID: CGImage] = [:]
+    @State private var stripFrames: [StripFrame: CGImage] = [:]
     /// The file each thumbnail was made from, so it's made again once its
     /// item is relinked to another.
     @State private var thumbnailLocations: [MediaItem.ID: MediaLocation] = [:]
@@ -153,6 +154,7 @@ struct TimelineView: View {
         .background { shortcuts }
         #endif
         .task(id: thumbnailRequests) { await loadThumbnails() }
+        .task(id: stripRequests) { await loadStripFrames() }
         // Again once missing media turns up, or media files arrive, to read
         // the waveforms that couldn't be read before.
         .task(id: WaveformRequests(media: waveformRequests, missing: editor.missingMediaIDs, arrivals: editor.mediaArrivals)) {
@@ -333,7 +335,7 @@ struct TimelineView: View {
                 hovered: hoveredClipID,
                 markers: editor.project.markers, selectedMarker: editor.timeline.selectedMarkerID,
                 markedIn: editor.timeline.markedIn, markedOut: editor.timeline.markedOut,
-                snapTime: drag?.snap?.point.time, syncOffsets: syncOffsets, thumbnails: thumbnails, waveforms: waveforms,
+                snapTime: drag?.snap?.point.time, syncOffsets: syncOffsets, thumbnails: thumbnails, stripFrames: stripFrames, waveforms: waveforms,
                 showsEmptyMessage: editor.project.tracks.allSatisfy(\.clips.isEmpty), viewportWidth: viewport.width
             )
             .frame(width: canvasWidth, height: layout.height)
@@ -881,8 +883,50 @@ struct TimelineView: View {
             let pixels = CGSize(width: (requests.height * aspect).rounded(.up), height: requests.height)
             let image = await editor.thumbnails.thumbnail(for: item, at: url, filling: pixels)
             guard !Task.isCancelled else { return }
+            if thumbnailLocations[item.id] != nil { stripFrames = stripFrames.filter { $0.key.mediaID != item.id } }
             thumbnails[item.id] = image
             thumbnailLocations[item.id] = image == nil ? nil : item.location
+        }
+    }
+
+    private struct StripRequests: Equatable {
+        var frames: [StripFrame]
+        var height: Double
+    }
+
+    /// The frames the video clips in sight show along them, at this zoom.
+    private var stripRequests: StripRequests {
+        let layout = TimelineLayout(project: editor.project, pointsPerSecond: editor.timeline.pointsPerSecond)
+        let visible = scrollOffset...(scrollOffset + max(viewport.width, 1))
+        var frames: [StripFrame] = []
+        var seen = Set<StripFrame>()
+        for (index, row) in layout.rows.enumerated() {
+            guard let track = row.track, track.kind == .video else { continue }
+            for clip in track.clips {
+                guard let id = clip.mediaID, mediaByID[id]?.kind == .video, let poster = thumbnails[id] else { continue }
+                let rect = layout.rect(of: clip, inRow: index)
+                for tile in TimelineFilmstrip.tiles(of: clip, mediaID: id, in: rect, poster: poster, visible: visible)
+                where seen.insert(tile.frame).inserted {
+                    frames.append(tile.frame)
+                }
+            }
+        }
+        return StripRequests(frames: frames, height: thumbnailRequests.height)
+    }
+
+    /// Makes the frames in sight that haven't been, through the editor's
+    /// thumbnail cache, letting go of those long out of sight.
+    private func loadStripFrames() async {
+        let requests = stripRequests
+        if stripFrames.count > 600 {
+            let wanted = Set(requests.frames)
+            stripFrames = stripFrames.filter { wanted.contains($0.key) }
+        }
+        for frame in requests.frames where stripFrames[frame] == nil {
+            guard let item = mediaByID[frame.mediaID], let url = editor.mediaResolver.url(for: item) else { continue }
+            let image = await editor.thumbnails.frame(for: item, at: url, time: frame.time, height: requests.height)
+            guard !Task.isCancelled else { return }
+            if let image { stripFrames[frame] = image }
         }
     }
 
