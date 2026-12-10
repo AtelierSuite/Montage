@@ -103,3 +103,17 @@ public struct ShapeContent: Equatable, Sendable, Codable {
         )
     }
 }
+
+extension ShapeContent {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self = .defaults(for: try container.decode(.kind, or: .rectangle))
+        size = try container.decode(.size, or: size)
+        cornerRadius = try container.decode(.cornerRadius, or: cornerRadius)
+        sides = try container.decode(.sides, or: sides)
+        innerRadius = try container.decode(.innerRadius, or: innerRadius)
+        fill = try container.decode(.fill, or: fill)
+        stroke = try container.decode(.stroke, or: stroke)
+        shadow = try container.decode(.shadow, or: shadow)
+    }
+}

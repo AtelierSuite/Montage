@@ -46,3 +46,12 @@ extension Clip {
         self.kenBurns = nil
     }
 }
+
+extension KenBurnsMotion {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let identity = ClipTransform()
+        previousScale = try container.decode(.previousScale, or: identity.scale)
+        previousPosition = try container.decode(.previousPosition, or: identity.position)
+    }
+}

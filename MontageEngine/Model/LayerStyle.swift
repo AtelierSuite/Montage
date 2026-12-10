@@ -155,3 +155,38 @@ public struct LayerShadow: Equatable, Sendable, Codable {
         )
     }
 }
+
+extension LayerFill {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        style = try container.decode(.style, or: style)
+        color = try container.decode(.color, or: color)
+        endColor = try container.decode(.endColor, or: endColor)
+        angle = try container.decode(.angle, or: angle)
+    }
+}
+
+extension LayerStroke {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        isEnabled = try container.decode(.isEnabled, or: isEnabled)
+        color = try container.decode(.color, or: color)
+        width = try container.decode(.width, or: width)
+        dash = try container.decode(.dash, or: dash)
+        cap = try container.decode(.cap, or: cap)
+        join = try container.decode(.join, or: join)
+    }
+}
+
+extension LayerShadow {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        isEnabled = try container.decode(.isEnabled, or: isEnabled)
+        color = try container.decode(.color, or: color)
+        blur = try container.decode(.blur, or: blur)
+        offset = try container.decode(.offset, or: offset)
+    }
+}

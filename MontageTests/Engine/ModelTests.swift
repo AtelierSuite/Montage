@@ -98,6 +98,57 @@ struct ProjectCodingTests {
         let json = String(decoding: try JSONEncoder().encode(Effect(.mosaic(Mosaic()))), as: UTF8.self)
         #expect(json.contains(#""type":"mosaic""#))
     }
+
+    @Test func aTransformMissingAFieldStillOpens() throws {
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(sampleProject().tracks[0].clips[0])) as! [String: Any]
+        json["transform"] = ["scale": ["value": 2]]
+        let clip = try JSONDecoder().decode(Clip.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(clip.transform.scale.value == 2)
+        #expect(clip.transform.position == ClipTransform().position)
+        #expect(clip.transform.rotation == ClipTransform().rotation)
+    }
+
+    @Test func valuesFromALaterBuildFallBack() throws {
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(sampleProject().tracks[0].clips[0])) as! [String: Any]
+        json["blendMode"] = "vividLight"
+        json["fit"] = "smart"
+        let clip = try JSONDecoder().decode(Clip.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(clip.blendMode == .normal)
+        #expect(clip.fit == .fit)
+        let style = try JSONDecoder().decode(TextStyle.self, from: Data(#"{"weight": "extraBlack", "fontFamily": "Futura"}"#.utf8))
+        #expect(style.weight == .regular)
+        #expect(style.fontFamily == "Futura")
+        #expect(style.fontSize == TextStyle().fontSize)
+    }
+
+    @Test func anEffectKindFromALaterBuildIsKeptAsItWas() throws {
+        let json = #"{"id": "\#(UUID().uuidString)", "isEnabled": true, "kind": {"type": "vignette", "isVideo": true, "parameters": {"amount": 0.5, "shape": ["round"]}}}"#
+        let effect = try JSONDecoder().decode(Effect.self, from: Data(json.utf8))
+        guard case .unsupported(let unsupported) = effect.kind else {
+            Issue.record("Expected an unsupported effect")
+            return
+        }
+        #expect(unsupported.name == "vignette")
+        #expect(unsupported.isVideo)
+
+        // Saved again, the later build finds it as it left it.
+        let written = try JSONSerialization.jsonObject(with: JSONEncoder().encode(effect)) as! [String: Any]
+        let kind = written["kind"] as! [String: Any]
+        #expect(kind["type"] as? String == "vignette")
+        #expect((kind["parameters"] as? [String: Any])?["amount"] as? Double == 0.5)
+        #expect(try JSONDecoder().decode(Effect.self, from: JSONEncoder().encode(effect)) == effect)
+    }
+
+    @Test func aProjectWithAnEffectKindFromALaterBuildOpens() throws {
+        var project = try JSONSerialization.jsonObject(with: JSONEncoder().encode(sampleProject())) as! [String: Any]
+        var tracks = project["tracks"] as! [[String: Any]]
+        var clips = tracks[0]["clips"] as! [[String: Any]]
+        clips[0]["effects"] = [["id": UUID().uuidString, "isEnabled": true, "kind": ["type": "glow", "parameters": [:]]]]
+        tracks[0]["clips"] = clips
+        project["tracks"] = tracks
+        let opened = try JSONDecoder().decode(Project.self, from: JSONSerialization.data(withJSONObject: project))
+        #expect(opened.tracks[0].clips[0].effects.count == 1)
+    }
 }
 
 struct TrackTests {
