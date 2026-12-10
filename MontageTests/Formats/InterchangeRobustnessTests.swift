@@ -71,6 +71,14 @@ struct InterchangeRobustnessTests {
         #expect(try ProjectInterchange.decompressedXML(gzipped, limit: xml.count) == xml)
     }
 
+    @Test func refusesAGzippedTimelineThatExpandsPastTheLimit() throws {
+        let xml = Data(("<xmeml version=\"4\">" + String(repeating: " ", count: 20_000) + "</xmeml>").utf8)
+        let gzipped = PremiereFixtures.gzip(xml)
+        #expect(throws: InterchangeError.tooLarge) {
+            try ProjectInterchange.read(gzipped, baseURL: nil, xmlLimit: 10_000)
+        }
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func readsCompoundClipsUsedManyTimesOverAtEveryLevel() throws {
         let levels = 12
