@@ -31,7 +31,9 @@ struct AAFImporter {
     private var settings = ProjectSettings()
     private var markers: [Marker] = []
     private var clips: [PendingClip] = []
-    private var transitions: [(range: CMTimeRange, lane: Int, kind: ClipTransition.Kind?, name: String)] = []
+    /// The file's transitions: where each is, the lane it joins clips on
+    /// and where it cuts, and for a picture's dissolve, its name.
+    private var transitions: [(range: CMTimeRange, lane: Int, kind: Track.Kind, cut: CMTime?, dissolve: String?)] = []
     /// The media each source mob became, by its ID.
     private var mediaItems: [MobID: MediaItem] = [:]
     private var hasRenderSize = false
@@ -148,7 +150,12 @@ struct AAFImporter {
         guard let first = clips.map(\.clip.timelineStart).min(), first.isNumeric, first > .zero,
               let hour = Self.timecodeHour(before: first, in: composition) else { return }
         for index in clips.indices { clips[index].clip.timelineStart = clips[index].clip.timelineStart - hour }
-        transitions = transitions.map { (CMTimeRange(start: $0.range.start - hour, duration: $0.range.duration), $0.lane, $0.kind, $0.name) }
+        transitions = transitions.map { transition in
+            var transition = transition
+            transition.range.start = transition.range.start - hour
+            transition.cut = transition.cut.map { $0 - hour }
+            return transition
+        }
         markers = markers.map { marker in
             var marker = marker
             marker.time = max(.zero, marker.time - hour)
@@ -328,9 +335,13 @@ struct AAFImporter {
                     if componentLength > 0, let from = context.timeline(start), let to = context.timeline(position) {
                         let operation = component.strongReference(AAFProperty.ID.transitionOperationGroup)
                         let name = operation.map(operationName) ?? "Video Dissolve"
-                        let kind = context.kind == .video ? ClipTransition.Kind.imported(named: name) : nil
-                        transitions.append((CMTimeRange(start: from, end: to), context.lane, kind, name))
-                        if kind == nil { report.add(.transition(name: name), time: from) }
+                        // Where in it the cut is, from its start.
+                        let cut = component.integer(AAFProperty.ID.cutPoint)
+                            .flatMap { $0 >= 0 && $0 <= componentLength ? $0 : nil }
+                            .flatMap { start.addingReportingOverflow($0).overflow ? nil : context.timeline(start + $0) }
+                        let isDissolve = context.kind == .video && (operation.map(isVideoDissolve) ?? true)
+                        transitions.append((CMTimeRange(start: from, end: to), context.lane, context.kind, cut, isDissolve ? name : nil))
+                        if !isDissolve { report.add(.transition(name: name), time: from) }
                     }
                     position = start
                     continue
@@ -683,6 +694,15 @@ struct AAFImporter {
         AAFDefinition.monoAudioPan: "Audio Pan",
     ]
 
+    /// A plain dissolve of the picture, by AAF's definition or, as other
+    /// apps write theirs, by name.
+    private func isVideoDissolve(_ group: AAFObject) -> Bool {
+        let id = group.weakReferenceKey(AAFProperty.ID.operation).flatMap { AUID(bytes: $0) }
+        if id == AAFDefinition.videoDissolve { return true }
+        let name = operationName(group).lowercased()
+        return ["video dissolve", "cross dissolve", "dissolve"].contains(name)
+    }
+
     private func operationName(_ group: AAFObject) -> String {
         let id = group.weakReferenceKey(AAFProperty.ID.operation).flatMap { AUID(bytes: $0) }
         return id.flatMap { definitionNames[$0] ?? Self.operationNames[$0] } ?? id.map(\.description) ?? "Effect"
@@ -724,13 +744,20 @@ struct AAFImporter {
         let mainName = clipName(mainInput.flatMap { firstSourceClip(in: $0, depth: depth) })
 
         if operation.map(timeWarps.contains) == true || operation == AAFDefinition.videoSpeedControl || speed != nil {
-            // Played at normal speed, for as long as the effect lasts.
+            // At a constant speed, from where the media starts, for as long
+            // as the effect lasts; anything else at normal speed.
             let ratio = constant(speed)
-            if ratio.map({ abs($0 - 1) > 0.0001 }) ?? true {
+            let constantSpeed = ratio.flatMap { ClipSpeed.imported(rate: $0) }
+            if constantSpeed == nil, ratio.map({ abs($0 - 1) > 0.0001 }) ?? true {
                 report.add(.speedChange, clipName: mainName, time: start)
             }
             inner.lengthOverride = length
             if let input = inputs.first { importSegment(input, at: position, context: inner, depth: depth + 1) }
+            if let constantSpeed {
+                for index in first..<clips.count where clips[index].clip.content.hasSourceTime {
+                    clips[index].clip.play(at: constantSpeed)
+                }
+            }
             return
         }
         // A file's channels, combined, and a collapsed track's layers:
@@ -915,10 +942,11 @@ struct AAFImporter {
 
         var assembler = TimelineAssembler()
         for transition in transitions {
-            if let kind = transition.kind {
-                assembler.addTransition(transition.range, lane: transition.lane, as: kind, name: transition.name)
+            if let name = transition.dissolve {
+                assembler.addTransition(transition.range, lane: transition.lane, as: .crossDissolve, name: name,
+                                        trackKind: transition.kind, cut: transition.cut)
             } else {
-                assembler.addTransition(transition.range, lane: transition.lane)
+                assembler.addTransition(transition.range, lane: transition.lane, trackKind: transition.kind, cut: transition.cut)
             }
         }
         for (index, pending) in clips.enumerated() where !merged.contains(index) {
