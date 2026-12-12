@@ -10,7 +10,9 @@ import Testing
 struct XMEMLMotionTests {
     /// A sequence `frame` in size with one clip of media `media` in size,
     /// its Basic Motion parameters `parameters`.
-    private func read(frame: CGSize, media: CGSize?, _ parameters: String) throws -> ImportedProject {
+    private func read(
+        frame: CGSize, media: CGSize?, effect: (name: String, id: String) = ("Basic Motion", "basic"), _ parameters: String
+    ) throws -> ImportedProject {
         let characteristics = media.map {
             "<samplecharacteristics><width>\(Int($0.width))</width><height>\(Int($0.height))</height></samplecharacteristics>"
         } ?? ""
@@ -20,7 +22,7 @@ struct XMEMLMotionTests {
             </samplecharacteristics></format><track>
             <clipitem id="c1"><name>A</name><start>0</start><end>60</end><in>100</in><out>160</out>
             <file id="f1"><name>a.mov</name><pathurl>a.mov</pathurl><media><video>\(characteristics)</video></media></file>
-            <filter><effect><name>Basic Motion</name><effectid>basic</effectid><mediatype>video</mediatype>
+            <filter><effect><name>\(effect.name)</name><effectid>\(effect.id)</effectid><mediatype>video</mediatype>
             \(parameters)</effect></filter></clipitem>
             </track></video></media></sequence></xmeml>
             """
@@ -72,5 +74,22 @@ struct XMEMLMotionTests {
     @Test func takesTheFramesSizeForMediaOfNoKnownSize() throws {
         let imported = try read(frame: CGSize(width: 1920, height: 1080), media: nil, center(0.25, -0.25))
         #expect(try position(imported).value == CGPoint(x: 0.75, y: 0.25))
+    }
+
+    @Test func cropsEachEdgeByItsPercentage() throws {
+        let imported = try read(frame: CGSize(width: 1920, height: 1080), media: nil, effect: ("Crop", "crop"), """
+            <parameter><parameterid>left</parameterid><value>25</value></parameter>
+            <parameter><parameterid>right</parameterid><value>0</value></parameter>
+            <parameter><parameterid>top</parameterid><value>10</value>
+            <keyframe><when>100</when><value>10</value></keyframe><keyframe><when>130</when><value>50</value></keyframe>
+            </parameter>
+            <parameter><parameterid>bottom</parameterid><value>0</value></parameter>
+            <parameter><parameterid>edgefeather</parameterid><value>0</value></parameter>
+            """)
+        let clip = try #require(imported.project.tracks.first?.clips.first)
+        #expect(clip.crop.left.value == 0.25)
+        #expect(clip.crop.right.value == 0)
+        #expect(clip.crop.top.keyframes.map(\.value) == [0.1, 0.5])
+        #expect(imported.report.items.isEmpty)
     }
 }

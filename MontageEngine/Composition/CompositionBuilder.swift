@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreGraphics
 import CoreMedia
+import Synchronization
 
 /// Turns a project into the AVFoundation objects that play and export it:
 ///
@@ -25,7 +26,7 @@ import CoreMedia
 /// layers bottom to top and evaluates each clip's transform, opacity, blend
 /// mode and effects every frame. It reads them from `snapshot`, so edits to
 /// them show without a rebuild; only what's placed where is fixed here.
-/// Keyframed volume is followed with the audio mix's straight ramps.
+/// The taps apply each clip's volume too, read from `snapshot` the same way.
 public struct CompositionBuilder: Sendable {
     public var project: Project
     public var mediaResolver: MediaResolver
@@ -43,6 +44,9 @@ public struct CompositionBuilder: Sendable {
     /// Whether large video plays from its proxy, where one has been made, as
     /// preview may choose to. Export always uses the originals.
     public var usesProxies = false
+    /// Media opened by earlier builds, to use again rather than open it
+    /// afresh, such as the playback controller's. Nil opens everything.
+    public var mediaCache: MediaCache?
 
     public init(project: Project, mediaResolver: MediaResolver, snapshot: ProjectSnapshot? = nil) {
         self.project = project
@@ -71,7 +75,7 @@ public struct CompositionBuilder: Sendable {
     @concurrent
     public func build() async throws -> BuiltComposition {
         let composition = AVMutableComposition()
-        var media = MediaLoader(resolver: mediaResolver, usesProxies: usesProxies)
+        var media = MediaLoader(resolver: mediaResolver, usesProxies: usesProxies, cache: mediaCache)
         var skipped: [SkippedClip] = []
         var pictures: [LayerWriter] = []
         var sounds: [LayerWriter] = []
@@ -229,6 +233,7 @@ public struct CompositionBuilder: Sendable {
             sounds += try placeAudioHandles(of: crossfades, sources: soundSources, track: track, in: composition)
         }
 
+        media.trimCache()
         let writers = pictures + sounds
         guard !writers.isEmpty else {
             return BuiltComposition(
@@ -299,8 +304,8 @@ public struct CompositionBuilder: Sendable {
         ))
     }
 
-    /// Each layer's volumes, and a tap that runs its clips' effects and
-    /// meters them, adding their meters to `meters`.
+    /// Each layer's tap, which runs its clips' effects and volume and meters
+    /// them, adding their meters to `meters`.
     private func audioMix(for layers: [LayerWriter], duration: CMTime, meters: inout [Clip.ID: AudioMeter]) -> AVAudioMix {
         let mix = AVMutableAudioMix()
         let snapshot = self.snapshot ?? ProjectSnapshot(project)
@@ -478,22 +483,23 @@ private struct LayerWriter {
         lastPlaced = (source, sourceRange)
         segments.append(CompositionLayer.Segment(clipID: clip.id, mediaID: clip.mediaID, timelineRange: timelineRange, sourceRange: sourceRange))
 
-        switch kind {
-        case .video:
+        if kind == .video {
             placements.append(CompositorLayer(
                 source: .track(compositionTrack.trackID), clip: clip,
                 naturalSize: source.naturalSize, preferredTransform: source.preferredTransform
             ))
-        case .audio:
-            setVolume(of: clip, over: timelineRange, fades: fades)
+        } else {
+            setFades(over: timelineRange, fades: fades)
         }
         return true
     }
 
-    private func setVolume(of clip: Clip, over timelineRange: CMTimeRange, fades: [AudioFade]) {
-        let ramps = clip.volumeRamps(over: timelineRange, fades: fades)
+    /// The fades over a stretch of a lane, on the audio mix; the clip's own
+    /// volume is the tap's.
+    private func setFades(over timelineRange: CMTimeRange, fades: [AudioFade]) {
+        let ramps = AudioFade.ramps(of: fades, over: timelineRange)
         if ramps.isEmpty {
-            audioParameters?.setVolume(Float(clip.volume.value(at: clip.localTime(timelineRange.start))), at: timelineRange.start)
+            audioParameters?.setVolume(1, at: timelineRange.start)
         }
         for ramp in ramps {
             audioParameters?.setVolumeRamp(fromStartVolume: Float(ramp.start), toEndVolume: Float(ramp.end), timeRange: ramp.timeRange)
@@ -531,7 +537,7 @@ private struct LayerWriter {
             segments.append(CompositionLayer.Segment(
                 clipID: clip.id, mediaID: clip.mediaID, timelineRange: CMTimeRange(start: start, duration: duration), sourceRange: available
             ))
-            setVolume(of: clip, over: range, fades: fades)
+            setFades(over: range, fades: fades)
         } else {
             compositionTrack.insertEmptyTimeRange(range)
         }
@@ -686,14 +692,14 @@ private enum PictureSource {
 // MARK: - Loading media
 
 /// A track of a media file, with what placing it needs to know.
-private struct SourceTrack {
+private struct SourceTrack: @unchecked Sendable {
     let track: AVAssetTrack
     let timeRange: CMTimeRange
     let naturalSize: CGSize
     let preferredTransform: CGAffineTransform
 }
 
-private struct LoadedMedia {
+private struct LoadedMedia: @unchecked Sendable {
     /// Kept for as long as their tracks are used: a track only holds on to
     /// its asset weakly, and can't be inserted once the asset is gone. The
     /// media's own, and any copy made from it played in its place.
@@ -706,34 +712,124 @@ private struct LoadFailure: Error {
     let reason: SkippedClip.Reason
 }
 
-/// Opens each media item's file once per build, however many clips use it.
+/// Media opened for compositions, kept from one build to the next so an
+/// edit doesn't open every file again. Kept by media item, file and whether
+/// proxies play; whatever the latest build didn't use is let go. Empty it
+/// when the files behind the media may have changed, such as when media is
+/// relinked or copies are made from it.
+public final class MediaCache: Sendable {
+    fileprivate struct Key: Hashable {
+        let id: MediaItem.ID
+        let url: URL
+        let usesProxies: Bool
+    }
+
+    fileprivate enum Entry {
+        case media(LoadedMedia)
+        case still(StillImage)
+    }
+
+    private struct State {
+        var entries: [Key: Entry] = [:]
+        var filler: LoadedMedia?
+    }
+
+    private let state = Mutex(State())
+
+    public init() {}
+
+    /// Lets go of everything, so the next build opens the files afresh.
+    public func removeAll() {
+        state.withLock { $0 = State() }
+    }
+
+    /// How many media files are kept.
+    public var count: Int {
+        state.withLock { $0.entries.count }
+    }
+
+    fileprivate subscript(key: Key) -> Entry? {
+        state.withLock { $0.entries[key] }
+    }
+
+    fileprivate func insert(_ entry: Entry, for key: Key) {
+        state.withLock { $0.entries[key] = entry }
+    }
+
+    fileprivate func keep(only keys: Set<Key>) {
+        state.withLock { $0.entries = $0.entries.filter { keys.contains($0.key) } }
+    }
+
+    fileprivate var filler: LoadedMedia? {
+        get { state.withLock { $0.filler } }
+        set { state.withLock { $0.filler = newValue } }
+    }
+}
+
+/// Opens each media item's file once per build, however many clips use it,
+/// or takes it from the cache where an earlier build opened it.
 private struct MediaLoader {
     let resolver: MediaResolver
     let usesProxies: Bool
+    let cache: MediaCache?
     private var loaded: [MediaItem.ID: Result<LoadedMedia, LoadFailure>] = [:]
     private var stills: [MediaItem.ID: Result<StillImage, LoadFailure>] = [:]
     /// What still images are placed with, opened once per build.
     private var filler: Result<LoadedMedia, LoadFailure>?
+    /// What this build took from the cache or put in it.
+    private var used: Set<MediaCache.Key> = []
 
-    init(resolver: MediaResolver, usesProxies: Bool) {
+    init(resolver: MediaResolver, usesProxies: Bool, cache: MediaCache?) {
         self.resolver = resolver
         self.usesProxies = usesProxies
+        self.cache = cache
+    }
+
+    /// Nil for a file that isn't there, which can't be used from the cache.
+    private func key(for item: MediaItem) -> MediaCache.Key? {
+        guard let url = resolver.url(for: item), (try? url.checkResourceIsReachable()) == true else { return nil }
+        return MediaCache.Key(id: item.id, url: url, usesProxies: usesProxies && item.kind != .image)
+    }
+
+    /// Lets the cache go of media this build didn't use.
+    func trimCache() {
+        cache?.keep(only: used)
     }
 
     mutating func load(_ item: MediaItem) async -> Result<LoadedMedia, LoadFailure> {
         if let result = loaded[item.id] { return result }
+        let key = key(for: item)
+        if let key, case .media(let cached) = cache?[key] {
+            used.insert(key)
+            loaded[item.id] = .success(cached)
+            return .success(cached)
+        }
         let result = await Self.open(item, resolver: resolver, usesProxies: usesProxies)
         loaded[item.id] = result
+        if let cache, let key, case .success(let opened) = result {
+            cache.insert(.media(opened), for: key)
+            used.insert(key)
+        }
         return result
     }
 
     /// A still image, and the filler to place its clip with.
     mutating func loadStill(_ item: MediaItem) async -> Result<(image: StillImage, filler: SourceTrack), LoadFailure> {
         let image: StillImage
-        switch stills[item.id] ?? Self.openStill(item, resolver: resolver) {
-        case .success(let opened):
-            stills[item.id] = .success(opened)
-            image = opened
+        let key = key(for: item)
+        var opened = stills[item.id]
+        if opened == nil, let key, case .still(let cached) = cache?[key] {
+            opened = .success(cached)
+            used.insert(key)
+        }
+        switch opened ?? Self.openStill(item, resolver: resolver) {
+        case .success(let still):
+            if stills[item.id] == nil, let cache, let key, !used.contains(key) {
+                cache.insert(.still(still), for: key)
+                used.insert(key)
+            }
+            stills[item.id] = .success(still)
+            image = still
         case .failure(let failure):
             stills[item.id] = .failure(failure)
             return .failure(failure)
@@ -742,11 +838,15 @@ private struct MediaLoader {
     }
 
     /// The filler that stills, text and shapes are placed with, opened once
-    /// per build.
+    /// per build, or once for the cache.
     mutating func loadFiller() async -> Result<SourceTrack, LoadFailure> {
+        if filler == nil, let cached = cache?.filler {
+            filler = .success(cached)
+        }
         if filler == nil {
             do {
                 filler = await Self.open(try await StillFiller.shared.url())
+                if case .success(let opened) = filler { cache?.filler = opened }
             } catch {
                 StillFiller.logger.error("Couldn't make the filler: \(error.localizedDescription, privacy: .public)")
                 filler = .failure(LoadFailure(reason: .unreadable))

@@ -124,8 +124,8 @@ struct OTIOImportTests {
     }
 
     @Test func reportsWhatDidntComeAcross() throws {
-        #expect(imported.issues(.changed) == [.transition(name: "Cross Dissolve")])
-        #expect(imported.report.items(in: .changed).first?.time == seconds(3))
+        #expect(imported.issues(.changed).isEmpty)
+        #expect(imported.project.transitions.map(\.kind) == [.crossDissolve])
         #expect(imported.issues(.unsupportedEffect) == [.unsupportedEffect(name: "Glow")])
         #expect(imported.issues(.notImported) == [.generator(name: "SolidColor")])
         // The effect stays on its clip, turned off.

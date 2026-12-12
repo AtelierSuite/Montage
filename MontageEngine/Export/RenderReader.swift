@@ -28,13 +28,15 @@ struct RenderReader {
         AVLinearPCMIsNonInterleaved: false,
     ]
 
-    init(source: RenderSource, frameDuration: CMTime) async throws {
+    /// `outputSize` is the size the export is written at, which a project's
+    /// composition draws at directly.
+    init(source: RenderSource, frameDuration: CMTime, outputSize: CGSize) async throws {
         let asset = source.asset
         let timeRange = try await source.resolvedTimeRange()
         guard timeRange.duration > .zero else { throw ExportError.nothingToExport }
         let videoTracks = try await asset.loadTracks(withMediaType: .video)
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
-        let videoComposition = try await source.exportVideoComposition(frameDuration: frameDuration)
+        let videoComposition = try await source.exportVideoComposition(frameDuration: frameDuration, outputSize: outputSize)
 
         let reader = try AVAssetReader(asset: asset)
         reader.timeRange = timeRange

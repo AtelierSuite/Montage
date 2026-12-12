@@ -283,8 +283,15 @@ struct LumaFusionTimelineReader {
             let quarters = (rotation.numbers.first ?? 0) / (.pi / 2)
             if rotation.isKeyframed || abs(quarters - quarters.rounded()) > 0.0001 { notes.append("Rotation") }
         }
+        // The corners left, as fractions of the picture with y running down.
+        let isCropInverted = (Self.setting(attributes["videoCropInverted"])?.numbers.first ?? 0) != 0
+        if !isCropInverted, let crop = Self.setting(attributes["videoCrop"]), crop.numbers.count == 4 {
+            let edges = crop.numbers
+            clip.crop = ClipCrop(left: edges[0], right: 1 - edges[2], top: edges[1], bottom: 1 - edges[3])
+            if crop.isKeyframed { notes.append("Crop keyframes") }
+        }
         let defaults: [(key: String, label: String, value: [Double])] = [
-            ("videoCrop", "Crop", [0, 0, 1, 1]), ("videoCropCorner", "Crop", [0]), ("videoCropSoftness", "Crop", [0]),
+            ("videoCropCorner", "Crop corners", [0]), ("videoCropSoftness", "Crop softness", [0]),
             ("videoCropInverted", "Crop", [0]), ("videoFlipH", "Flip", [0]), ("videoFlipV", "Flip", [0]),
             ("videoAnchor", "Anchor point", [0, 0]), ("videoBlendMode", "Blend mode", [0]),
         ]

@@ -106,8 +106,12 @@ extension DerivedMediaStore {
     }
 
     /// The item's copy, if one's been made from its file as it is now.
-    public func existingURL(for item: MediaItem, _ kind: DerivedMedia) -> URL? {
-        guard let url = url(for: item, kind), FileManager.default.fileExists(atPath: url.path) else { return nil }
+    /// The item's copy, if it's been made since `date`, when the file it's
+    /// made from last changed.
+    public func existingURL(for item: MediaItem, _ kind: DerivedMedia, madeSince date: Date? = nil) -> URL? {
+        guard let url = url(for: item, kind), FileManager.default.fileExists(atPath: url.path), !url.isOlder(than: date) else {
+            return nil
+        }
         return url
     }
 }
@@ -146,7 +150,7 @@ public actor DerivedMediaCache {
     /// when there's nowhere to keep it, or it couldn't be made.
     public func make(_ kind: DerivedMedia, for item: MediaItem, from url: URL) async -> URL? {
         guard let store, let destination = store.url(for: item, kind) else { return nil }
-        if FileManager.default.fileExists(atPath: destination.path) { return destination }
+        if store.existingURL(for: item, kind, madeSince: url.fileModificationDate) != nil { return destination }
         // Not again from the same file: pointed at another, or its metadata
         // read again, it's tried afresh.
         guard !failed.contains(Source(item, kind)) else { return nil }
@@ -194,9 +198,10 @@ public actor DerivedMediaCache {
     @discardableResult
     public func makeAll(_ kind: DerivedMedia, neededIn project: Project, resolver: MediaResolver) async -> Bool {
         var madeAny = false
-        for item in kind.media(neededIn: project) where store?.existingURL(for: item, kind) == nil {
+        for item in kind.media(neededIn: project) {
             guard !Task.isCancelled else { break }
-            guard let url = resolver.url(for: item) else { continue }
+            guard let url = resolver.url(for: item),
+                  store?.existingURL(for: item, kind, madeSince: url.fileModificationDate) == nil else { continue }
             if await make(kind, for: item, from: url) != nil { madeAny = true }
         }
         return madeAny
@@ -332,6 +337,8 @@ extension MediaResolver {
     /// in a store.
     public func findingDerivedMedia(in store: (any DerivedMediaStore)?) -> MediaResolver {
         guard let store else { return self }
-        return addingDerivedMedia { item, kind in store.existingURL(for: item, kind) }
+        return addingDerivedMedia { [self] item, kind in
+            store.existingURL(for: item, kind, madeSince: url(for: item)?.fileModificationDate)
+        }
     }
 }

@@ -1,7 +1,7 @@
 import MontageEngine
 import SwiftUI
 
-/// How loud a clip is playing, after its effects: a bar for each side, from
+/// How loud a clip is playing, after its effects and volume: a bar for each side, from
 /// -60 dB to full scale, falling back gently after each peak. Still while
 /// playback is stopped.
 struct AudioLevelMeter: View {

@@ -7,20 +7,20 @@ import Testing
 struct AudioFadeTests {
     private func second(_ n: Int64) -> CMTime { CMTime(value: n, timescale: 1) }
 
-    @Test func fadesRampTheVolumeAtEachEnd() throws {
+    @Test func fadesRampTheLevelAtEachEnd() throws {
         var clip = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: second(10)), volume: Animatable(0.5))
         clip.audioFadeIn = second(2)
         clip.audioFadeOut = second(3)
-        let ramps = clip.volumeRamps(over: clip.timelineRange, fades: clip.ownAudioFades)
-        #expect(ramps.first == ParameterRamp(timeRange: CMTimeRange(start: .zero, end: second(2)), start: 0, end: 0.5))
-        #expect(ramps.last == ParameterRamp(timeRange: CMTimeRange(start: second(7), end: second(10)), start: 0.5, end: 0))
+        let ramps = AudioFade.ramps(of: clip.ownAudioFades, over: clip.timelineRange)
+        #expect(ramps.first == ParameterRamp(timeRange: CMTimeRange(start: .zero, end: second(2)), start: 0, end: 1))
+        #expect(ramps.last == ParameterRamp(timeRange: CMTimeRange(start: second(7), end: second(10)), start: 1, end: 0))
         let decoded = try JSONDecoder().decode(Clip.self, from: JSONEncoder().encode(clip))
         #expect(decoded == clip)
     }
 
-    @Test func aClipWithoutFadesOrKeyframesHasNoRamps() {
-        let clip = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: second(10)))
-        #expect(clip.volumeRamps(over: clip.timelineRange, fades: clip.ownAudioFades).isEmpty)
+    @Test func aClipWithoutFadesHasNoRamps() {
+        let clip = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: second(10)), volume: Animatable(0.5))
+        #expect(AudioFade.ramps(of: clip.ownAudioFades, over: clip.timelineRange).isEmpty)
     }
 
     @Test func fadesNeverOverlap() {

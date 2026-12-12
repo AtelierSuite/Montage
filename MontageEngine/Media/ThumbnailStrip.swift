@@ -93,7 +93,7 @@ extension ThumbnailCache {
         guard item.kind != .audio else { return nil }
         let kind = item.kind
         let key = Key(mediaID: item.id, height: height, time: kind == .image ? .zero : time)
-        return await image(for: key) { key in
+        return await image(for: key, from: url) { key in
             try? await ThumbnailGenerator.frame(of: url, kind: kind, at: key.time ?? .zero, height: key.size.height)
         }
     }

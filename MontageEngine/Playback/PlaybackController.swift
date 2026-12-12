@@ -61,6 +61,8 @@ public final class PlaybackController {
     public var hasContent: Bool { !project.tracks.allSatisfy(\.clips.isEmpty) }
 
     @ObservationIgnored private var mediaResolver: MediaResolver
+    /// Media the last build opened, for the next to use again.
+    @ObservationIgnored private let mediaCache = MediaCache()
     /// How long after the last change a rebuild waits.
     @ObservationIgnored private let rebuildDelay: Duration
     @ObservationIgnored private var rebuildTask: Task<Void, Never>?
@@ -135,14 +137,16 @@ public final class PlaybackController {
     /// Hands in a new resolver, such as when the project has moved.
     public func update(mediaResolver: MediaResolver) {
         self.mediaResolver = mediaResolver
+        // The files it finds, or the copies made from them, may have changed.
+        mediaCache.removeAll()
         scheduleRebuild(after: rebuildDelay)
     }
 
     /// Whether a change could change the composition. Conservative: anything
     /// but how clips' pictures look (their transform, opacity, blend mode,
     /// fit, effects, and the look of text and shapes), which the compositor
-    /// reads from the snapshot, rebuilds. The
-    /// audio taps read the snapshot too, and only need building again when a
+    /// reads from the snapshot, and their volume, rebuilds. The
+    /// audio taps read the snapshot too, volume included, and only need building again when a
     /// clip's audio effects change shape: one is added, removed or moved, or
     /// its tail gets longer or shorter.
     ///
@@ -154,6 +158,7 @@ public final class PlaybackController {
             for index in project.tracks.indices {
                 project.tracks[index].updateEach {
                     $0.effects = []
+                    $0.volume = Animatable(1)
                     $0.opacity = Animatable(1)
                     $0.transform = ClipTransform()
                     $0.blendMode = .normal
@@ -185,6 +190,7 @@ public final class PlaybackController {
                 CompositionBuilder(project: $0.project, mediaResolver: $0.mediaResolver, snapshot: $0.snapshot)
             }) else { return }
             builder.usesProxies = self?.usesProxies ?? false
+            builder.mediaCache = self?.mediaCache
             // Builds off the main actor; only cancelling throws.
             guard let built = try? await builder.build(), !Task.isCancelled else { return }
             self?.install(built)

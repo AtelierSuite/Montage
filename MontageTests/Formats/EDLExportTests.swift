@@ -78,8 +78,13 @@ struct EDLExportTests {
         // The source points span the record's two seconds; M2 halves the speed.
         #expect(lines.contains("001  AX       B     C        00:00:04:00 00:00:06:00 01:00:00:00 01:00:02:00"))
         #expect(lines.contains("M2   AX       015.0                00:00:04:00"))
+        // Read back, the clip plays at half speed again.
         let back = try ProjectInterchange.read(Data(text.utf8))
-        #expect(back.report.items.contains { $0.issue == .speedChange })
+        #expect(!back.report.items.contains { $0.issue == .speedChange })
+        let clip = try #require(back.project.tracks.first?.clips.first)
+        #expect(clip.speed == slow.speed)
+        #expect(clip.sourceRange == slow.sourceRange)
+        #expect(clip.timelineRange == slow.timelineRange)
     }
 
     @Test func listsWhatsLeftOut() {

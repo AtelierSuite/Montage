@@ -46,6 +46,8 @@ public struct Clip: Identifiable, Equatable, Sendable {
     /// start, and to go down to silence at its end.
     public var audioFadeIn = CMTime.zero
     public var audioFadeOut = CMTime.zero
+    /// How much of the picture is cut away at each edge.
+    public var crop = ClipCrop()
 
     /// A clip of a media item: a stretch of a video or a sound, or a still.
     public init(
@@ -105,7 +107,7 @@ public struct Clip: Identifiable, Equatable, Sendable {
 extension Clip: Codable {
     private enum CodingKeys: String, CodingKey {
         case id, content, mediaID, sourceRange, timelineStart, volume, opacity, transform, blendMode, isAudioDetached,
-             effects, fit, kenBurns, speed, preservesPitch, linkID, audioFadeIn, audioFadeOut
+             effects, fit, kenBurns, speed, preservesPitch, linkID, audioFadeIn, audioFadeOut, crop
     }
 
     public init(from decoder: Decoder) throws {
@@ -129,6 +131,7 @@ extension Clip: Codable {
         linkID = try container.decodeIfPresent(UUID.self, forKey: .linkID)
         audioFadeIn = try container.contains(.audioFadeIn) ? container.decode(CMTime.self, forKey: .audioFadeIn) : .zero
         audioFadeOut = try container.contains(.audioFadeOut) ? container.decode(CMTime.self, forKey: .audioFadeOut) : .zero
+        crop = try container.decodeIfPresent(ClipCrop.self, forKey: .crop) ?? ClipCrop()
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -153,6 +156,7 @@ extension Clip: Codable {
         try container.encodeIfPresent(linkID, forKey: .linkID)
         if audioFadeIn > .zero { try container.encode(audioFadeIn, forKey: .audioFadeIn) }
         if audioFadeOut > .zero { try container.encode(audioFadeOut, forKey: .audioFadeOut) }
+        if !crop.isEmpty { try container.encode(crop, forKey: .crop) }
     }
 }
 

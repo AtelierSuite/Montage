@@ -288,18 +288,29 @@ struct OTIOEffectTests {
         #expect(try clip(imported).transform.scale.keyframes.map(\.value) == [1, 2])
     }
 
-    /// Montage has no cropping, nor keyframes of a clip's volume from
-    /// Resolve, whose timing isn't known.
-    @Test func reportsResolvesCroppingAndVolumeKeyframes() throws {
+    @Test func importsResolvesCroppingAsTheClipsCrop() throws {
         let imported = try read(clipEffects: [
-            resolve("Cropping", [parameter("cropLeft", 0.1, default: 0.0, keyframes: ["0": key(0), "30": key(0.1)])]),
+            resolve("Cropping", [
+                parameter("cropLeft", 0.1, default: 0.0, keyframes: ["0": key(0), "30": key(0.1)]),
+                parameter("cropBottom", 0.25, default: 0.0),
+                parameter("cropSoftness", 0.0, default: 0.0),
+            ]),
+        ])
+        #expect(imported.issues(.unsupportedEffect).isEmpty)
+        let crop = try clip(imported).crop
+        #expect(crop.left.keyframes.map(\.value) == [0, 0.1])
+        #expect(crop.bottom.value == 0.25)
+        #expect(crop.right.value == 0)
+    }
+
+    /// Keyframes of a clip's volume from Resolve, whose timing isn't known.
+    @Test func reportsResolvesVolumeKeyframes() throws {
+        let imported = try read(clipEffects: [
             resolve("Fairlight Clip Volume and Fades", [
                 parameter("volume", 0.0, default: 0.0, keyframes: ["0": key(0), "30": key(-6)]),
             ]),
         ])
-        #expect(imported.issues(.unsupportedEffect) == [
-            .unsupportedEffect(name: "Cropping"), .unsupportedEffect(name: "Fairlight Clip Volume and Fades"),
-        ])
+        #expect(imported.issues(.unsupportedEffect) == [.unsupportedEffect(name: "Fairlight Clip Volume and Fades")])
         #expect(try !clip(imported).volume.isAnimated)
     }
 

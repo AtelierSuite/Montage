@@ -70,4 +70,34 @@ struct InterchangeRobustnessTests {
         #expect(throws: InterchangeError.tooLarge) { try ProjectInterchange.decompressedXML(gzipped, limit: 10_000) }
         #expect(try ProjectInterchange.decompressedXML(gzipped, limit: xml.count) == xml)
     }
+
+    @Test func refusesAGzippedTimelineThatExpandsPastTheLimit() throws {
+        let xml = Data(("<xmeml version=\"4\">" + String(repeating: " ", count: 20_000) + "</xmeml>").utf8)
+        let gzipped = PremiereFixtures.gzip(xml)
+        #expect(throws: InterchangeError.tooLarge) {
+            try ProjectInterchange.read(gzipped, baseURL: nil, xmlLimit: 10_000)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func readsCompoundClipsUsedManyTimesOverAtEveryLevel() throws {
+        let levels = 12
+        let media = (0..<levels).map { level in
+            let inside = level == levels - 1
+                ? "<asset-clip ref=\"a1\" offset=\"0s\" start=\"0s\" duration=\"1s\"/>"
+                : (0..<4).map { "<ref-clip ref=\"m\(level + 1)\" offset=\"\($0)s\" start=\"0s\" duration=\"1s\"/>" }.joined()
+            return "<media id=\"m\(level)\" name=\"M\(level)\"><sequence format=\"r1\" tcStart=\"0s\"><spine>\(inside)</spine></sequence></media>"
+        }.joined()
+        let xml = """
+            <fcpxml version="1.11"><resources><format id="r1" frameDuration="1/30s" width="1920" height="1080"/>
+            <asset id="a1" name="A" start="0s" duration="10s" hasVideo="1" format="r1"><media-rep kind="original-media" src="a.mov"/></asset>
+            \(media)</resources><library><event><project name="P"><sequence format="r1" tcStart="0s"><spine>
+            <ref-clip ref="m0" offset="0s" start="0s" duration="4s"/>
+            </spine></sequence></project></event></library></fcpxml>
+            """
+        let imported = try ProjectInterchange.read(Data(xml.utf8))
+        let clips = imported.project.tracks.flatMap(\.clips).count
+        #expect(clips > 0)
+        #expect(clips <= ProjectInterchange.maximumNestedExpansions)
+    }
 }

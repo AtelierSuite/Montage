@@ -184,34 +184,16 @@ extension Clip {
 
     /// Moves every keyframe along the clip, as when its start is trimmed.
     mutating func shiftKeyframes(by offset: CMTime) {
-        volume = volume.shifted(by: offset)
-        opacity = opacity.shifted(by: offset)
-        transform.position = transform.position.shifted(by: offset)
-        transform.scale = transform.scale.shifted(by: offset)
-        transform.rotation = transform.rotation.shifted(by: offset)
-        for index in effects.indices {
-            switch effects[index].kind {
-            case .colorCorrection(var parameters):
-                parameters.exposure = parameters.exposure.shifted(by: offset)
-                parameters.contrast = parameters.contrast.shifted(by: offset)
-                parameters.saturation = parameters.saturation.shifted(by: offset)
-                parameters.temperature = parameters.temperature.shifted(by: offset)
-                parameters.tint = parameters.tint.shifted(by: offset)
-                effects[index].kind = .colorCorrection(parameters)
-            case .mosaic(var parameters):
-                parameters.scale = parameters.scale.shifted(by: offset)
-                effects[index].kind = .mosaic(parameters)
-            case .gain(var parameters):
-                parameters.decibels = parameters.decibels.shifted(by: offset)
-                effects[index].kind = .gain(parameters)
-            case .pan(var parameters):
-                parameters.position = parameters.position.shifted(by: offset)
-                effects[index].kind = .pan(parameters)
-            // Imports make no keyframes on the others.
-            default:
-                break
-            }
-        }
+        var shifter = KeyframeShifter(offset: offset)
+        visitParameters(&shifter)
+    }
+}
+
+private struct KeyframeShifter: AnimatableVisitor {
+    let offset: CMTime
+
+    mutating func visit<Value: Interpolatable>(_ parameter: inout MontageEngine.Animatable<Value>) {
+        parameter = parameter.shifted(by: offset)
     }
 }
 
@@ -223,5 +205,13 @@ extension Animatable {
             keyframe.time = keyframe.time + offset
             return keyframe
         })
+    }
+}
+
+extension ClipTransition.Kind {
+    /// The kind Montage plays for a transition another editor names, if any.
+    static func imported(named name: String?) -> ClipTransition.Kind? {
+        let name = name?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
+        return ["cross dissolve", "dissolve", "video dissolve", "crossdissolve"].contains(name) ? .crossDissolve : nil
     }
 }

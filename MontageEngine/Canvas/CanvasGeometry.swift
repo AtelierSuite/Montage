@@ -69,11 +69,17 @@ public struct LayerPlacement: Equatable, Sendable {
     /// The clip's transform at the time, from the fitted picture to where it
     /// shows.
     public var transform: CGAffineTransform
+    /// The part of the picture its crop leaves, as a fraction of it.
+    public var visibleRect: CGRect
 
-    public init(clipID: Clip.ID, pictureRect: CGRect, transform: CGAffineTransform) {
+    public init(
+        clipID: Clip.ID, pictureRect: CGRect, transform: CGAffineTransform,
+        visibleRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)
+    ) {
         self.clipID = clipID
         self.pictureRect = pictureRect
         self.transform = transform
+        self.visibleRect = visibleRect
     }
 
     /// `pictureSize` is the clip's picture the way up it's shown. A media
@@ -93,7 +99,8 @@ public struct LayerPlacement: Equatable, Sendable {
         }
         self.init(
             clipID: clip.id, pictureRect: pictureRect,
-            transform: FrameComposer.clipTransform(clip.transform, renderSize: renderSize, at: clipTime)
+            transform: FrameComposer.clipTransform(clip.transform, renderSize: renderSize, at: clipTime),
+            visibleRect: clip.crop.visibleRect(at: clipTime)
         )
     }
 
@@ -102,10 +109,14 @@ public struct LayerPlacement: Equatable, Sendable {
         point(inPicture: CGPoint(x: 0.5, y: 0.5))
     }
 
-    /// The picture's corners where they show: top left, top right, bottom
-    /// right, bottom left.
+    /// The corners of the picture its crop leaves, where they show: top
+    /// left, top right, bottom right, bottom left.
     public var corners: [CGPoint] {
-        [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)].map(point(inPicture:))
+        let visible = visibleRect
+        return [
+            CGPoint(x: visible.minX, y: visible.minY), CGPoint(x: visible.maxX, y: visible.minY),
+            CGPoint(x: visible.maxX, y: visible.maxY), CGPoint(x: visible.minX, y: visible.maxY),
+        ].map(point(inPicture:))
     }
 
     /// Where a point of the picture shows, given as a fraction of the picture:
@@ -122,10 +133,15 @@ public struct LayerPlacement: Equatable, Sendable {
         return point.applying(transform.inverted())
     }
 
-    /// Whether the picture covers a point of the frame.
+    /// Whether the picture its crop leaves covers a point of the frame.
     public func contains(_ point: CGPoint) -> Bool {
         guard let picturePoint = picturePoint(fromRender: point) else { return false }
-        return pictureRect.contains(picturePoint)
+        let visible = CGRect(
+            x: pictureRect.minX + visibleRect.minX * pictureRect.width,
+            y: pictureRect.minY + visibleRect.minY * pictureRect.height,
+            width: visibleRect.width * pictureRect.width, height: visibleRect.height * pictureRect.height
+        )
+        return visible.contains(picturePoint)
     }
 }
 

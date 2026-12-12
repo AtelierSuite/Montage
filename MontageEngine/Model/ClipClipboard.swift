@@ -188,6 +188,7 @@ extension Project {
                     clip.opacity = source.opacity
                     clip.blendMode = source.blendMode
                     clip.kenBurns = source.kenBurns
+                    clip.crop = source.crop
                 }
             }
         }

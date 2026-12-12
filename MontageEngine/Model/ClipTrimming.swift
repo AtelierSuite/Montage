@@ -41,6 +41,7 @@ extension Clip {
         transform.position = transform.position.retimed(retime)
         transform.scale = transform.scale.retimed(retime)
         transform.rotation = transform.rotation.retimed(retime)
+        crop.retimeKeyframes(retime)
         for index in effects.indices { effects[index].retimeKeyframes(retime) }
         // The scale and position put back when Ken Burns comes off are on
         // the clip's time too, so they move with it.

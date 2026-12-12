@@ -128,14 +128,14 @@ public actor ThumbnailCache {
     public func thumbnail(for item: MediaItem, at url: URL, filling size: CGSize) async -> CGImage? {
         guard item.kind != .audio else { return nil }
         let kind = item.kind
-        return await image(for: Key(mediaID: item.id, size: size)) { key in
+        return await image(for: Key(mediaID: item.id, size: size), from: url) { key in
             try? await ThumbnailGenerator.thumbnail(of: url, kind: kind, filling: key.size)
         }
     }
 
     /// The image for a key: kept in memory, else from the store, else made
     /// and handed to the store.
-    func image(for key: Key, make: @escaping @Sendable (Key) async -> CGImage?) async -> CGImage? {
+    func image(for key: Key, from source: URL, make: @escaping @Sendable (Key) async -> CGImage?) async -> CGImage? {
         if let image = images[key] {
             touch(key)
             return image
@@ -144,7 +144,7 @@ public actor ThumbnailCache {
 
         let store = store
         let task = Task.detached(priority: .utility) { () -> CGImage? in
-            if let image = await store?.thumbnail(for: key) { return image }
+            if let image = await store?.thumbnail(for: key, madeSince: source.fileModificationDate) { return image }
             guard let image = await make(key) else { return nil }
             await store?.store(image, for: key)
             return image
@@ -179,6 +179,14 @@ public actor ThumbnailCache {
 /// Somewhere thumbnails outlast the cache in memory, such as files in the
 /// project package's cache.
 public protocol ThumbnailStore: Sendable {
-    func thumbnail(for key: ThumbnailCache.Key) async -> CGImage?
+    /// The kept thumbnail, or nil if there's none made since `date`, when
+    /// its media's file last changed.
+    func thumbnail(for key: ThumbnailCache.Key, madeSince date: Date?) async -> CGImage?
     func store(_ image: CGImage, for key: ThumbnailCache.Key) async
+}
+
+extension ThumbnailStore {
+    public func thumbnail(for key: ThumbnailCache.Key) async -> CGImage? {
+        await thumbnail(for: key, madeSince: nil)
+    }
 }

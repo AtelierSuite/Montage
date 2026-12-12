@@ -330,7 +330,8 @@ struct XMEMLImportTests {
     @Test func reportsWhatDidntComeAcross() {
         let issues = imported.report.items.map(\.issue)
         #expect(issues.contains(.unsupportedEffect(name: "Lumetri Color")))
-        #expect(issues.contains(.transition(name: "Cross Dissolve")))
+        #expect(!issues.contains(.transition(name: "Cross Dissolve")))
+        #expect(imported.project.transitions.map(\.kind) == [.crossDissolve])
         #expect(issues.contains(.generator(name: "Color")))
         #expect(!issues.contains(.marker(name: "Chapter")))
     }

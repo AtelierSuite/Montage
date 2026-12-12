@@ -30,6 +30,7 @@ struct ClipInspector: View {
                 case .media, .image: EmptyView()
                 }
                 LayerControls(clip: clip)
+                CropControls(clip: clip)
                 ForEach(effects) { effect in
                     EffectSection(
                         editing: EffectEditing(editor: editor, clip: clip, effect: effect),

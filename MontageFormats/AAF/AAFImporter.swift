@@ -31,7 +31,7 @@ struct AAFImporter {
     private var settings = ProjectSettings()
     private var markers: [Marker] = []
     private var clips: [PendingClip] = []
-    private var transitions: [(range: CMTimeRange, lane: Int)] = []
+    private var transitions: [(range: CMTimeRange, lane: Int, kind: ClipTransition.Kind?, name: String)] = []
     /// The media each source mob became, by its ID.
     private var mediaItems: [MobID: MediaItem] = [:]
     private var hasRenderSize = false
@@ -128,7 +128,7 @@ struct AAFImporter {
         }
 
         var project = Project(settings: settings, media: media.items)
-        project.tracks = assembleTracks()
+        (project.tracks, project.transitions) = assembleTracks()
         project.markers = markers.sorted { $0.time < $1.time }
         return ImportedProject(
             project: project, report: report, name: composition.string(AAFProperty.ID.mobName), mediaSources: media.sources
@@ -148,7 +148,7 @@ struct AAFImporter {
         guard let first = clips.map(\.clip.timelineStart).min(), first.isNumeric, first > .zero,
               let hour = Self.timecodeHour(before: first, in: composition) else { return }
         for index in clips.indices { clips[index].clip.timelineStart = clips[index].clip.timelineStart - hour }
-        transitions = transitions.map { (CMTimeRange(start: $0.range.start - hour, duration: $0.range.duration), $0.lane) }
+        transitions = transitions.map { (CMTimeRange(start: $0.range.start - hour, duration: $0.range.duration), $0.lane, $0.kind, $0.name) }
         markers = markers.map { marker in
             var marker = marker
             marker.time = max(.zero, marker.time - hour)
@@ -326,9 +326,11 @@ struct AAFImporter {
                     let (start, overflow) = position.subtractingReportingOverflow(componentLength)
                     guard !overflow else { return }
                     if componentLength > 0, let from = context.timeline(start), let to = context.timeline(position) {
-                        transitions.append((CMTimeRange(start: from, end: to), context.lane))
                         let operation = component.strongReference(AAFProperty.ID.transitionOperationGroup)
-                        report.add(.transition(name: operation.map(operationName) ?? "Video Dissolve"), time: from)
+                        let name = operation.map(operationName) ?? "Video Dissolve"
+                        let kind = context.kind == .video ? ClipTransition.Kind.imported(named: name) : nil
+                        transitions.append((CMTimeRange(start: from, end: to), context.lane, kind, name))
+                        if kind == nil { report.add(.transition(name: name), time: from) }
                     }
                     position = start
                     continue
@@ -884,7 +886,7 @@ struct AAFImporter {
     /// sound isn't in step has its audio detached. A file's channels each
     /// on their own track are one clip, as Montage plays a file's sound
     /// whole.
-    private mutating func assembleTracks() -> [Track] {
+    private mutating func assembleTracks() -> (tracks: [Track], transitions: [ClipTransition]) {
         func inStep(_ a: Clip, _ b: Clip) -> Bool {
             a.mediaID == b.mediaID && a.timelineStart == b.timelineStart && a.duration == b.duration
                 && a.sourceRange.start == b.sourceRange.start
@@ -912,11 +914,17 @@ struct AAFImporter {
         }
 
         var assembler = TimelineAssembler()
-        for transition in transitions { assembler.addTransition(transition.range, lane: transition.lane) }
+        for transition in transitions {
+            if let kind = transition.kind {
+                assembler.addTransition(transition.range, lane: transition.lane, as: kind, name: transition.name)
+            } else {
+                assembler.addTransition(transition.range, lane: transition.lane)
+            }
+        }
         for (index, pending) in clips.enumerated() where !merged.contains(index) {
             assembler.add(pending.clip, kind: pending.kind, lane: pending.lane, name: pending.name)
         }
-        return assembler.tracks(report: &report)
+        return assembler.timeline(report: &report)
     }
 
     // MARK: - Times

@@ -44,11 +44,11 @@ public final class PackageCache: MediaCacheStore, DerivedMediaStore, Sendable {
 
     // MARK: - Thumbnails
 
-    public func thumbnail(for key: ThumbnailCache.Key) async -> CGImage? {
+    public func thumbnail(for key: ThumbnailCache.Key, madeSince date: Date?) async -> CGImage? {
         guard let base = thumbnailURL(for: key) else { return nil }
         for pathExtension in ["jpg", "png"] {
             let url = base.appendingPathExtension(pathExtension)
-            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            guard !url.isOlder(than: date), let source = CGImageSourceCreateWithURL(url as CFURL, nil),
                   let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
             return image
         }
@@ -86,8 +86,8 @@ public final class PackageCache: MediaCacheStore, DerivedMediaStore, Sendable {
 
     // MARK: - Waveforms
 
-    public func waveform(for mediaID: MediaItem.ID) async -> WaveformPeaks? {
-        guard let url = waveformURL(for: mediaID), let data = try? Data(contentsOf: url) else { return nil }
+    public func waveform(for mediaID: MediaItem.ID, madeSince date: Date?) async -> WaveformPeaks? {
+        guard let url = waveformURL(for: mediaID), !url.isOlder(than: date), let data = try? Data(contentsOf: url) else { return nil }
         return WaveformPeaks(encoded: data)
     }
 
