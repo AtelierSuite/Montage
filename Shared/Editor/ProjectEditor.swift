@@ -1,6 +1,11 @@
 import Foundation
 import MontageEngine
 import Observation
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// A project open for editing, shared by every view of it. Each platform's
 /// document makes one, and hears about every change through `onChange` so it
@@ -93,6 +98,7 @@ final class ProjectEditor {
     @ObservationIgnored var settledDerivedMedia: Set<String> = []
 
     @ObservationIgnored private var settingsObserver: (any NSObjectProtocol)?
+    @ObservationIgnored private var activationObserver: (any NSObjectProtocol)?
 
     /// The gesture under way: the project as it was when it began, and the
     /// name of the undo step it makes.
@@ -152,10 +158,22 @@ final class ProjectEditor {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.previewSettingsChanged() }
         }
+        // Media may have been replaced on disk while the app was away.
+        #if os(macOS)
+        let didBecomeActive = NSApplication.didBecomeActiveNotification
+        #else
+        let didBecomeActive = UIApplication.didBecomeActiveNotification
+        #endif
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: didBecomeActive, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { _ = self?.checkMedia() }
+        }
     }
 
     isolated deinit {
         if let settingsObserver { NotificationCenter.default.removeObserver(settingsObserver) }
+        if let activationObserver { NotificationCenter.default.removeObserver(activationObserver) }
     }
 
     /// Makes a change as one undo step, named for the Edit menu. A change

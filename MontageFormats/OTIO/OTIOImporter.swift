@@ -697,7 +697,7 @@ struct OTIOImporter {
             if item.isOnDisabledTrack { disabled.insert(item.clip.id) }
         }
         for dissolve in dissolves {
-            assembler.addTransition(dissolve.range, lane: dissolve.lane, as: .crossDissolve, name: dissolve.name)
+            assembler.addTransition(dissolve.range, lane: dissolve.lane, as: .crossDissolve, name: dissolve.name, trackKind: .video)
         }
         let (tracks, transitions) = assembler.timeline(report: &report)
         self.transitions = transitions

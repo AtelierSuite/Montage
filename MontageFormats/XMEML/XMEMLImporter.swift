@@ -125,14 +125,16 @@ struct XMEMLImporter {
                 let end = frames(item.child("end")?.text, placement.rate) ?? start
                 let range = CMTimeRange(start: placement.timeline(start), end: placement.timeline(end))
                 let name = item.descendant("effect", "name")?.text ?? "Transition"
-                if kind == .video, let transitionKind = ClipTransition.Kind.imported(named: name) {
-                    assembler.addTransition(range, lane: lane, as: transitionKind, name: name)
+                let cut = Self.cut(of: item, start: start, end: end)
+                if kind == .video, Self.isCrossDissolve(item) {
+                    assembler.addTransition(range, lane: lane, as: .crossDissolve, name: name, trackKind: kind,
+                                            cut: placement.timeline(cut))
                 } else {
-                    assembler.addTransition(range, lane: lane)
+                    assembler.addTransition(range, lane: lane, trackKind: kind, cut: placement.timeline(cut))
                     report.add(.transition(name: name), time: range.start)
                 }
                 transitionStart = start
-                transitionCut = Self.cut(of: item, start: start, end: end)
+                transitionCut = cut
             case "clipitem":
                 // The transition the clip ends inside, if it does.
                 let next = track.children[(index + 1)...].prefix { $0.name != "clipitem" }.first { $0.name == "transitionitem" }
@@ -152,6 +154,15 @@ struct XMEMLImporter {
                 break
             }
         }
+    }
+
+    /// Final Cut 7's Cross Dissolve, or a plain dissolve as other apps
+    /// name theirs; fades to and from black aren't between two clips.
+    private static func isCrossDissolve(_ transition: MarkupElement) -> Bool {
+        guard !(transition.child("alignment")?.text.lowercased().hasSuffix("black") ?? false) else { return false }
+        let effect = transition.child("effect")
+        return [effect?.child("effectid")?.text, effect?.child("name")?.text]
+            .contains { ClipTransition.Kind.imported(named: $0) != nil }
     }
 
     private static func isEnabled(_ track: MarkupElement) -> Bool {
@@ -305,12 +316,20 @@ struct XMEMLImporter {
                     clip.effects.append(Effect(.pan(parameters)))
                 }
             case "timeremap":
+                // A constant speed, in percent. The clip's in and out are in
+                // its frames at that speed: its media's, scaled by it.
                 // Played backwards, or along a speed graph, at a speed of 100.
+                guard clip.speed.isNormal, mediaItem.kind != .image else { continue }
                 let isReversed = parameters.contains {
                     $0.child("parameterid")?.text.lowercased() == "reverse" && $0.child("value")?.text.uppercased() == "TRUE"
                 }
                 let isVariable = number("variablespeed").map { $0.value != 0 } ?? false
-                if isReversed || isVariable || number("speed").map({ $0.isAnimated || abs($0.value - 100) > 0.001 }) == true {
+                let speed = number("speed")
+                guard isReversed || isVariable || speed.map({ $0.isAnimated || abs($0.value - 100) > 0.001 }) == true else { continue }
+                if !isReversed, !isVariable, let speed, !speed.isAnimated, let constant = ClipSpeed.imported(rate: speed.value / 100) {
+                    clip.sourceRange.start = constant.mediaDuration(ofTimeline: clip.sourceRange.start)
+                    clip.play(at: constant)
+                } else {
                     report.add(.speedChange, clipName: clipName, time: clip.timelineStart)
                 }
             case "crop":

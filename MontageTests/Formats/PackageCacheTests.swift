@@ -99,6 +99,32 @@ struct PackageCacheTests {
         #expect(!FileManager.default.fileExists(atPath: package.path))
     }
 
+    @Test func throwsAwayTheCacheOfAFileThatChanged() async throws {
+        let package = try makePackage()
+        defer { try? FileManager.default.removeItem(at: package) }
+        let cache = PackageCache(packageURL: package)
+        let id = UUID()
+        let media = URL.temporaryDirectory.appending(path: "PackageCacheTests \(UUID().uuidString).caf")
+        defer { try? FileManager.default.removeItem(at: media) }
+        try Data("one".utf8).write(to: media)
+
+        await cache.store(WaveformPeaks(peaksPerSecond: 100, peaks: [1]), for: id)
+        let original = try #require(MediaFileStamp(fileAt: media))
+        #expect(!cache.checkSource(original, for: id))
+        #expect(!cache.checkSource(original, for: id))
+        #expect(await cache.waveform(for: id) != nil)
+
+        // Re-rendered under the same name.
+        try Data("longer".utf8).write(to: media)
+        let replaced = try #require(MediaFileStamp(fileAt: media))
+        #expect(cache.checkSource(replaced, for: id))
+        #expect(await cache.waveform(for: id) == nil)
+        #expect(!cache.checkSource(replaced, for: id))
+
+        let touched = MediaFileStamp(byteCount: replaced.byteCount, modified: replaced.modified.addingTimeInterval(60))
+        #expect(cache.checkSource(touched, for: id))
+    }
+
     @Test func keepsNothingBeforeThePackageIsSaved() async throws {
         let cache = PackageCache()
         let id = UUID()

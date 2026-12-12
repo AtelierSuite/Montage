@@ -11,7 +11,10 @@ import Foundation
 /// a copy that edits can't change underneath them.
 public struct Project: Equatable, Sendable {
     /// The version of the project format this build writes. Raise it, with a
-    /// migration from the version before, whenever the model changes shape.
+    /// migration from the version before, only when an older build would
+    /// misread the project: a value changing meaning, or a key it needs
+    /// going. New keys, enum values and effect kinds don't need it, as
+    /// older builds read them as their defaults and fallbacks.
     public static let currentFormatVersion = 2
 
     /// The version of the project format the project was saved in.

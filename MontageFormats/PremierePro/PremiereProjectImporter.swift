@@ -226,18 +226,29 @@ struct PremiereProjectImporter {
                 range = range.intersection(window)
                 guard range.duration > .zero else { continue }
             }
-            let displayName = transition.child("DisplayName")?.text ?? transition.child("MatchName")?.text ?? ""
-            let name = displayName.isEmpty ? "Transition" : displayName
-            if kind == .video, let transitionKind = ClipTransition.Kind.imported(named: name) {
-                assembler.addTransition(range, lane: lane, as: transitionKind, name: name)
+            let name = transition.child("DisplayName")?.text ?? transition.child("MatchName")?.text ?? ""
+            // Its alignment is how far into it the cut is.
+            let cut = PremiereProject.ticks(transition.child("Alignment")?.text)
+                .flatMap { start.addingReportingOverflow($0).overflow ? nil : placement.timeline(PremiereProject.time(start + $0)) }
+            if kind == .video, Self.isCrossDissolve(transition) {
+                assembler.addTransition(range, lane: lane, as: .crossDissolve, name: name.isEmpty ? "Cross Dissolve" : name,
+                                        trackKind: kind, cut: cut)
             } else {
-                assembler.addTransition(range, lane: lane)
-                report.add(.transition(name: name), time: range.start)
+                assembler.addTransition(range, lane: lane, trackKind: kind, cut: cut)
+                report.add(.transition(name: name.isEmpty ? "Transition" : name), time: range.start)
             }
         }
         for item in clipItems(of: track) {
             importClip(item, kind: kind, lane: lane, placement: placement, audioItems: audioItems)
         }
+    }
+
+    /// Premiere's Cross Dissolve, by its match name, or by the name it shows.
+    private static func isCrossDissolve(_ transition: MarkupElement) -> Bool {
+        let matchName = transition.child("MatchName")?.text.lowercased() ?? ""
+        let displayName = transition.child("DisplayName")?.text.lowercased() ?? ""
+        return matchName.contains("cross dissolve") || matchName.contains("crossdissolve")
+            || ClipTransition.Kind.imported(named: displayName) != nil
     }
 
     // MARK: - Clips
@@ -322,7 +333,11 @@ struct PremiereProjectImporter {
             report.add(.disabledClip, clipName: item.name, time: timelineStart)
             return
         }
-        if abs(item.speed - 1) > 0.0001 || item.clip?.child("TimeRemapping") != nil {
+        // A constant speed forward plays its media that much faster;
+        // reversed or remapped, it plays at normal speed.
+        let isRemapped = item.clip?.child("TimeRemapping") != nil
+        let constantSpeed = isRemapped ? nil : ClipSpeed.imported(rate: item.speed)
+        if constantSpeed == nil, abs(item.speed - 1) > 0.0001 || isRemapped {
             report.add(.speedChange, clipName: item.name, time: timelineStart)
         }
         let clipRange = CMTimeRange(start: timelineStart, duration: duration)
@@ -355,6 +370,7 @@ struct PremiereProjectImporter {
             sourceRange: CMTimeRange(start: mediaItem.kind == .image ? .zero : sourceIn, duration: duration),
             timelineStart: timelineStart
         )
+        if let constantSpeed, mediaItem.kind != .image { clip.play(at: constantSpeed) }
         var settingsFrom = [components]
 
         if kind == .video, mediaItem.kind != .audio {

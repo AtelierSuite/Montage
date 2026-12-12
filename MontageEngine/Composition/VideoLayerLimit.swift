@@ -23,6 +23,17 @@ public enum VideoLayerLimit {
         #endif
     }
 
+    /// The most layers an export shows at once: more than preview, as it
+    /// doesn't have to keep up with playback or leave decoders for the
+    /// timeline.
+    public static var export: Int {
+        #if os(macOS)
+        32
+        #else
+        12
+        #endif
+    }
+
     /// The clips on the project's visible video tracks that would make more
     /// than `limit` layers show at once. Lower tracks win: a clip is held back
     /// where, anywhere along it, `limit` clips on the tracks under it already

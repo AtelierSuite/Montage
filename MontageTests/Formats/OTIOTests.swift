@@ -344,6 +344,11 @@ struct OTIOExportTests {
         let clips = imported.project.tracks[0].clips
         #expect(clips.map(\.timelineRange) == [first.timelineRange, second.timelineRange])
         #expect(clips.map(\.sourceRange) == [first.sourceRange, second.sourceRange])
+        // And the dissolve with them, as it was.
+        let dissolve = try #require(imported.project.transitions.first)
+        #expect(dissolve.outgoingClipID == clips[0].id && dissolve.incomingClipID == clips[1].id)
+        #expect(dissolve.beforeCut == seconds(1, 2) && dissolve.afterCut == seconds(1, 2))
+        #expect(imported.report.isEmpty)
     }
 
     @Test func roundTripsTrackNames() throws {

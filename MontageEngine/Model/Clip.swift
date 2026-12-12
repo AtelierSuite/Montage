@@ -173,3 +173,13 @@ public struct ClipTransform: Equatable, Sendable, Codable {
 
     public init() {}
 }
+
+extension ClipTransform {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        position = try container.decode(.position, or: position)
+        scale = try container.decode(.scale, or: scale)
+        rotation = try container.decode(.rotation, or: rotation)
+    }
+}

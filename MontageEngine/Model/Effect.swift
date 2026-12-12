@@ -55,22 +55,32 @@ public struct Effect: Identifiable, Equatable, Sendable, Codable {
 // each effect plainly and a new kind's parameters can come and go freely.
 extension Effect.Kind: Codable {
     private enum CodingKeys: String, CodingKey {
-        case type, parameters
+        case type, parameters, isVideo
     }
 
     private enum KindType: String, Codable {
         case colorCorrection, mosaic, gain, pan, equalizer, delay, reverb, unsupported
     }
 
+    /// The `UnsupportedEffect.format` of a kind of effect from a later build.
+    static let laterBuildFormat = "montage"
+
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let type = try container.decode(String.self, forKey: .type)
-        guard let kind = KindType(rawValue: type) else {
-            // A kind from a later build: kept, doing nothing.
-            self = .unsupported(UnsupportedEffect(format: "montage", identifier: type, name: type, isVideo: true))
+        guard let kindType = KindType(rawValue: type) else {
+            // Kept as it was, to be written back for the build that knows it.
+            let parameters = try container.decodeIfPresent(JSONValue.self, forKey: .parameters)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            let original = try parameters.flatMap { String(data: try encoder.encode($0), encoding: .utf8) }
+            self = .unsupported(UnsupportedEffect(
+                format: Self.laterBuildFormat, identifier: type, name: type,
+                isVideo: try container.decode(.isVideo, or: true), original: original
+            ))
             return
         }
-        switch kind {
+        switch kindType {
         case .colorCorrection: self = .colorCorrection(try container.decode(ColorCorrection.self, forKey: .parameters))
         case .mosaic: self = .mosaic(try container.decode(Mosaic.self, forKey: .parameters))
         case .gain: self = .gain(try container.decode(Gain.self, forKey: .parameters))
@@ -84,6 +94,8 @@ extension Effect.Kind: Codable {
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
+        // So a build that doesn't know the kind still files it rightly.
+        try container.encode(isVideo, forKey: .isVideo)
         switch self {
         case .colorCorrection(let parameters):
             try container.encode(KindType.colorCorrection, forKey: .type)
@@ -106,6 +118,11 @@ extension Effect.Kind: Codable {
         case .reverb(let parameters):
             try container.encode(KindType.reverb, forKey: .type)
             try container.encode(parameters, forKey: .parameters)
+        case .unsupported(let effect) where effect.format == Self.laterBuildFormat:
+            try container.encode(effect.identifier, forKey: .type)
+            if let original = effect.original?.data(using: .utf8) {
+                try container.encode(try JSONDecoder().decode(JSONValue.self, from: original), forKey: .parameters)
+            }
         case .unsupported(let parameters):
             try container.encode(KindType.unsupported, forKey: .type)
             try container.encode(parameters, forKey: .parameters)
@@ -174,4 +191,57 @@ public struct Reverb: Equatable, Sendable, Codable {
     public var mix = Animatable(0.25)
 
     public init() {}
+}
+
+extension Gain {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        decibels = try container.decode(.decibels, or: decibels)
+    }
+}
+
+extension Pan {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        position = try container.decode(.position, or: position)
+    }
+}
+
+extension Equalizer {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        bands = try container.decode(.bands, or: bands)
+    }
+}
+
+extension Equalizer.Band {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(frequency: 1000)
+        frequency = try container.decode(.frequency, or: frequency)
+        gain = try container.decode(.gain, or: gain)
+        bandwidth = try container.decode(.bandwidth, or: bandwidth)
+    }
+}
+
+extension Delay {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        time = try container.decode(.time, or: time)
+        feedback = try container.decode(.feedback, or: feedback)
+        mix = try container.decode(.mix, or: mix)
+    }
+}
+
+extension Reverb {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        room = try container.decode(.room, or: room)
+        mix = try container.decode(.mix, or: mix)
+    }
 }

@@ -95,7 +95,17 @@ final class ProjectDocument: NSDocument {
 
     override nonisolated func read(from fileWrapper: FileWrapper, ofType typeName: String) throws {
         let project = try ProjectPackage.read(fileWrapper)
-        MainActor.assumeIsolated { editor.replace(with: project) }
+        // Media removed in an earlier session is out of undo's reach now, so
+        // its files are taken out of the package by the next save.
+        let unused = Set(ProjectPackage.unusedMediaPaths(in: fileWrapper, for: project))
+        media.discardableMediaPaths = unused
+        MainActor.assumeIsolated {
+            editor.replace(with: project)
+            if !unused.isEmpty {
+                // After reading, which leaves the document unchanged.
+                DispatchQueue.main.async { [weak self] in self?.updateChangeCount(.changeDone) }
+            }
+        }
     }
 
     override nonisolated func fileWrapper(ofType typeName: String) throws -> FileWrapper {

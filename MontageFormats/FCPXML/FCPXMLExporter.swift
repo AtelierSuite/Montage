@@ -11,7 +11,8 @@ import MontageEngine
 /// project. Every other track's clips are connected to it: video tracks on
 /// lanes above, in order, and audio tracks on lanes below. Each connected
 /// clip hangs off the storyline element it starts over, as do the
-/// project's markers.
+/// project's markers. Connected clips joined by dissolves go together in a
+/// connected storyline, with the dissolves between them.
 ///
 /// Times go onto the project's frames, as Final Cut expects cuts to.
 struct FCPXMLExporter {
@@ -51,22 +52,52 @@ struct FCPXMLExporter {
             spine.append(.gap(CMTimeRange(start: cursor, end: max(duration, cursor))))
         }
 
-        var elements = spine.map { element(for: $0, lane: nil, resources: &resources) }
+        var elements = spine.map { element(for: $0, track: primary, resources: &resources) }
         let connected = videoTracks.dropFirst().enumerated().map { ($0.element, $0.offset + 1) }
             + audioTracks.enumerated().map { ($0.element, -($0.offset + 1)) }
         for (track, lane) in connected {
+            let dissolves = project.placedTransitions(on: track)
             // A connected clip can't be a gap, so what goes out as gaps is
             // left out instead.
+            var runs: [[(clip: Clip, range: CMTimeRange)]] = []
             for clip in track.clips where !Self.isLeftOut(clip) {
                 let range = conformed(clip.timelineRange)
-                guard range.duration > .zero,
-                      let index = spine.firstIndex(where: { $0.range.containsTime(range.start) }) else { continue }
-                let parentStart = localStart(of: spine[index])
-                let offset = parentStart + (range.start - spine[index].range.start)
-                var child = clipElement(clip, range: range, lane: lane, resources: &resources)
-                child.attributes.removeAll { $0.name == "offset" }
-                child.attributes.insert(("offset", InterchangeTime.string(offset)), at: 0)
-                elements[index].insertAnchored(child)
+                guard range.duration > .zero else { continue }
+                if let last = runs.last?.last, last.range.end == range.start,
+                   dissolves.contains(where: { $0.outgoing.id == last.clip.id && $0.incoming.id == clip.id }) {
+                    runs[runs.count - 1].append((clip, range))
+                } else {
+                    runs.append([(clip, range)])
+                }
+            }
+            for run in runs {
+                let first = run[0].range.start
+                guard let index = spine.firstIndex(where: { $0.range.containsTime(first) }) else { continue }
+                let offset = localStart(of: spine[index]) + (first - spine[index].range.start)
+                let local: (CMTime) -> CMTime = { offset + ($0 - first) }
+                if run.count == 1 {
+                    var child = clipElement(run[0].clip, range: run[0].range, lane: lane, track: track, resources: &resources)
+                    child.setOffset(offset)
+                    elements[index].insertAnchored(child)
+                    continue
+                }
+                // A connected storyline, timed in the time it hangs off.
+                var children: [MarkupElement] = []
+                for (position, item) in run.enumerated() {
+                    var child = clipElement(item.clip, range: item.range, lane: nil, track: track, resources: &resources)
+                    child.setOffset(local(item.range.start))
+                    children.append(child)
+                    guard position + 1 < run.count, let dissolve = dissolves.first(where: {
+                        $0.outgoing.id == item.clip.id && $0.incoming.id == run[position + 1].clip.id
+                    }) else { continue }
+                    if let transition = transitionElement(dissolve, from: item.range, to: run[position + 1].range,
+                                                          local: local, resources: &resources) {
+                        children.append(transition)
+                    }
+                }
+                elements[index].insertAnchored(MarkupElement("spine", [
+                    ("lane", String(lane)), ("offset", InterchangeTime.string(offset)),
+                ], children: children))
             }
         }
         // Final Cut's markers belong to clips, so the timeline's go on the
@@ -92,16 +123,10 @@ struct FCPXMLExporter {
             guard index + 1 < spine.count, case .clip(let outgoing, let range) = spine[index],
                   case .clip(let incoming, let next) = spine[index + 1], range.end == next.start,
                   !Self.isLeftOut(outgoing), !Self.isLeftOut(incoming),
-                  let dissolve = dissolves.first(where: { $0.outgoing.id == outgoing.id && $0.incoming.id == incoming.id })
+                  let dissolve = dissolves.first(where: { $0.outgoing.id == outgoing.id && $0.incoming.id == incoming.id }),
+                  let transition = transitionElement(dissolve, from: range, to: next, local: { $0 }, resources: &resources)
             else { continue }
-            let start = max(conform(range.end - dissolve.beforeCut), range.start)
-            let end = min(conform(range.end + dissolve.afterCut), next.end)
-            guard end > start else { continue }
-            let ref = resources.add(effect: "Cross Dissolve", uid: FCPXMLImporter.crossDissolveUID)
-            storyline.append(MarkupElement("transition", [
-                ("name", "Cross Dissolve"), ("offset", InterchangeTime.string(start)),
-                ("duration", InterchangeTime.string(end - start)),
-            ], children: [MarkupElement("filter-video", [("ref", ref), ("name", "Cross Dissolve")])]))
+            storyline.append(transition)
         }
 
         let sequence = MarkupElement("sequence", [
@@ -122,6 +147,22 @@ struct FCPXMLExporter {
 
     // MARK: - Storyline
 
+    /// A dissolve laid over the cut between two clips that meet, timed by
+    /// `local` in the storyline it's in; nil if it's too short to show.
+    private func transitionElement(
+        _ dissolve: PlacedTransition, from range: CMTimeRange, to next: CMTimeRange,
+        local: (CMTime) -> CMTime, resources: inout Resources
+    ) -> MarkupElement? {
+        let start = max(conform(range.end - dissolve.beforeCut), range.start)
+        let end = min(conform(range.end + dissolve.afterCut), next.end)
+        guard end > start else { return nil }
+        let ref = resources.add(effect: "Cross Dissolve", uid: FCPXMLImporter.crossDissolveUID)
+        return MarkupElement("transition", [
+            ("name", "Cross Dissolve"), ("offset", InterchangeTime.string(local(start))),
+            ("duration", InterchangeTime.string(end - start)),
+        ], children: [MarkupElement("filter-video", [("ref", ref), ("name", "Cross Dissolve")])])
+    }
+
     private enum SpineElement {
         case gap(CMTimeRange)
         case clip(Clip, CMTimeRange)
@@ -141,7 +182,7 @@ struct FCPXMLExporter {
         return conform(clip.sourceRange.start)
     }
 
-    private func element(for spineElement: SpineElement, lane: Int?, resources: inout Resources) -> MarkupElement {
+    private func element(for spineElement: SpineElement, track: Track?, resources: inout Resources) -> MarkupElement {
         switch spineElement {
         case .gap(let range):
             return MarkupElement("gap", [
@@ -149,7 +190,7 @@ struct FCPXMLExporter {
                 ("duration", InterchangeTime.string(range.duration)),
             ])
         case .clip(let clip, let range):
-            return clipElement(clip, range: range, lane: lane, resources: &resources)
+            return clipElement(clip, range: range, lane: nil, track: track, resources: &resources)
         }
     }
 
@@ -166,10 +207,15 @@ struct FCPXMLExporter {
     }
 
     /// A clip, as an asset clip, a video element for a still image, or a
-    /// title for text. What `isLeftOut` goes out as a gap.
-    private func clipElement(_ clip: Clip, range: CMTimeRange, lane: Int?, resources: inout Resources) -> MarkupElement {
+    /// title for text. What `isLeftOut` goes out as a gap. A hidden track's
+    /// pictures are turned off, keeping only their sound, and a muted
+    /// track's sound is silenced.
+    private func clipElement(_ clip: Clip, range: CMTimeRange, lane: Int?, track: Track?, resources: inout Resources) -> MarkupElement {
+        let isHidden = track?.isHidden ?? false, isMuted = track?.isMuted ?? false
         if case .text(let text) = clip.content, !Self.isLeftOut(clip) {
-            return titleElement(clip, text: text, range: range, lane: lane, resources: &resources)
+            var title = titleElement(clip, text: text, range: range, lane: lane, resources: &resources)
+            if isHidden { title.attributes.append(("enabled", "0")) }
+            return title
         }
         guard let item = project.mediaItem(id: clip.mediaID) else {
             return MarkupElement("gap", [("offset", InterchangeTime.string(range.start)),
@@ -178,21 +224,31 @@ struct FCPXMLExporter {
         let asset = resources.add(asset: item, url: url(for: item), extent: usedExtent(of: item), settings: project.settings)
         let start = item.kind == .image ? .zero : conform(clip.sourceRange.start)
         let isImage = item.kind == .image
-        let isAudioTrack = lane.map { $0 < 0 } ?? false
+        let isAudioTrack = track?.kind == .audio
         var sourceEnable: String?
+        var isEnabled = true
         if !isImage && item.kind != .audio {
-            if isAudioTrack { sourceEnable = "audio" } else if clip.isAudioDetached && item.metadata.hasAudio { sourceEnable = "video" }
+            if isAudioTrack {
+                sourceEnable = "audio"
+            } else if isHidden {
+                if clip.isAudioDetached || !item.metadata.hasAudio { isEnabled = false } else { sourceEnable = "audio" }
+            } else if clip.isAudioDetached && item.metadata.hasAudio {
+                sourceEnable = "video"
+            }
+        } else if isImage && isHidden {
+            isEnabled = false
         }
 
         var attributes: [(String, String?)] = [
             ("ref", asset), ("offset", InterchangeTime.string(range.start)), ("name", (item.name as NSString).deletingPathExtension),
             ("start", InterchangeTime.string(start)), ("duration", InterchangeTime.string(range.duration)),
-            ("lane", lane.map(String.init)), ("enabled", isOnTurnedOffTrack(clip) ? "0" : nil),
+            ("lane", lane.map(String.init)),
         ]
         if !isImage {
             attributes.append(("srcEnable", sourceEnable))
             attributes.append(("tcFormat", "NDF"))
         }
+        if !isEnabled { attributes.append(("enabled", "0")) }
 
         // Keyframes are timed in the element's local time, from `start`.
         let local: (CMTime) -> CMTime = { start + $0 }
@@ -208,16 +264,15 @@ struct FCPXMLExporter {
                                          ("interp", "linear")]),
             ]))
         }
-        if !isAudioTrack && item.kind != .audio {
-            // Final Cut has no stretch; a fitted picture is its default.
+        if !isAudioTrack && item.kind != .audio && sourceEnable != "audio" {
             if clip.fit == .fill { children.append(MarkupElement("adjust-conform", [("type", "fill")])) }
-            if let transform = transformElement(clip.transform, local: local) { children.append(transform) }
-            if clip.opacity.isAnimated || clip.opacity.value != 1 {
-                children.append(MarkupElement("adjust-blend", [("amount", Self.decimal(clip.opacity.value))],
-                                              children: param("amount", clip.opacity, local: local) { Self.decimal($0) }))
-            }
+            let stretch = clip.fit == .stretch ? stretchFactors(of: item) : nil
+            if let transform = transformElement(clip.transform, stretch: stretch, local: local) { children.append(transform) }
+            if let blend = blendElement(clip, local: local) { children.append(blend) }
         }
-        if !isImage && sourceEnable != "video" {
+        if !isImage && sourceEnable != "video" && isMuted {
+            children.append(MarkupElement("adjust-volume", [("amount", Self.decibels(0))]))
+        } else if !isImage && sourceEnable != "video" {
             let gain = clip.effects.lazy.filter(\.isEnabled).compactMap { effect -> Double? in
                 if case .gain(let gain) = effect.kind { gain.decibels.value } else { nil }
             }.reduce(0, +)
@@ -240,12 +295,6 @@ struct FCPXMLExporter {
         return MarkupElement(isImage ? "video" : "asset-clip", attributes, children: children)
     }
 
-    /// Whether the clip is on a hidden video track or a muted audio one,
-    /// which Final Cut has as clips turned off.
-    private func isOnTurnedOffTrack(_ clip: Clip) -> Bool {
-        project.tracks.contains { ($0.isHidden || $0.isMuted) && $0.clips.contains { $0.id == clip.id } }
-    }
-
     /// A text clip as an instance of Final Cut's Basic Title, with its words,
     /// their formatting, its transform, opacity and video effects, and
     /// Montage's own text in its metadata.
@@ -256,17 +305,13 @@ struct FCPXMLExporter {
         let attributes: [(String, String?)] = [
             ("ref", effect), ("offset", InterchangeTime.string(range.start)), ("name", name), ("start", "0s"),
             ("duration", InterchangeTime.string(range.duration)), ("lane", lane.map(String.init)),
-            ("enabled", isOnTurnedOffTrack(clip) ? "0" : nil),
         ]
         // A title's local time starts at zero, as its keyframes do.
         let local: (CMTime) -> CMTime = { $0 }
         var children = [words.text]
         children += words.definitions
         if let transform = transformElement(clip.transform, local: local) { children.append(transform) }
-        if clip.opacity.isAnimated || clip.opacity.value != 1 {
-            children.append(MarkupElement("adjust-blend", [("amount", Self.decimal(clip.opacity.value))],
-                                          children: param("amount", clip.opacity, local: local) { Self.decimal($0) }))
-        }
+        if let blend = blendElement(clip, local: local) { children.append(blend) }
         children.append(MarkupElement(Self.anchorMarker))
         children += clip.effects.filter(\.kind.isVideo).compactMap { filterElement(for: $0, local: local, resources: &resources) }
         if let metadata = FCPXMLTitles.metadata(for: text) { children.append(metadata) }
@@ -277,14 +322,37 @@ struct FCPXMLExporter {
     /// they're in.
     static let anchorMarker = "montage-anchors"
 
-    private func transformElement(_ transform: ClipTransform, local: @escaping (CMTime) -> CMTime) -> MarkupElement? {
-        guard transform != ClipTransform() else { return nil }
+    /// The clip's opacity and blend mode, by the names `BlendMode` gives
+    /// them, as Final Cut's are; nil if they're as a clip's start.
+    private func blendElement(_ clip: Clip, local: @escaping (CMTime) -> CMTime) -> MarkupElement? {
+        guard clip.opacity.isAnimated || clip.opacity.value != 1 || clip.blendMode != .normal else { return nil }
+        return MarkupElement("adjust-blend", [
+            ("amount", Self.decimal(clip.opacity.value)), ("mode", clip.blendMode == .normal ? nil : clip.blendMode.rawValue),
+        ], children: param("amount", clip.opacity, local: local) { Self.decimal($0) })
+    }
+
+    /// How much more a stretched picture is scaled across and down than one
+    /// fitted to the frame, which is how Final Cut stretches one; nil when
+    /// the media's size isn't known.
+    private func stretchFactors(of item: MediaItem) -> CGSize? {
+        let media = item.metadata.presentationSize, frame = project.settings.renderSize
+        guard media.width > 0, media.height > 0, frame.width > 0, frame.height > 0 else { return nil }
+        let across = frame.width / media.width, down = frame.height / media.height
+        let fit = min(across, down)
+        return CGSize(width: across / fit, height: down / fit)
+    }
+
+    private func transformElement(
+        _ transform: ClipTransform, stretch: CGSize? = nil, local: @escaping (CMTime) -> CMTime
+    ) -> MarkupElement? {
+        guard transform != ClipTransform() || (stretch.map { $0 != CGSize(width: 1, height: 1) } ?? false) else { return nil }
         let size = project.settings.renderSize
         let aspect = size.height > 0 ? size.width / size.height : 16 / 9
         func position(_ point: CGPoint) -> String {
             "\(Self.decimal((point.x - 0.5) * 100 * aspect)) \(Self.decimal((0.5 - point.y) * 100))"
         }
-        let scale: (Double) -> String = { "\(Self.decimal($0)) \(Self.decimal($0))" }
+        let factors = stretch ?? CGSize(width: 1, height: 1)
+        let scale: (Double) -> String = { "\(Self.decimal($0 * factors.width)) \(Self.decimal($0 * factors.height))" }
         let rotation: (Double) -> String = { Self.decimal($0 == 0 ? 0 : -$0) }
         return MarkupElement("adjust-transform", [
             ("position", position(transform.position.value)), ("scale", scale(transform.scale.value)),
@@ -523,6 +591,13 @@ extension MarkupElement {
         } else {
             children.append(child)
         }
+    }
+
+    /// Sets where an element starts in the storyline it's in, first among
+    /// its attributes.
+    mutating func setOffset(_ offset: CMTime) {
+        attributes.removeAll { $0.name == "offset" }
+        attributes.insert(("offset", InterchangeTime.string(offset)), at: 0)
     }
 
     /// Takes out the place kept for connected clips, here and below.

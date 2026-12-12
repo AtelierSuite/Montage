@@ -319,3 +319,33 @@ public struct TextStyle: Equatable, Sendable, Codable {
         return style
     }
 }
+
+extension TextBackground {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        isEnabled = try container.decode(.isEnabled, or: isEnabled)
+        color = try container.decode(.color, or: color)
+        padding = try container.decode(.padding, or: padding)
+        cornerRadius = try container.decode(.cornerRadius, or: cornerRadius)
+    }
+}
+
+extension TextStyle {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        fontFamily = try container.decode(.fontFamily, or: fontFamily)
+        fontSize = try container.decode(.fontSize, or: fontSize)
+        weight = try container.decode(.weight, or: weight)
+        isItalic = try container.decode(.isItalic, or: isItalic)
+        fill = try container.decode(.fill, or: fill)
+        alignment = try container.decode(.alignment, or: alignment)
+        lineSpacing = try container.decode(.lineSpacing, or: lineSpacing)
+        letterSpacing = try container.decode(.letterSpacing, or: letterSpacing)
+        outline = try container.decode(.outline, or: outline)
+        shadow = try container.decode(.shadow, or: shadow)
+        background = try container.decode(.background, or: background)
+        wrapWidth = try container.decode(.wrapWidth, or: wrapWidth)
+    }
+}

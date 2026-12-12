@@ -54,6 +54,22 @@ public struct CompositionBuilder: Sendable {
         self.snapshot = snapshot
     }
 
+    /// A builder for exporting: the originals, and as many layers as an
+    /// export can show.
+    public static func forExport(project: Project, mediaResolver: MediaResolver) -> CompositionBuilder {
+        var builder = CompositionBuilder(project: project, mediaResolver: mediaResolver)
+        builder.maximumVideoLayers = VideoLayerLimit.export
+        return builder
+    }
+
+    /// The clips an export of the project would leave out, and why, found
+    /// before it starts.
+    public static func clipsLeftOutOfExport(of project: Project, mediaResolver: MediaResolver) async throws -> [SkippedClip] {
+        var builder = forExport(project: project, mediaResolver: mediaResolver)
+        builder.usesGPU = false
+        return try await builder.build().skippedClips
+    }
+
     /// How long a clip's sound keeps going after the clip ends, such as a
     /// reverb or delay ringing out, so the composition can leave room for it.
     ///

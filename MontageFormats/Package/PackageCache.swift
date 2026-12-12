@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 ///     ├── Thumbnails/<media ID>/220x124.jpg          the library's pictures
 ///     ├── Thumbnails/<media ID>/h60/2000.jpg         timeline frames, by height, then milliseconds
 ///     ├── Waveforms/<media ID>.peaks                 `WaveformPeaks.encoded()`
+///     ├── Sources/<media ID>.json                    the `MediaFileStamp` it was all made from
 ///     ├── Stereo/<media ID>-<source>.m4a             mono media's sound on both channels
 ///     └── Proxies/<media ID>-<source>.mov            large video, smaller, for preview
 ///
@@ -24,6 +25,7 @@ import UniformTypeIdentifiers
 public final class PackageCache: MediaCacheStore, DerivedMediaStore, Sendable {
     static let thumbnailsDirectoryName = "Thumbnails"
     static let waveformsDirectoryName = "Waveforms"
+    static let sourcesDirectoryName = "Sources"
 
     private let location: Mutex<URL?>
 
@@ -139,6 +141,25 @@ public final class PackageCache: MediaCacheStore, DerivedMediaStore, Sendable {
         }
     }
 
+    // MARK: - Sources
+
+    private func sourceURL(for mediaID: MediaItem.ID) -> URL? {
+        cacheDirectory?.appending(path: Self.sourcesDirectoryName, directoryHint: .isDirectory)
+            .appending(path: "\(mediaID.uuidString).json", directoryHint: .notDirectory)
+    }
+
+    public func checkSource(_ stamp: MediaFileStamp, for mediaID: MediaItem.ID) -> Bool {
+        guard let url = sourceURL(for: mediaID) else { return false }
+        let recorded = (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(MediaFileStamp.self, from: $0) }
+        guard recorded != stamp else { return false }
+        // Nothing recorded, as in a cache made before stamps were: taken
+        // as made from the file as it is.
+        let stale = recorded != nil
+        if stale { removeCache(for: mediaID) }
+        if let data = try? JSONEncoder().encode(stamp) { write(data, to: url) }
+        return stale
+    }
+
     // MARK: - Clearing
 
     /// Throws away everything made from a media item, such as when it's
@@ -146,6 +167,7 @@ public final class PackageCache: MediaCacheStore, DerivedMediaStore, Sendable {
     public func removeCache(for mediaID: MediaItem.ID) {
         if let folder = thumbnailsDirectory(for: mediaID) { try? FileManager.default.removeItem(at: folder) }
         if let url = waveformURL(for: mediaID) { try? FileManager.default.removeItem(at: url) }
+        if let url = sourceURL(for: mediaID) { try? FileManager.default.removeItem(at: url) }
         removeCopies(for: mediaID)
     }
 

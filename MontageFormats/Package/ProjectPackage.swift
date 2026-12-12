@@ -65,7 +65,8 @@ public enum ProjectPackage {
     /// still uses is added: an import that was undone isn't saved.
     ///
     /// Media the project no longer uses stays in the package, so that undoing
-    /// its removal still finds it, unless `removingUnusedMedia` is set.
+    /// its removal still finds it, unless `removingUnusedMedia` is set or it
+    /// is one of `media`'s `discardableMediaPaths`.
     public static func fileWrapper(
         for project: Project, existing: FileWrapper?, media: PackageMediaStore? = nil,
         removingUnusedMedia: Bool = false
@@ -89,6 +90,8 @@ public enum ProjectPackage {
         try addStagedMedia(for: project, from: media, to: package)
         if removingUnusedMedia {
             removeUnusedMedia(from: package, for: project)
+        } else if let discardable = media?.discardableMediaPaths, !discardable.isEmpty {
+            removeUnusedMedia(from: package, for: project, among: discardable)
         }
         addCache(to: package, packageURL: media?.packageURL)
         return package
@@ -232,8 +235,10 @@ public enum ProjectPackage {
     /// Takes the files no media item points at out of a package, so the next
     /// time it's written they're gone. Returns their paths.
     @discardableResult
-    public static func removeUnusedMedia(from package: FileWrapper, for project: Project) -> [String] {
-        let unused = unusedMediaPaths(in: package, for: project)
+    public static func removeUnusedMedia(
+        from package: FileWrapper, for project: Project, among candidates: Set<String>? = nil
+    ) -> [String] {
+        let unused = unusedMediaPaths(in: package, for: project).filter { candidates?.contains($0) ?? true }
         guard let directory = package.fileWrappers?[mediaDirectoryName] else { return [] }
         for path in unused {
             if let name = fileName(inMediaPath: path), let file = directory.fileWrappers?[name] {

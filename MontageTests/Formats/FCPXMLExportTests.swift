@@ -330,6 +330,102 @@ struct FCPXMLExportTests {
         #expect(back.project.tracks.first?.clips.map(\.timelineRange) == clips.map(\.timelineRange))
     }
 
+    /// A clip on the primary storyline, and two overlay clips over it
+    /// joined by a dissolve.
+    private func overlayDissolveProject() -> Project {
+        let media = video("IMG_1805.MOV"), overlay = video("IMG_1813.MOV")
+        let base = Clip(mediaID: media.id, sourceRange: CMTimeRange(start: .zero, duration: seconds(6)))
+        let first = Clip(mediaID: overlay.id, sourceRange: CMTimeRange(start: .zero, duration: seconds(2)), timelineStart: seconds(1))
+        let second = Clip(mediaID: overlay.id, sourceRange: CMTimeRange(start: seconds(5), duration: seconds(2)), timelineStart: seconds(3))
+        var project = Project(
+            settings: ProjectSettings(renderSize: CGSize(width: 1920, height: 1080), frameDuration: seconds(1, 30)),
+            media: [media, overlay], tracks: [Track(kind: .video, clips: [base]), Track(kind: .video, clips: [first, second])]
+        )
+        project.transitions = [ClipTransition(from: first.id, to: second.id, duration: seconds(1))]
+        return project
+    }
+
+    @Test func laysADissolveBetweenConnectedClipsInAStorylineOfTheirOwn() throws {
+        let project = overlayDissolveProject()
+        let root = try MarkupElement.parse(export(project))
+        let connected = try #require(root.allDescendants.first { $0.name == "spine" && $0["lane"] == "1" })
+        #expect(connected["offset"] == "1s")
+        #expect(connected.children.map(\.name) == ["asset-clip", "transition", "asset-clip"])
+        #expect(connected.children.map { $0["offset"] } == ["1s", "5/2s", "3s"])
+        #expect(connected.children.allSatisfy { $0["lane"] == nil })
+
+        let back = try ProjectInterchange.read(export(project))
+        #expect(back.report.isEmpty, "\(back.report.items.map(\.issue))")
+        let placed = try #require(back.project.placedTransitions().first)
+        #expect(placed.trackIndex == 1)
+        #expect(placed.transition.beforeCut == seconds(1, 2) && placed.transition.afterCut == seconds(1, 2))
+        #expect(back.project.tracks[1].clips.map(\.timelineRange) == project.tracks[1].clips.map(\.timelineRange))
+    }
+
+    @Test func roundTripsBlendModesAndFrameFits() throws {
+        var project = overlayDissolveProject()
+        project.transitions = []
+        let wide = MediaItem(name: "Wide.mov", kind: .video, location: .package(path: "Media/Wide.mov"), metadata: MediaMetadata(
+            duration: seconds(20), naturalSize: CGSize(width: 1440, height: 1080), nominalFrameRate: 30
+        ))
+        project.media.append(wide)
+        var stretched = Clip(mediaID: wide.id, sourceRange: CMTimeRange(start: .zero, duration: seconds(1)), timelineStart: seconds(5))
+        stretched.fit = .stretch
+        stretched.transform.scale = Animatable(0.5)
+        project.tracks[1].insert(stretched)
+        let ids = project.tracks[1].clips.map(\.id)
+        project.tracks[1].update(ids[0]) { $0.blendMode = .multiply }
+        project.tracks[1].update(ids[1]) {
+            $0.blendMode = .colorDodge
+            $0.opacity = Animatable(0.5)
+            $0.fit = .fill
+        }
+
+        let root = try MarkupElement.parse(export(project))
+        let blends = root.allDescendants.filter { $0.name == "adjust-blend" }
+        #expect(blends.map { $0["mode"] } == ["multiply", "colorDodge"])
+        #expect(root.allDescendants.filter { $0.name == "adjust-conform" }.map { $0["type"] } == ["fill"])
+        #expect(root.allDescendants.compactMap { $0.name == "adjust-transform" ? $0["scale"] : nil } == ["0.666667 0.5"])
+
+        let back = try ProjectInterchange.read(export(project))
+        #expect(back.report.isEmpty, "\(back.report.items.map(\.issue))")
+        let clips = back.project.tracks[1].clips
+        #expect(clips.map(\.blendMode) == [.multiply, .colorDodge, .normal])
+        #expect(clips.map(\.fit) == [.fit, .fill, .stretch])
+        #expect(abs(clips[2].transform.scale.value - 0.5) < 0.0001)
+        #expect(clips[1].opacity.value == 0.5)
+        #expect(clips[1].transform.scale.value == 1)
+    }
+
+    @Test func readsFinalCutsOtherNamesForBlendModes() {
+        #expect(FCPXMLImporter.blendMode("Color Dodge") == .colorDodge)
+        #expect(FCPXMLImporter.blendMode("12 (Multiply)") == .multiply)
+        #expect(FCPXMLImporter.blendMode("Linear Dodge") == .add)
+        #expect(FCPXMLImporter.blendMode("stencilAlpha") == nil)
+    }
+
+    @Test func turnsOffHiddenTracksAndSilencesMutedOnes() throws {
+        var project = overlayDissolveProject()
+        project.transitions = []
+        project.tracks[1].isHidden = true
+        let sound = video("IMG_1841.MOV")
+        project.media.append(sound)
+        project.tracks.append(Track(kind: .audio, clips: [Clip(mediaID: sound.id, sourceRange: CMTimeRange(start: .zero, duration: seconds(2)))], isMuted: true))
+        var detached = project.tracks[1].clips[1]
+        detached.isAudioDetached = true
+        project.tracks[1].update(detached.id) { $0 = detached }
+
+        let root = try MarkupElement.parse(export(project))
+        let clips = root.allDescendants.filter { $0.name == "asset-clip" }
+        let hidden = clips.filter { $0["lane"] == "1" }
+        // Its sound still plays; with its sound detached, nothing of it does.
+        #expect(hidden.map { $0["srcEnable"] } == ["audio", nil])
+        #expect(hidden.map { $0["enabled"] } == [nil, "0"])
+        #expect(hidden[0].child("adjust-transform") == nil)
+        let muted = try #require(clips.first { $0["lane"] == "-1" })
+        #expect(muted.child("adjust-volume")?["amount"] == "-96dB")
+    }
+
     @Test func foldsGainIntoTheVolume() throws {
         var project = sampleProject()
         project.tracks[3].update(project.tracks[3].clips[0].id) { clip in
@@ -401,9 +497,17 @@ struct FCPXMLExportTests {
         let clips = dissolving.tracks[0].clips
         dissolving.transitions = [ClipTransition(from: clips[0].id, to: clips[1].id, duration: seconds(1))]
         try export(dissolving).write(to: retimed)
+        let overlays = folder.appending(path: "Overlays.fcpxml")
+        var overlaid = overlayDissolveProject()
+        overlaid.tracks[1].update(overlaid.tracks[1].clips[0].id) {
+            $0.blendMode = .screen
+            $0.fit = .fill
+        }
+        overlaid.tracks[0].isMuted = true
+        try export(overlaid).write(to: overlays)
         let fixture = InterchangeFixtures.directory.appending(path: "Storylines.fcpxml")
 
-        for document in [file, titles, retimed, fixture] {
+        for document in [file, titles, retimed, overlays, fixture] {
             let process = Process()
             process.executableURL = Self.xmllint
             process.arguments = ["--noout", "--dtdvalid", dtd.path, document.path]

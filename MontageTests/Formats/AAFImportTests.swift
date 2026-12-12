@@ -122,7 +122,7 @@ struct AAFImportTests {
         #expect(transition.beforeCut == frames(5) && transition.afterCut == frames(5))
     }
 
-    @Test func playsSpeedChangesAtNormalSpeed() throws {
+    @Test func playsConstantSpeedChanges() throws {
         var file = F()
         file.mobs = standardMedia() + [timeline([
             F.timelineSlot(1, F.sequence(picture, [
@@ -137,10 +137,11 @@ struct AAFImportTests {
         ])]
         let imported = try read(file)
         let alpha = try #require(imported.clip("Alpha.mov")?.clip)
-        #expect(alpha.sourceRange == CMTimeRange(start: .zero, duration: frames(40)))
+        #expect(alpha.speed == ClipSpeed(media: 1, timeline: 2))
+        #expect(alpha.sourceRange == CMTimeRange(start: .zero, duration: frames(20)))
+        #expect(alpha.duration == frames(40))
         #expect(imported.clip("Bravo.mov")?.clip.timelineStart == frames(40))
-        #expect(imported.report.items.map(\.issue) == [.speedChange])
-        #expect(imported.report.items.first?.clipName == "Alpha")
+        #expect(imported.report.items.isEmpty)
     }
 
     @Test func readsVolumeAndPan() throws {

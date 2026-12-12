@@ -40,15 +40,32 @@ enum ExportSavePanel {
         panel.beginSheetModal(for: window) { [editor] response in
             guard response == .OK, let destination = panel.url else { return }
             MainActor.assumeIsolated {
-                let makeSource = editor.makeRenderSource(range: model.rangeOnly ? markedRange : nil)
+                let range = model.rangeOnly ? markedRange : nil
+                let makeSource = editor.makeRenderSource(range: range)
                 lastSettings = model.settings
-                let name = destination.deletingPathExtension().lastPathComponent
-                ExportCenter.queue.enqueue(title: name, settings: model.settings, delivery: .deliver { file in
-                    try await moveFile(at: file, to: destination)
-                }, makeSource: makeSource)
-                ExportsWindowController.shared.showWindow(nil)
+                let settings = model.settings
+                Task {
+                    // Asked before it starts, so nothing's silently missing.
+                    if let omission = await editor.exportOmissionMessage(range: range),
+                       await !confirmLeavingOut(omission, in: window) { return }
+                    let name = destination.deletingPathExtension().lastPathComponent
+                    ExportCenter.queue.enqueue(title: name, settings: settings, delivery: .deliver { file in
+                        try await moveFile(at: file, to: destination)
+                    }, makeSource: makeSource)
+                    ExportsWindowController.shared.showWindow(nil)
+                }
             }
         }
+    }
+
+    private static func confirmLeavingOut(_ message: String, in window: NSWindow) async -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Export.LeftOut.Title")
+        alert.informativeText = message
+        alert.addButton(withTitle: String(localized: "Export.LeftOut.Continue"))
+        alert.addButton(withTitle: String(localized: "Export.Cancel"))
+        return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
     }
 
     /// Off the main actor: to another volume, a move copies the whole movie.

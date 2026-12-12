@@ -65,17 +65,18 @@ struct InterchangeExportTests {
         #expect(transition.transition.beforeCut == seconds(1, 2) && transition.transition.afterCut == seconds(1, 2))
     }
 
-    @Test func finalCutTurnsOffClipsOfHiddenAndMutedTracks() throws {
+    /// A hidden track's clips keep only their sound, and a muted track's
+    /// clips are silenced.
+    @Test func finalCutTurnsOffHiddenPicturesAndSilencesMutedSound() throws {
         let fixture = fixture()
         let xml = String(decoding: ProjectInterchange.fcpxml(for: fixture.project, named: "Export", mediaResolver: resolver), as: UTF8.self)
         let document = try XMLDocument(xmlString: xml)
         let clips = try document.nodes(forXPath: "//asset-clip").compactMap { $0 as? XMLElement }
-        let turnedOff = clips.filter { $0.attribute(forName: "enabled")?.stringValue == "0" }
-        #expect(turnedOff.count == 2)
-        #expect(Set(turnedOff.compactMap { $0.attribute(forName: "lane")?.stringValue }) == ["2", "-1"])
-        // Coming back, they're reported rather than shown.
-        let imported = try ProjectInterchange.read(Data(xml.utf8))
-        #expect(imported.report.items.filter { $0.issue == .disabledClip }.count == 2)
+        let hidden = try #require(clips.first { $0.attribute(forName: "lane")?.stringValue == "2" })
+        #expect(hidden.attribute(forName: "srcEnable")?.stringValue == "audio")
+        let muted = try #require(clips.first { $0.attribute(forName: "lane")?.stringValue == "-1" })
+        #expect(muted.elements(forName: "adjust-volume").first?.attribute(forName: "amount")?.stringValue == "-96dB")
+        #expect(!clips.contains { $0.attribute(forName: "enabled")?.stringValue == "0" })
     }
 
     @Test func finalCutFillsAPictureSetToFill() throws {
@@ -90,12 +91,13 @@ struct InterchangeExportTests {
         #expect(abs(base.transform.scale.value - (1920.0 / 1280) / (1080.0 / 720)) < 1e-9 || base.fit == .fill)
     }
 
-    /// Final Cut's transitions only join clips in a storyline: those on the
-    /// first track go out, and those above it are left out.
-    @Test func finalCutKeepsOnlyTheFirstTracksTransitions() throws {
+    /// Final Cut's transitions only join clips in a storyline: those above
+    /// the first track go out in a storyline of their own.
+    @Test func finalCutKeepsTransitionsOnEveryTrack() throws {
         var fixture = fixture()
         let xml = String(decoding: ProjectInterchange.fcpxml(for: fixture.project, named: "Export", mediaResolver: resolver), as: UTF8.self)
-        #expect(!xml.contains("<transition"))
+        #expect(xml.components(separatedBy: "<transition").count == 2)
+        #expect(xml.contains("<spine lane=\"1\""))
 
         let second = Clip(mediaID: fixture.project.media[1].id, sourceRange: CMTimeRange(start: .zero, duration: seconds(2)),
                           timelineStart: seconds(6))
@@ -103,18 +105,16 @@ struct InterchangeExportTests {
         fixture.project.tracks[0] = Track(kind: .video, clips: [first, second])
         fixture.project.transitions.append(ClipTransition(from: first.id, to: second.id, duration: seconds(1)))
         let withPrimary = String(decoding: ProjectInterchange.fcpxml(for: fixture.project, named: "Export", mediaResolver: resolver), as: UTF8.self)
-        #expect(withPrimary.components(separatedBy: "<transition").count == 2)
+        #expect(withPrimary.components(separatedBy: "<transition").count == 3)
     }
 
-    /// Final Cut has no blend mode to write, so the picture goes out
-    /// mixed normally; its mask, though, comes back with it.
-    @Test func finalCutKeepsMasksButNotBlendModes() throws {
+    @Test func finalCutKeepsMasksAndBlendModes() throws {
         let fixture = fixture()
         let data = ProjectInterchange.fcpxml(for: fixture.project, named: "Export", mediaResolver: resolver)
         #expect(ProjectInterchange.maskedEffectsInFCPXML(in: fixture.project).count == 1)
         let imported = try ProjectInterchange.read(data)
         let base = try #require(imported.project.tracks.first?.clips.first)
         #expect(base.effects.first?.mask?.shape == .ellipse)
-        #expect(base.blendMode == .normal)
+        #expect(base.blendMode == .multiply)
     }
 }

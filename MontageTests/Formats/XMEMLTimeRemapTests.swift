@@ -1,4 +1,6 @@
+import CoreMedia
 import Foundation
+import MontageEngine
 @testable import MontageFormats
 import Testing
 
@@ -35,6 +37,18 @@ struct XMEMLTimeRemapTests {
     @Test func leavesNormalSpeedAlone() throws {
         let normal = parameter("variablespeed", "0") + parameter("speed", "100") + parameter("reverse", "FALSE")
         #expect(try !issues(normal).contains(.speedChange))
+    }
+
+    @Test func playsAConstantSpeedChange() throws {
+        // Twice as fast: its in and out count its frames at that speed.
+        let doubled = parameter("variablespeed", "0") + parameter("speed", "200") + parameter("reverse", "FALSE")
+        let xml = project(remap: doubled).replacingOccurrences(of: "<in>0</in><out>30</out>", with: "<in>15</in><out>45</out>")
+        let imported = try ProjectInterchange.read(Data(xml.utf8))
+        #expect(!imported.report.items.map(\.issue).contains(.speedChange))
+        let clip = try #require(imported.project.tracks.first?.clips.first)
+        #expect(clip.speed == ClipSpeed(media: 2, timeline: 1))
+        #expect(clip.sourceRange == CMTimeRange(start: CMTime(value: 1, timescale: 1), duration: CMTime(value: 2, timescale: 1)))
+        #expect(clip.timelineRange == CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)))
     }
 
     @Test func refusesAFilterOnItsOwn() {

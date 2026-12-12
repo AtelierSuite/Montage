@@ -15,11 +15,12 @@ extension ProjectEditor {
     @discardableResult
     func checkMedia() -> Task<Void, Never> {
         mediaCheck?.cancel()
-        let resolver = mediaResolver, media = project.media
+        let resolver = mediaResolver, media = project.media, store = cacheStore
         let check = Task { [weak self] in
-            let missing = await Self.missingMedia(in: media, resolver: resolver)
+            let (missing, changed) = await Self.missingMedia(in: media, resolver: resolver, cache: store)
             guard !Task.isCancelled, let self else { return }
             if missing != missingMediaIDs { missingMediaIDs = missing }
+            if !changed.isEmpty { await mediaFilesChanged(changed) }
 
             let fresh = takeRefreshedBookmarks()
             if !fresh.isEmpty {
@@ -55,12 +56,37 @@ extension ProjectEditor {
         }
     }
 
+    /// Throws away what was made from files replaced since, kept in memory
+    /// or on disk, and makes it again.
+    private func mediaFilesChanged(_ ids: Set<MediaItem.ID>) async {
+        for id in ids {
+            await thumbnails.removeThumbnails(for: id)
+            await waveforms.removeWaveform(for: id)
+            await derivedMedia.forgetFailures(for: id)
+            forgetDerivedMedia(for: id)
+        }
+        mediaArrivals += 1
+        playbackController?.update(mediaResolver: playbackResolver)
+        makeDerivedMedia()
+    }
+
+    /// The media whose files can't be found, and of the rest, those whose
+    /// cache was made from a file that has changed since.
     @concurrent
-    private nonisolated static func missingMedia(in media: [MediaItem], resolver: MediaResolver) async -> Set<MediaItem.ID> {
-        Set(media.filter { item in
-            guard let url = resolver.url(for: item) else { return true }
-            return (try? url.checkResourceIsReachable()) != true
-        }.map(\.id))
+    private nonisolated static func missingMedia(
+        in media: [MediaItem], resolver: MediaResolver, cache: (any MediaCacheStore)?
+    ) async -> (missing: Set<MediaItem.ID>, changed: Set<MediaItem.ID>) {
+        var missing = Set<MediaItem.ID>(), changed = Set<MediaItem.ID>()
+        for item in media {
+            guard let url = resolver.url(for: item), (try? url.checkResourceIsReachable()) == true else {
+                missing.insert(item.id)
+                continue
+            }
+            if let cache, let stamp = MediaFileStamp(fileAt: url), cache.checkSource(stamp, for: item.id) {
+                changed.insert(item.id)
+            }
+        }
+        return (missing, changed)
     }
 
     /// The media whose files can't be found, in library order.
