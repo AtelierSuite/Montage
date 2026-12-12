@@ -32,11 +32,15 @@ extension ProjectEditor {
         }
     }
 
-    /// What to tell the user an export of the project as it is would leave
-    /// out, or nil if nothing.
-    func exportOmissionMessage() async -> String? {
-        guard let skipped = try? await CompositionBuilder.clipsLeftOutOfExport(of: project, mediaResolver: mediaResolver),
-              !skipped.isEmpty else { return nil }
+    /// What to tell the user an export of the project as it is, or of
+    /// `range` of it, would leave out, or nil if nothing.
+    func exportOmissionMessage(range: CMTimeRange? = nil) async -> String? {
+        let project = project
+        guard var skipped = try? await CompositionBuilder.clipsLeftOutOfExport(of: project, mediaResolver: mediaResolver) else { return nil }
+        if let range {
+            skipped = skipped.filter { project.clip(id: $0.clipID)?.clip.timelineRange.intersection(range).duration ?? .zero > .zero }
+        }
+        guard !skipped.isEmpty else { return nil }
         let counts = Dictionary(grouping: skipped) { clip -> String in
             switch clip.reason {
             case .mediaNotInProject, .fileNotFound, .unreadable: "Export.LeftOut.Missing"

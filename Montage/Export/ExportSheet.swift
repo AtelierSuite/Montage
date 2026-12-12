@@ -179,7 +179,7 @@ struct ExportSheet: View {
         switch kind {
         case .video:
             isCheckingExport = true
-            let omission = await editor.exportOmissionMessage()
+            let omission = await editor.exportOmissionMessage(range: rangeOnly ? editor.markedRange : nil)
             isCheckingExport = false
             if let omission { videoOmission = omission } else { await startVideo() }
         case .timeline: startTimeline()
