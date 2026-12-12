@@ -19,6 +19,9 @@ struct ClipInspector: View {
                     .font(.headline)
             }
             KeyframeControls(clip: clip)
+            if editor.project.canChangeSpeed(of: clip.id) {
+                SpeedControls(clipIDs: [clip.id])
+            }
             if track.kind == .video {
                 let editing = ClipEditing(editor: editor, clip: clip)
                 switch clip.content {

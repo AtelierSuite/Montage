@@ -74,3 +74,36 @@ struct ClipSpeedTests {
         #expect(decoded.duration == s(16))
     }
 }
+
+struct ClipSpeedEditingTests {
+    private func fixture() -> (Project, Clip.ID, Clip.ID) {
+        let item = MediaItem(
+            name: "video", kind: .video, location: .package(path: "Media/video"),
+            metadata: MediaMetadata(duration: CMTime(value: 20, timescale: 1))
+        )
+        var first = Clip(mediaID: item.id, sourceRange: CMTimeRange(start: .zero, duration: CMTime(value: 4, timescale: 1)))
+        first.opacity = Animatable(1, keyframes: [Keyframe(time: CMTime(value: 2, timescale: 1), value: 0.5)])
+        let second = Clip(mediaID: item.id, sourceRange: CMTimeRange(start: .zero, duration: CMTime(value: 2, timescale: 1)), timelineStart: CMTime(value: 4, timescale: 1))
+        return (Project(media: [item], tracks: [Track(kind: .video, clips: [first, second])]), first.id, second.id)
+    }
+
+    @Test func doublingSpeedHalvesTheClipAndKeepsKeyframesOnTheirFrames() throws {
+        var (project, first, _) = fixture()
+        project.setSpeed(try #require(ClipSpeed(rate: 2)), ofClip: first)
+        let clip = try #require(project.location(of: first)?.clip)
+        #expect(clip.duration == CMTime(value: 2, timescale: 1))
+        #expect(clip.sourceRange.duration == CMTime(value: 4, timescale: 1))
+        #expect(clip.opacity.keyframes.first?.time == CMTime(value: 1, timescale: 1))
+    }
+
+    @Test func slowingDownStopsAtTheNextClipUnlessItRipples() throws {
+        var (project, first, second) = fixture()
+        var rippled = project
+        project.setSpeed(try #require(ClipSpeed(rate: 0.5)), ofClip: first)
+        #expect(project.location(of: first)?.clip.duration == CMTime(value: 4, timescale: 1))
+        #expect(project.location(of: first)?.clip.sourceRange.duration == CMTime(value: 2, timescale: 1))
+        rippled.setSpeed(try #require(ClipSpeed(rate: 0.5)), ofClip: first, ripple: true)
+        #expect(rippled.location(of: first)?.clip.duration == CMTime(value: 8, timescale: 1))
+        #expect(rippled.location(of: second)?.clip.timelineStart == CMTime(value: 8, timescale: 1))
+    }
+}

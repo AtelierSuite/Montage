@@ -62,6 +62,14 @@ public struct ClipCrop: Equatable, Sendable {
         bottom = bottom.shifted(by: offset)
         softness = softness.shifted(by: offset)
     }
+
+    mutating func retimeKeyframes(_ retime: (CMTime) -> CMTime) {
+        left = left.retimed(retime)
+        right = right.retimed(retime)
+        top = top.retimed(retime)
+        bottom = bottom.retimed(retime)
+        softness = softness.retimed(retime)
+    }
 }
 
 extension ClipCrop: Codable {

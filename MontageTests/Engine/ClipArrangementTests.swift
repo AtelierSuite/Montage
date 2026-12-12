@@ -124,3 +124,103 @@ struct DetachAudioTests {
         #expect(fixture.project.detachAudio(from: clip.id) == nil)
     }
 }
+
+struct RangeRemovalTests {
+    @Test func rippleRemovingARangeClosesItOnEveryUnlockedTrack() {
+        let second = { (n: Int64) in CMTime(value: n, timescale: 1) }
+        let video = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: second(10)))
+        let music = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: second(10)))
+        let locked = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: second(10)))
+        var lockedTrack = Track(kind: .audio, clips: [locked])
+        lockedTrack.isLocked = true
+        var project = Project(tracks: [Track(kind: .video, clips: [video]), Track(kind: .audio, clips: [music]), lockedTrack])
+        project.addMarker(at: second(8))
+        project.removeRange(CMTimeRange(start: second(2), end: second(5)), ripple: true)
+        #expect(project.tracks[0].clips.map(\.timelineRange) == [
+            CMTimeRange(start: .zero, duration: second(2)), CMTimeRange(start: second(2), duration: second(5)),
+        ])
+        #expect(project.tracks[1].end == second(7))
+        #expect(project.tracks[2].clips == [locked])
+        #expect(project.markers.first?.time == second(5))
+    }
+}
+
+struct ClipLinkingTests {
+    private func second(_ n: Int64) -> CMTime { CMTime(value: n, timescale: 1) }
+
+    private func fixture() -> (Project, video: Clip.ID, audio: Clip.ID, later: Clip.ID) {
+        let item = MediaItem(
+            name: "video", kind: .video, location: .package(path: "Media/video"),
+            metadata: MediaMetadata(duration: second(20), naturalSize: CGSize(width: 1920, height: 1080), audioChannelCount: 2)
+        )
+        let first = Clip(mediaID: item.id, sourceRange: CMTimeRange(start: .zero, duration: second(4)))
+        let later = Clip(mediaID: item.id, sourceRange: CMTimeRange(start: second(10), duration: second(4)), timelineStart: second(4))
+        var project = Project(media: [item], tracks: [Track(kind: .video, clips: [first, later])])
+        let audio = project.detachAudio(from: later.id)!
+        return (project, later.id, audio, first.id)
+    }
+
+    @Test func detachedSoundIsLinkedAndStaysInSyncThroughASyncedRipple() {
+        var (project, video, audio, first) = fixture()
+        #expect(project.includingLinked([video]) == [video, audio])
+        project.rippleDeleteClips([first], syncingTracks: true)
+        #expect(project.location(of: video)?.clip.timelineStart == .zero)
+        #expect(project.location(of: audio)?.clip.timelineStart == .zero)
+        #expect(project.syncOffset(of: video) == nil)
+    }
+
+    @Test func showsHowFarLinkedClipsHaveSlipped() {
+        var (project, video, audio, first) = fixture()
+        project.rippleDeleteClips([first])
+        #expect(project.syncOffset(of: audio) == second(4))
+        project.unlinkClips([video])
+        #expect(project.syncOffset(of: audio) == nil)
+        #expect(project.includingLinked([video]) == [video])
+    }
+
+    @Test func trimmingAClipTrimsTheSoundLinkedToIt() {
+        var (project, video, audio, _) = fixture()
+        project.trimClip(video, edge: .end, to: second(6), style: .trim, followingLinks: true, syncingTracks: false)
+        #expect(project.location(of: audio)?.clip.timelineRange.end == second(6))
+    }
+}
+
+struct ClipClipboardTests {
+    private func s(_ n: Int64) -> CMTime { CMTime(value: n, timescale: 1) }
+
+    @Test func pastesCopiesAtATimeOnTheSameTracksWithTheirTransition() throws {
+        let first = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)))
+        let next = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)), timelineStart: s(2))
+        let audio = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(1)))
+        var project = Project(tracks: [Track(kind: .video, clips: [first, next]), Track(kind: .audio, clips: [audio])])
+        project.transitions = [ClipTransition(from: first.id, to: next.id, duration: s(1))]
+        let clipboard = try #require(project.copyClips([first.id, next.id, audio.id]))
+        let pasted = project.pasteClips(clipboard, at: s(10))
+        #expect(pasted.count == 3)
+        #expect(project.tracks.count == 2)
+        #expect(project.tracks[0].clips.map(\.timelineStart) == [.zero, s(2), s(10), s(12)])
+        #expect(project.tracks[1].clips.map(\.timelineStart) == [.zero, s(10)])
+        #expect(project.transitions.count == 2)
+        let decoded = try JSONDecoder().decode(ClipClipboard.self, from: JSONEncoder().encode(clipboard))
+        #expect(decoded == clipboard)
+    }
+
+    @Test func duplicatesAfterTheSelection() {
+        let clip = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)))
+        var project = Project(tracks: [Track(kind: .video, clips: [clip])])
+        let copies = project.duplicateClips([clip.id])
+        #expect(project.location(of: copies[0])?.clip.timelineStart == s(2))
+    }
+
+    @Test func pastesEffectsAndTransformOntoOtherClips() {
+        var source = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)), effects: [Effect(.colorCorrection(ColorCorrection()))])
+        source.opacity = Animatable(0.5)
+        let target = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)), timelineStart: s(2))
+        var project = Project(tracks: [Track(kind: .video, clips: [source, target])])
+        project.pasteAttributes([.videoEffects, .transform], from: source, to: [target.id])
+        let pasted = project.location(of: target.id)!.clip
+        #expect(pasted.effects.count == 1)
+        #expect(pasted.effects[0].id != source.effects[0].id)
+        #expect(pasted.opacity == Animatable(0.5))
+    }
+}

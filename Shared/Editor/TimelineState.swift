@@ -20,12 +20,19 @@ final class TimelineState {
         didSet {
             guard selectedClipIDs != oldValue else { return }
             editedMaskEffectID = nil
-            if !selectedClipIDs.isEmpty { selectedTransitionID = nil }
+            if !selectedClipIDs.isEmpty {
+                selectedTransitionID = nil
+                selectedMarkerID = nil
+            }
         }
     }
     /// The transition selected on the timeline, for the inspector and
     /// Delete to act on. Selecting clips lets go of it.
-    var selectedTransitionID: ClipTransition.ID?
+    var selectedTransitionID: ClipTransition.ID? {
+        didSet { if selectedTransitionID != nil { selectedMarkerID = nil } }
+    }
+    /// The marker selected in the ruler, for the inspector and Delete.
+    var selectedMarkerID: Marker.ID?
     /// Whether tapping a clip adds it to the selection, or takes it out,
     /// rather than selecting it alone. A modifier key does the same on a Mac.
     var selectsMultiple = false
@@ -33,6 +40,13 @@ final class TimelineState {
     var isSnapping = true
     /// How dragging a clip's edge treats the clips after it.
     var trimStyle = TrimStyle.trim
+    /// Whether a clip made longer by slowing it down moves the clips after
+    /// it along, rather than stopping at the next one.
+    var speedRipples = false
+    /// Whether rippling takes time out of, or adds it to, every track that
+    /// isn't locked, so they all stay in sync, rather than only the edited
+    /// track.
+    var syncsTracks = false
     /// How far apart, in points, the timeline draws each second.
     var pointsPerSecond = 60.0
     /// The range marked with I and O, for playing or acting on a part of
@@ -54,6 +68,9 @@ final class TimelineState {
     /// where it would go before it's dropped, which is the only time a
     /// drop's own items can be read.
     @ObservationIgnored var draggedMediaIDs: [MediaItem.ID] = []
+    /// Settings matching the first video put on an empty timeline, offered
+    /// until they're taken or turned down.
+    var suggestedSettings: ProjectSettings?
     /// The media the library is to show and select, until it has.
     var revealedMediaID: MediaItem.ID?
 

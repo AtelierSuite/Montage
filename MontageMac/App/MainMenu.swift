@@ -69,6 +69,9 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Mac.Menu.ExportFCPXML"), #selector(ProjectWindowController.exportFCPXML(_:))))
         menu.addItem(item(String(localized: "Mac.Menu.ExportEDL"), #selector(ProjectWindowController.exportEDL(_:))))
         menu.addItem(item(String(localized: "Mac.Menu.ExportOTIO"), #selector(ProjectWindowController.exportOTIO(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item(String(localized: "Mac.Menu.ProjectSettings"), #selector(ProjectWindowController.showProjectSettings(_:)),
+                          "j", [.command]))
         return menu
     }
 
@@ -80,6 +83,15 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Mac.Menu.Cut"), #selector(NSText.cut(_:)), "x"))
         menu.addItem(item(String(localized: "Mac.Menu.Copy"), #selector(NSText.copy(_:)), "c"))
         menu.addItem(item(String(localized: "Mac.Menu.Paste"), #selector(NSText.paste(_:)), "v"))
+        let attributes = NSMenu(title: String(localized: "Edit.PasteAttributes"))
+        for (index, choice) in ClipAttributes.choices.enumerated() {
+            let entry = item(choice.title, #selector(ProjectWindowController.pasteAttributes(_:)), index == 0 ? "v" : "",
+                             [.command, .option])
+            entry.tag = index
+            attributes.addItem(entry)
+        }
+        menu.addItem(submenu(attributes))
+        menu.addItem(item(String(localized: "Edit.Duplicate"), #selector(ProjectWindowController.duplicateClips(_:)), "d"))
         menu.addItem(item(String(localized: "Mac.Menu.Delete"), #selector(NSText.delete(_:))))
         menu.addItem(item(String(localized: "Mac.Menu.SelectAll"), #selector(NSText.selectAll(_:)), "a"))
         menu.addItem(.separator())
@@ -88,7 +100,14 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Edit.DetachAudio"), #selector(ProjectWindowController.detachAudio(_:)),
                           "s", [.command, .control, .shift]))
         menu.addItem(item(String(localized: "Edit.RippleDelete"), #selector(ProjectWindowController.rippleDelete(_:))))
+        menu.addItem(item(String(localized: "Edit.Link"), #selector(ProjectWindowController.toggleLink(_:))))
+        menu.addItem(item(String(localized: "Edit.DeleteRange"), #selector(ProjectWindowController.deleteMarkedRange(_:))))
+        menu.addItem(item(String(localized: "Edit.RippleDeleteRange"), #selector(ProjectWindowController.rippleDeleteMarkedRange(_:))))
         menu.addItem(item(String(localized: "Edit.AddMarker"), #selector(ProjectWindowController.addMarker(_:))))
+        menu.addItem(item(String(localized: "Marker.Previous"), #selector(ProjectWindowController.goToPreviousMarker(_:)),
+                          ";", [.control]))
+        menu.addItem(item(String(localized: "Marker.Next"), #selector(ProjectWindowController.goToNextMarker(_:)),
+                          "'", [.control]))
         menu.addItem(item(String(localized: "Timeline.Track.Hide"), #selector(ProjectWindowController.toggleTrackHidden(_:)),
                           "h", [.command, .shift]))
         menu.addItem(item(String(localized: "Timeline.Track.Mute"), #selector(ProjectWindowController.toggleTrackMuted(_:)),
@@ -98,6 +117,7 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Inspector.Keyframes.Next"),
                           #selector(ProjectWindowController.goToNextKeyframe(_:)), "]", [.option]))
         menu.addItem(item(String(localized: "Timeline.Snapping"), #selector(ProjectWindowController.toggleSnapping(_:))))
+        menu.addItem(item(String(localized: "Timeline.SyncTracks"), #selector(ProjectWindowController.toggleSyncTracks(_:))))
         return menu
     }
 
@@ -123,6 +143,11 @@ enum MainMenu {
                           "s", [.command, .control]))
         menu.addItem(item(String(localized: "Mac.Menu.ShowInspector"), #selector(NSSplitViewController.toggleInspector(_:)),
                           "i", [.command, .option]))
+        menu.addItem(.separator())
+        menu.addItem(item(String(localized: "Transport.PlayRange"), #selector(ProjectWindowController.playMarkedRange(_:))))
+        menu.addItem(item(String(localized: "Transport.LoopRange"), #selector(ProjectWindowController.loopMarkedRange(_:)),
+                          "l", [.command, .shift]))
+        menu.addItem(item(String(localized: "Transport.ClearRange"), #selector(ProjectWindowController.clearMarkedRange(_:))))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Timeline.ZoomIn"), #selector(ProjectWindowController.zoomInTimeline(_:)), "="))
         menu.addItem(item(String(localized: "Timeline.ZoomOut"), #selector(ProjectWindowController.zoomOutTimeline(_:)), "-"))

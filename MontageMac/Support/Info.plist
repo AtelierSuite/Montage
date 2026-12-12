@@ -270,6 +270,16 @@
 				</array>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Montage Clips</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.tsubuzaki.Montage.clips</string>
+		</dict>
 	</array>
 </dict>
 </plist>

@@ -53,7 +53,9 @@ extension ProjectEditor {
     @discardableResult
     func insertMedia(_ ids: [MediaItem.ID], at time: CMTime, onTrack trackID: Track.ID? = nil) -> [Clip.ID] {
         var added: [Clip.ID] = []
+        let previous = project
         perform(String(localized: "Action.AddToTimeline")) { added = $0.insertClips(of: ids, at: time, onTrack: trackID) }
+        suggestMatchingSettings(after: previous)
         return added
     }
 }

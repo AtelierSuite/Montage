@@ -146,8 +146,31 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         ExportSavePanel.begin(for: window, editor: editor, title: documentTitle)
     }
 
+    // MARK: - Settings
+
+    /// File > Project Settings: the frame size and rate, in a sheet.
+    @objc func showProjectSettings(_ sender: Any?) {
+        guard let window, window.attachedSheet == nil else { return }
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+        sheet.contentViewController = NSHostingController(rootView: ProjectSettingsView { [weak window, weak sheet] in
+            if let sheet { window?.endSheet(sheet) }
+        }.environment(editor))
+        window.beginSheet(sheet)
+    }
+
     // MARK: - Editing
 
+    /// Edit > Copy, Cut and Paste, when no text takes them first: clips.
+    @objc func copy(_ sender: Any?) { editor.copySelection() }
+    @objc func cut(_ sender: Any?) { editor.cutSelection() }
+    @objc func paste(_ sender: Any?) { editor.paste() }
+    @objc func duplicateClips(_ sender: Any?) { editor.duplicateSelection() }
+    /// Edit > Paste Attributes: the menu item's tag is the choice's place.
+    @objc func pasteAttributes(_ sender: Any?) {
+        let choices = ClipAttributes.choices
+        let index = (sender as? NSMenuItem)?.tag ?? 0
+        editor.pasteAttributes(choices.indices.contains(index) ? choices[index].attributes : .all)
+    }
     /// Edit > Delete, when no text takes it first: the selected clips.
     @objc func delete(_ sender: Any?) { editor.deleteSelection() }
     @objc func rippleDelete(_ sender: Any?) { editor.deleteSelection(ripple: true) }
@@ -156,6 +179,11 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     @objc func splitClips(_ sender: Any?) { editor.splitAtPlayhead() }
     @objc func detachAudio(_ sender: Any?) { editor.detachAudio() }
     @objc func addMarker(_ sender: Any?) { editor.addMarkerAtPlayhead() }
+    @objc func deleteMarkedRange(_ sender: Any?) { editor.deleteMarkedRange(ripple: false) }
+    @objc func rippleDeleteMarkedRange(_ sender: Any?) { editor.deleteMarkedRange(ripple: true) }
+    @objc func playMarkedRange(_ sender: Any?) { editor.playMarkedRange(loops: false) }
+    @objc func loopMarkedRange(_ sender: Any?) { editor.playMarkedRange(loops: true) }
+    @objc func clearMarkedRange(_ sender: Any?) { editor.clearMarkedRange() }
     @objc func addCrossDissolve(_ sender: Any?) { editor.addCrossDissolve() }
     /// Hides the selected clips' video tracks, or shows them if all are hidden.
     @objc func toggleTrackHidden(_ sender: Any?) {
@@ -166,9 +194,15 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         let ids = editor.selectedTrackIDs
         editor.setTracksMuted(ids, !editor.areTracksMuted(ids))
     }
+    @objc func goToPreviousMarker(_ sender: Any?) { editor.goToPreviousMarker() }
+    @objc func goToNextMarker(_ sender: Any?) { editor.goToNextMarker() }
     @objc func goToPreviousKeyframe(_ sender: Any?) { editor.goToPreviousKeyframe() }
     @objc func goToNextKeyframe(_ sender: Any?) { editor.goToNextKeyframe() }
     @objc func toggleSnapping(_ sender: Any?) { editor.timeline.isSnapping.toggle() }
+    @objc func toggleSyncTracks(_ sender: Any?) { editor.timeline.syncsTracks.toggle() }
+    @objc func toggleLink(_ sender: Any?) {
+        if editor.canUnlink { editor.unlinkSelection() } else { editor.linkSelection() }
+    }
     @objc func zoomInTimeline(_ sender: Any?) { editor.timeline.zoom(by: 1.5) }
     @objc func zoomOutTimeline(_ sender: Any?) { editor.timeline.zoom(by: 1 / 1.5) }
     @objc func toggleProxies(_ sender: Any?) { editor.usesProxies.toggle() }
@@ -179,6 +213,9 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     private static let unavailableWhileTyping: Set<Selector> = [
         #selector(splitClips(_:)), #selector(detachAudio(_:)), #selector(rippleDelete(_:)), #selector(delete(_:)),
         #selector(addMarker(_:)), #selector(goToPreviousKeyframe(_:)), #selector(goToNextKeyframe(_:)),
+        #selector(goToPreviousMarker(_:)), #selector(goToNextMarker(_:)), #selector(copy(_:)), #selector(cut(_:)),
+        #selector(paste(_:)), #selector(duplicateClips(_:)), #selector(pasteAttributes(_:)),
+        #selector(deleteMarkedRange(_:)), #selector(rippleDeleteMarkedRange(_:)), #selector(playMarkedRange(_:)),
         #selector(addCrossDissolve(_:)), #selector(toggleTrackHidden(_:)), #selector(toggleTrackMuted(_:)),
     ]
 
@@ -190,9 +227,15 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
             return editor.canExport
         case #selector(importProject(_:)): return !projectImport.isImporting
         case #selector(delete(_:)), #selector(rippleDelete(_:)): return editor.canDelete
+        case #selector(copy(_:)), #selector(cut(_:)), #selector(duplicateClips(_:)): return editor.canCopy
+        case #selector(paste(_:)): return editor.canPaste
+        case #selector(pasteAttributes(_:)): return editor.canPasteAttributes
         case #selector(splitClips(_:)): return editor.canSplit
         case #selector(detachAudio(_:)): return editor.canDetachAudio
         case #selector(addMarker(_:)): return editor.playback.hasContent
+        case #selector(deleteMarkedRange(_:)), #selector(rippleDeleteMarkedRange(_:)), #selector(playMarkedRange(_:)),
+             #selector(loopMarkedRange(_:)), #selector(clearMarkedRange(_:)):
+            return editor.markedRange != nil
         case #selector(addCrossDissolve(_:)): return editor.canAddTransition
         case #selector(toggleTrackHidden(_:)):
             let ids = editor.selectedVideoTrackIDs
@@ -202,11 +245,19 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
             let ids = editor.selectedTrackIDs
             menuItem.title = String(localized: editor.areTracksMuted(ids) ? "Timeline.Track.Unmute" : "Timeline.Track.Mute")
             return !ids.isEmpty
+        case #selector(goToPreviousMarker(_:)): return editor.previousMarker != nil
+        case #selector(goToNextMarker(_:)): return editor.nextMarker != nil
         case #selector(goToPreviousKeyframe(_:)): return editor.previousKeyframeTime != nil
         case #selector(goToNextKeyframe(_:)): return editor.nextKeyframeTime != nil
         case #selector(toggleSnapping(_:)):
             menuItem.state = editor.timeline.isSnapping ? .on : .off
             return true
+        case #selector(toggleSyncTracks(_:)):
+            menuItem.state = editor.timeline.syncsTracks ? .on : .off
+            return true
+        case #selector(toggleLink(_:)):
+            menuItem.title = String(localized: editor.canUnlink ? "Edit.Unlink" : "Edit.Link")
+            return editor.canUnlink || editor.canLink
         case #selector(toggleProxies(_:)):
             menuItem.state = editor.usesProxies ? .on : .off
             return true

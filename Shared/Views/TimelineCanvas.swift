@@ -19,11 +19,16 @@ struct TimelineCanvas: View {
     var selectedTransition: ClipTransition.ID?
     var hovered: Clip.ID?
     var markers: [Marker] = []
+    var selectedMarker: Marker.ID?
     var markedIn: CMTime?
     var markedOut: CMTime?
     /// Where a drag has snapped to, to show the line it's snapped to.
     var snapTime: CMTime?
+    /// How far linked clips have slipped out of sync with the clips they're
+    /// linked to.
+    var syncOffsets: [Clip.ID: CMTime] = [:]
     var thumbnails: [MediaItem.ID: CGImage] = [:]
+    var stripFrames: [StripFrame: CGImage] = [:]
     var waveforms: [MediaItem.ID: WaveformPeaks] = [:]
     /// Whether the first lane says how to fill the timeline.
     var showsEmptyMessage = false
@@ -53,6 +58,8 @@ struct TimelineCanvas: View {
     // MARK: - Lanes
 
     private func drawLanes(in context: inout GraphicsContext, visible: ClosedRange<Double>) {
+        let tracks = layout.rows.compactMap(\.track)
+        let solo = (any: tracks.contains(where: \.isSolo), video: tracks.contains { $0.isSolo && $0.kind == .video })
         for (index, row) in layout.rows.enumerated() {
             let top = layout.rowTop(index)
             var separator = Path()
@@ -64,8 +71,10 @@ struct TimelineCanvas: View {
                 drawEmptyLane(index, in: &context, isFirst: index == 0)
                 continue
             }
-            // A hidden or muted track's clips are left out of playback.
-            let isOff = track.kind == .video && track.isHidden || track.kind == .audio && track.isMuted
+            // A hidden or muted track's clips are left out of playback, as
+            // are those of tracks that aren't soloed while others are.
+            let isOff = track.kind == .video ? !track.isSeen(videoSoloed: solo.video) : !track.isHeard(anySoloed: solo.any)
+            if track.isLocked { drawLock(row: index, in: &context, visible: visible) }
             for clip in track.clips
             where layout.x(clip.timelineRange.end) >= visible.lowerBound && layout.x(clip.timelineStart) <= visible.upperBound {
                 var clipContext = context
@@ -80,6 +89,22 @@ struct TimelineCanvas: View {
                 drawTransition(transition, in: rect, context: &transitionContext)
             }
         }
+    }
+
+    /// Diagonal stripes along a locked track's lane.
+    private func drawLock(row: Int, in context: inout GraphicsContext, visible: ClosedRange<Double>) {
+        let top = layout.rowTop(row)
+        let height = TimelineLayout.trackHeight
+        var stripes = Path()
+        var x = (visible.lowerBound / 12).rounded(.down) * 12 - height
+        while x < visible.upperBound {
+            stripes.move(to: CGPoint(x: x, y: top + height))
+            stripes.addLine(to: CGPoint(x: x + height, y: top))
+            x += 12
+        }
+        var lane = context
+        lane.clip(to: Path(CGRect(x: visible.lowerBound, y: top, width: visible.upperBound - visible.lowerBound, height: height)))
+        lane.stroke(stripes, with: .color(.secondary.opacity(0.25)), lineWidth: 1)
     }
 
     /// A transition as a box over its cut, crossed from corner to corner the
@@ -176,11 +201,18 @@ struct TimelineCanvas: View {
         context.drawLayer { layer in
             layer.clip(to: shape)
             if track.kind == .video, let id = clip.mediaID, let image = thumbnails[id] {
-                drawThumbnails(image, in: rect, context: &layer, visible: visible)
+                if media[id]?.kind == .video {
+                    drawFilmstrip(of: clip, mediaID: id, poster: image, in: rect, context: &layer, visible: visible)
+                } else {
+                    drawThumbnails(image, in: rect, context: &layer, visible: visible)
+                }
             }
             drawContent(of: clip, in: rect, context: &layer, visible: visible)
             if let id = clip.mediaID, let peaks = waveforms[id], track.kind == .audio || !clip.isAudioDetached {
                 drawWaveform(peaks, of: clip, in: rect, context: &layer, visible: visible, onPicture: track.kind == .video)
+            }
+            if track.kind == .audio || !clip.isAudioDetached {
+                drawFades(of: clip, in: rect, context: &layer)
             }
             if clip.id == hovered {
                 layer.fill(shape, with: .color(.white.opacity(0.15)))
@@ -197,6 +229,22 @@ struct TimelineCanvas: View {
                 layer.draw(symbol, at: CGPoint(x: labelX, y: rect.minY + 3), anchor: .topLeading)
                 labelX += symbol.measure(in: rect.size).width + 4
             }
+            if clip.linkID != nil {
+                let symbol = layer.resolve(Text(Image(systemName: "link")).font(.caption2).foregroundStyle(.white))
+                layer.draw(symbol, at: CGPoint(x: labelX, y: rect.minY + 3), anchor: .topLeading)
+                labelX += symbol.measure(in: rect.size).width + 4
+            }
+            // Slipped out of sync, by how many frames.
+            if let offset = syncOffsets[clip.id] {
+                let frames = Int64((offset.seconds / self.frames.frameDuration.seconds).rounded())
+                let badge = layer.resolve(Text(verbatim: frames > 0 ? "+\(frames)" : "\(frames)")
+                    .font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(.white))
+                let size = badge.measure(in: rect.size)
+                let box = CGRect(x: labelX, y: rect.minY + 2, width: size.width + 8, height: size.height + 2)
+                layer.fill(RoundedRectangle(cornerRadius: 3).path(in: box), with: .color(.red))
+                layer.draw(badge, at: CGPoint(x: box.midX, y: box.midY), anchor: .center)
+                labelX = box.maxX + 4
+            }
             let label = Text(verbatim: label(for: clip)).font(.caption2.weight(.medium)).foregroundStyle(.white)
             layer.draw(label, at: CGPoint(x: labelX, y: rect.minY + 3), anchor: .topLeading)
         }
@@ -208,6 +256,21 @@ struct TimelineCanvas: View {
     }
 
     /// The clip's media's picture, again and again along it.
+    /// A video clip's frames along it, from the part of the media it plays,
+    /// each its poster frame until its own is made.
+    private func drawFilmstrip(
+        of clip: Clip, mediaID: MediaItem.ID, poster: CGImage, in rect: CGRect,
+        context: inout GraphicsContext, visible: ClosedRange<Double>
+    ) {
+        context.opacity = 0.85
+        for tile in TimelineFilmstrip.tiles(of: clip, mediaID: mediaID, in: rect, poster: poster, visible: visible) {
+            let image = stripFrames[tile.frame] ?? poster
+            context.draw(context.resolve(Image(decorative: image, scale: displayScale)), in: tile.rect)
+        }
+        context.opacity = 1
+        drawNameShade(in: rect, context: &context)
+    }
+
     private func drawThumbnails(_ image: CGImage, in rect: CGRect, context: inout GraphicsContext, visible: ClosedRange<Double>) {
         guard image.height > 0 else { return }
         let height = rect.height
@@ -224,12 +287,48 @@ struct TimelineCanvas: View {
             x += width
         }
         context.opacity = 1
-        // A shade under the name, so it can be read over any picture.
+        drawNameShade(in: rect, context: &context)
+    }
+
+    /// A shade under the name, so it can be read over any picture.
+    private func drawNameShade(in rect: CGRect, context: inout GraphicsContext) {
         let shade = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 18)
         context.fill(Path(shade), with: .linearGradient(
             Gradient(colors: [.black.opacity(0.45), .clear]),
             startPoint: CGPoint(x: 0, y: shade.minY), endPoint: CGPoint(x: 0, y: shade.maxY)
         ))
+    }
+
+    /// A clip's sound fading in and out, as shade over the corners it fades
+    /// across.
+    private func drawFades(of clip: Clip, in rect: CGRect, context: inout GraphicsContext) {
+        let fadeIn = min(clip.audioFadeIn.seconds * layout.pointsPerSecond, rect.width)
+        let fadeOut = min(clip.audioFadeOut.seconds * layout.pointsPerSecond, rect.width)
+        guard fadeIn > 0 || fadeOut > 0 else { return }
+        var shade = Path()
+        if fadeIn > 0 {
+            shade.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            shade.addLine(to: CGPoint(x: rect.minX + fadeIn, y: rect.minY))
+            shade.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            shade.closeSubpath()
+        }
+        if fadeOut > 0 {
+            shade.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+            shade.addLine(to: CGPoint(x: rect.maxX - fadeOut, y: rect.minY))
+            shade.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+            shade.closeSubpath()
+        }
+        context.fill(shade, with: .color(.black.opacity(0.35)))
+        var line = Path()
+        if fadeIn > 0 {
+            line.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+            line.addLine(to: CGPoint(x: rect.minX + fadeIn, y: rect.minY))
+        }
+        if fadeOut > 0 {
+            line.move(to: CGPoint(x: rect.maxX - fadeOut, y: rect.minY))
+            line.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        }
+        context.stroke(line, with: .color(.white.opacity(0.8)), lineWidth: 1)
     }
 
     /// The clip's sound, as a bar for each point across it: over the whole
@@ -372,16 +471,24 @@ struct TimelineCanvas: View {
         for marker in markers {
             let x = layout.x(marker.time)
             guard visible.contains(x) else { continue }
+            let color = marker.color.color
+            let isSelected = marker.id == selectedMarker
             var line = Path()
             line.move(to: CGPoint(x: x, y: ruler))
             line.addLine(to: CGPoint(x: x, y: bottom))
-            context.stroke(line, with: .color(.orange.opacity(0.35)), lineWidth: 1)
+            context.stroke(line, with: .color(color.opacity(isSelected ? 0.8 : 0.35)), lineWidth: isSelected ? 1.5 : 1)
+            let size = isSelected ? 7.0 : 5.0
             var pin = Path()
-            pin.move(to: CGPoint(x: x - 5, y: ruler - 10))
-            pin.addLine(to: CGPoint(x: x + 5, y: ruler - 10))
+            pin.move(to: CGPoint(x: x - size, y: ruler - 2 - size * 1.6))
+            pin.addLine(to: CGPoint(x: x + size, y: ruler - 2 - size * 1.6))
             pin.addLine(to: CGPoint(x: x, y: ruler - 2))
             pin.closeSubpath()
-            context.fill(pin, with: .color(.orange))
+            context.fill(pin, with: .color(color))
+            if isSelected { context.stroke(pin, with: .color(.primary), lineWidth: 1) }
+            if !marker.name.isEmpty, layout.pointsPerSecond > 0 {
+                let label = Text(verbatim: marker.name).font(.system(size: 9, weight: .semibold)).foregroundStyle(color)
+                context.draw(label, at: CGPoint(x: x + size + 2, y: ruler - 2), anchor: .bottomLeading)
+            }
         }
 
         if let snapTime {

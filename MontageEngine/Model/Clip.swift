@@ -36,6 +36,16 @@ public struct Clip: Identifiable, Equatable, Sendable {
     /// How fast the media plays: the clip lasts `sourceRange` at this speed.
     /// Only media with time of its own plays at another speed than normal.
     public var speed = ClipSpeed.normal
+    /// Whether the clip's sound keeps its pitch at another speed, rather
+    /// than going up or down with it.
+    public var preservesPitch = true
+    /// Shared by a video clip and the sound detached from it, which are
+    /// selected, moved, trimmed and deleted together until they're unlinked.
+    public var linkID: UUID?
+    /// How long the clip's sound takes to come up from silence at its
+    /// start, and to go down to silence at its end.
+    public var audioFadeIn = CMTime.zero
+    public var audioFadeOut = CMTime.zero
     /// How much of the picture is cut away at each edge.
     public var crop = ClipCrop()
 
@@ -97,7 +107,7 @@ public struct Clip: Identifiable, Equatable, Sendable {
 extension Clip: Codable {
     private enum CodingKeys: String, CodingKey {
         case id, content, mediaID, sourceRange, timelineStart, volume, opacity, transform, blendMode, isAudioDetached,
-             effects, fit, kenBurns, speed, crop
+             effects, fit, kenBurns, speed, preservesPitch, linkID, audioFadeIn, audioFadeOut, crop
     }
 
     public init(from decoder: Decoder) throws {
@@ -117,6 +127,10 @@ extension Clip: Codable {
         fit = try container.decodeIfPresent(FrameFit.self, forKey: .fit) ?? .fit
         kenBurns = try container.decodeIfPresent(KenBurnsMotion.self, forKey: .kenBurns)
         speed = try container.decodeIfPresent(ClipSpeed.self, forKey: .speed) ?? .normal
+        preservesPitch = try container.decodeIfPresent(Bool.self, forKey: .preservesPitch) ?? true
+        linkID = try container.decodeIfPresent(UUID.self, forKey: .linkID)
+        audioFadeIn = try container.contains(.audioFadeIn) ? container.decode(CMTime.self, forKey: .audioFadeIn) : .zero
+        audioFadeOut = try container.contains(.audioFadeOut) ? container.decode(CMTime.self, forKey: .audioFadeOut) : .zero
         crop = try container.decodeIfPresent(ClipCrop.self, forKey: .crop) ?? ClipCrop()
     }
 
@@ -138,6 +152,10 @@ extension Clip: Codable {
         try container.encode(fit, forKey: .fit)
         try container.encodeIfPresent(kenBurns, forKey: .kenBurns)
         if !speed.isNormal { try container.encode(speed, forKey: .speed) }
+        if !preservesPitch { try container.encode(preservesPitch, forKey: .preservesPitch) }
+        try container.encodeIfPresent(linkID, forKey: .linkID)
+        if audioFadeIn > .zero { try container.encode(audioFadeIn, forKey: .audioFadeIn) }
+        if audioFadeOut > .zero { try container.encode(audioFadeOut, forKey: .audioFadeOut) }
         if !crop.isEmpty { try container.encode(crop, forKey: .crop) }
     }
 }

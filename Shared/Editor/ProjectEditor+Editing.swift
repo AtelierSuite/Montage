@@ -31,24 +31,27 @@ extension ProjectEditor {
     /// Selects a clip, alone or, `extending`, along with the rest, where
     /// selecting it again takes it out.
     func select(_ id: Clip.ID, extending: Bool = false) {
+        guard !project.isClipLocked(id) else { return }
+        let ids = project.includingLinked([id]).filter { !project.isClipLocked($0) }
         if extending {
             if timeline.selectedClipIDs.contains(id) {
-                timeline.selectedClipIDs.remove(id)
+                timeline.selectedClipIDs.subtract(ids)
             } else {
-                timeline.selectedClipIDs.insert(id)
+                timeline.selectedClipIDs.formUnion(ids)
             }
         } else {
-            timeline.selectedClipIDs = [id]
+            timeline.selectedClipIDs = ids
         }
     }
 
     func selectAllClips() {
-        timeline.selectedClipIDs = Set(project.tracks.flatMap(\.clips).map(\.id))
+        timeline.selectedClipIDs = Set(project.tracks.filter { !$0.isLocked }.flatMap(\.clips).map(\.id))
     }
 
     func deselectAll() {
         timeline.selectedClipIDs = []
         timeline.selectedTransitionID = nil
+        timeline.selectedMarkerID = nil
     }
 
     // MARK: - Splitting
@@ -67,7 +70,7 @@ extension ProjectEditor {
     private func clipsToSplit(selecting selection: Set<Clip.ID>) -> Set<Clip.ID> {
         let time = playheadFrame
         let minimum = project.minimumClipDuration
-        let under = project.tracks.flatMap(\.clips).filter {
+        let under = project.tracks.filter { !$0.isLocked }.flatMap(\.clips).filter {
             time >= $0.timelineStart + minimum && time <= $0.timelineRange.end - minimum
         }
         let selected = under.filter { selection.contains($0.id) }
@@ -89,20 +92,20 @@ extension ProjectEditor {
 
     // MARK: - Deleting
 
-    var canDelete: Bool { !selectedClipIDs.isEmpty || selectedTransition != nil }
+    var canDelete: Bool { !selectedClipIDs.isEmpty || selectedTransition != nil || selectedMarker != nil }
 
     /// Takes the selected clips off the timeline; `ripple` closes up the
     /// gaps they leave. With no clips selected, takes off the selected
-    /// transition.
+    /// transition or marker.
     func deleteSelection(ripple: Bool = false) {
         let ids = selectedClipIDs
         guard !ids.isEmpty else {
-            removeSelectedTransition()
+            if selectedTransition != nil { removeSelectedTransition() } else { removeSelectedMarker() }
             return
         }
         let name = String(localized: ripple ? "Action.RippleDelete" : "Action.Delete")
         perform(name) { project in
-            if ripple { project.rippleDeleteClips(ids) } else { project.removeClips(ids) }
+            if ripple { project.rippleDeleteClips(ids, syncingTracks: timeline.syncsTracks) } else { project.removeClips(ids) }
         }
         deselectAll()
     }
@@ -127,11 +130,63 @@ extension ProjectEditor {
         timeline.selectedClipIDs.formUnion(detached)
     }
 
+    // MARK: - Linking
+
+    var canUnlink: Bool { project.areLinked(selectedClipIDs) }
+    var canLink: Bool { selectedClipIDs.count > 1 && !canUnlink }
+
+    func unlinkSelection() {
+        let ids = selectedClipIDs
+        perform(String(localized: "Action.Unlink")) { $0.unlinkClips(ids) }
+    }
+
+    func linkSelection() {
+        let ids = selectedClipIDs
+        perform(String(localized: "Action.Link")) { $0.linkClips(ids) }
+    }
+
     // MARK: - Tracks
 
     /// Names a track, or with a blank name, takes its name away.
     func renameTrack(_ id: Track.ID, to name: String) {
         perform(String(localized: "Action.RenameTrack")) { $0.renameTrack(id, to: name) }
+    }
+
+    func removeTrack(_ id: Track.ID) {
+        perform(String(localized: "Action.RemoveTrack")) { $0.removeTrack(id) }
+    }
+
+    func removeEmptyTracks() {
+        perform(String(localized: "Action.RemoveEmptyTracks")) { $0.removeEmptyTracks() }
+    }
+
+    var hasEmptyTracks: Bool { project.tracks.contains { $0.clips.isEmpty } }
+
+    /// Moves a track up (a positive offset) or down the timeline as it's
+    /// shown: for video, up a layer; for audio, which is listed top down,
+    /// back a row.
+    func moveTrackUp(_ id: Track.ID, _ up: Bool) {
+        perform(String(localized: "Action.MoveTrack")) { $0.moveTrack(id, by: trackOffset(id, up: up)) }
+    }
+
+    func canMoveTrackUp(_ id: Track.ID, _ up: Bool) -> Bool {
+        project.canMoveTrack(id, by: trackOffset(id, up: up))
+    }
+
+    private func trackOffset(_ id: Track.ID, up: Bool) -> Int {
+        let isVideo = project.tracks.first { $0.id == id }?.kind == .video
+        return isVideo == up ? 1 : -1
+    }
+
+    func setTrackLocked(_ id: Track.ID, _ isLocked: Bool) {
+        perform(String(localized: isLocked ? "Action.LockTrack" : "Action.UnlockTrack")) { $0.setTrackLocked(id, isLocked) }
+        if isLocked, let track = project.tracks.first(where: { $0.id == id }) {
+            timeline.selectedClipIDs.subtract(track.clips.map(\.id))
+        }
+    }
+
+    func setTrackSolo(_ id: Track.ID, _ isSolo: Bool) {
+        perform(String(localized: isSolo ? "Action.SoloTrack" : "Action.UnsoloTrack")) { $0.setTrackSolo(id, isSolo) }
     }
 
     /// The tracks the selected clips are on, for the menus' track commands.
@@ -198,5 +253,31 @@ extension ProjectEditor {
     func clearMarkedRange() {
         timeline.markedIn = nil
         timeline.markedOut = nil
+    }
+
+    /// The range marked with I and O: from the start without an in point,
+    /// to the end without an out point. Nil with neither marked.
+    var markedRange: CMTimeRange? {
+        guard timeline.markedIn != nil || timeline.markedOut != nil else { return nil }
+        let start = timeline.markedIn ?? .zero
+        let end = timeline.markedOut ?? project.duration
+        return end > start ? CMTimeRange(start: start, end: end) : nil
+    }
+
+    /// Takes the marked range out of every track that isn't locked; with
+    /// `ripple`, closing the gap.
+    func deleteMarkedRange(ripple: Bool) {
+        guard let range = markedRange else { return }
+        perform(String(localized: ripple ? "Action.RippleDeleteRange" : "Action.DeleteRange")) {
+            $0.removeRange(range, ripple: ripple)
+        }
+        if ripple { timeline.markedOut = range.start == .zero ? nil : timeline.markedOut.map { _ in range.start } }
+        deselectAll()
+    }
+
+    /// Plays the marked range, once or over and over.
+    func playMarkedRange(loops: Bool) {
+        guard let range = markedRange else { return }
+        playback.play(range: range, loops: loops)
     }
 }

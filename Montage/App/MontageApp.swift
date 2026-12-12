@@ -18,6 +18,7 @@ struct MontageApp: App {
         DocumentGroup(newDocument: MontageDocument()) { configuration in
             ProjectEditorView(document: configuration.$document, fileURL: configuration.fileURL)
         }
+        .commands { EditorCommands() }
 
         DocumentGroupLaunchScene(Text(verbatim: "")) {
             NewDocumentButton("Launch.NewProject", contentType: .montageProject)

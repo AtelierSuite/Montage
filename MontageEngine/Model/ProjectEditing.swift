@@ -70,11 +70,63 @@ extension Project {
         tracks[index].isMuted = isMuted
     }
 
+    public mutating func setTrackLocked(_ id: Track.ID, _ isLocked: Bool) {
+        guard let index = tracks.firstIndex(where: { $0.id == id }) else { return }
+        tracks[index].isLocked = isLocked
+    }
+
+    public mutating func setTrackSolo(_ id: Track.ID, _ isSolo: Bool) {
+        guard let index = tracks.firstIndex(where: { $0.id == id }) else { return }
+        tracks[index].isSolo = isSolo
+    }
+
+    /// Whether any track is soloed, and whether any video track is.
+    public var soloState: (any: Bool, video: Bool) {
+        (tracks.contains(where: \.isSolo), tracks.contains { $0.isSolo && $0.kind == .video })
+    }
+
+    /// Whether a clip is on a locked track, so edits leave it alone.
+    public func isClipLocked(_ id: Clip.ID) -> Bool {
+        tracks.contains { $0.isLocked && $0.clip(id: id) != nil }
+    }
+
+    /// Takes a track off the timeline, with its clips.
+    public mutating func removeTrack(_ id: Track.ID) {
+        tracks.removeAll { $0.id == id }
+    }
+
+    /// Takes off every track with no clips on it.
+    public mutating func removeEmptyTracks() {
+        tracks.removeAll { $0.clips.isEmpty }
+    }
+
+    /// Moves a track among the tracks of its kind: a positive offset moves
+    /// a video track up a layer and an audio track down a row. Video tracks
+    /// stay before audio tracks.
+    public mutating func moveTrack(_ id: Track.ID, by offset: Int) {
+        guard let index = trackIndex(id: id) else { return }
+        let kind = tracks[index].kind
+        let ofKind = tracks.indices.filter { tracks[$0].kind == kind }
+        guard let place = ofKind.firstIndex(of: index) else { return }
+        let target = min(max(place + offset, 0), ofKind.count - 1)
+        guard target != place else { return }
+        let track = tracks.remove(at: index)
+        tracks.insert(track, at: ofKind[target])
+    }
+
+    /// Whether a track can move by an offset among those of its kind.
+    public func canMoveTrack(_ id: Track.ID, by offset: Int) -> Bool {
+        guard let index = trackIndex(id: id) else { return false }
+        let ofKind = tracks.indices.filter { tracks[$0].kind == tracks[index].kind }
+        guard let place = ofKind.firstIndex(of: index) else { return false }
+        return ofKind.indices.contains(place + offset)
+    }
+
     /// The first track of a kind, made if there's none. Video tracks come
     /// before audio tracks, so a new video track goes after the last video
     /// track and a new audio track at the end.
     private mutating func firstTrackIndex(of kind: Track.Kind) -> Int {
-        if let index = tracks.firstIndex(where: { $0.kind == kind }) { return index }
+        if let index = tracks.firstIndex(where: { $0.kind == kind && !$0.isLocked }) { return index }
         let index = kind == .video ? (tracks.firstIndex { $0.kind == .audio } ?? tracks.endIndex) : tracks.endIndex
         tracks.insert(Track(kind: kind), at: index)
         return index

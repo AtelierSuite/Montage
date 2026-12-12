@@ -25,7 +25,8 @@ enum ExportSavePanel {
         panel.nameFieldStringValue = "\(title).\(model.settings.format.fileExtension)"
 
         let accessory = NSHostingView(rootView: Accessory(
-            model: model, formats: formats, projectSettings: editor.project.settings, duration: editor.project.duration
+            model: model, formats: formats, projectSettings: editor.project.settings, duration: editor.project.duration,
+            markedRange: editor.markedRange
         ) { [weak panel] format in
             guard let panel else { return }
             panel.allowedContentTypes = [format.contentType]
@@ -35,10 +36,11 @@ enum ExportSavePanel {
         accessory.frame.size = accessory.fittingSize
         panel.accessoryView = accessory
 
-        let makeSource = editor.makeRenderSource()
-        panel.beginSheetModal(for: window) { response in
+        let markedRange = editor.markedRange
+        panel.beginSheetModal(for: window) { [editor] response in
             guard response == .OK, let destination = panel.url else { return }
             MainActor.assumeIsolated {
+                let makeSource = editor.makeRenderSource(range: model.rangeOnly ? markedRange : nil)
                 lastSettings = model.settings
                 let name = destination.deletingPathExtension().lastPathComponent
                 ExportCenter.queue.enqueue(title: name, settings: model.settings, delivery: .deliver { file in
@@ -64,6 +66,7 @@ enum ExportSavePanel {
     @Observable
     final class Model {
         var settings: ExportSettings
+        var rangeOnly = false
 
         init(settings: ExportSettings) {
             self.settings = settings
@@ -75,12 +78,14 @@ enum ExportSavePanel {
         let formats: [ExportFormat]
         let projectSettings: ProjectSettings
         let duration: CMTime
+        let markedRange: CMTimeRange?
         let formatChanged: (ExportFormat) -> Void
 
         var body: some View {
             Form {
                 ExportOptionsForm(
-                    settings: $model.settings, formats: formats, projectSettings: projectSettings, duration: duration
+                    settings: $model.settings, formats: formats, projectSettings: projectSettings, duration: duration,
+                    markedRange: markedRange, rangeOnly: $model.rangeOnly
                 )
             }
             .formStyle(.columns)

@@ -28,14 +28,14 @@ extension ProjectEditor {
     // MARK: - Adding
 
     /// The cuts a transition goes on: those at either end of the selected
-    /// clips on video tracks, or, with none selected, the cut on a video
-    /// track nearest the playhead, if one is near it.
+    /// clips, or, with none selected, the cut nearest the playhead, if one
+    /// is near it. On an audio track, the transition crossfades the sound.
     private var cutsForTransition: [(outgoing: Clip.ID, incoming: Clip.ID)] {
         cutsForTransition(selecting: selectedClipIDs)
     }
 
     private func cutsForTransition(selecting selected: Set<Clip.ID>) -> [(outgoing: Clip.ID, incoming: Clip.ID)] {
-        let tracks = project.tracks.indices.filter { project.tracks[$0].kind == .video }
+        let tracks = project.tracks.indices.filter { !project.tracks[$0].isLocked }
         if !selected.isEmpty {
             return tracks.flatMap { index in
                 let clips = project.tracks[index].clips

@@ -24,6 +24,38 @@ extension ProjectEditor {
         clip.timelineRange.containsTime(playback.currentTime)
     }
 
+    /// Plays clips at a percentage of their media's speed, as one undo step.
+    func setSpeed(percent: Double, ofClips ids: [Clip.ID]) {
+        guard let speed = ClipSpeed(rate: min(max(percent, 1), 10_000) / 100) else { return }
+        let ripple = timeline.speedRipples
+        let ids = project.includingLinked(Set(ids))
+        perform(String(localized: "Action.ChangeSpeed")) { project in
+            for id in ids { project.setSpeed(speed, ofClip: id, ripple: ripple) }
+        }
+    }
+
+    func setPreservesPitch(_ preservesPitch: Bool, ofClips ids: [Clip.ID]) {
+        perform(String(localized: "Action.ChangeSpeed")) { project in
+            for id in ids { project.updateClip(id) { $0.preservesPitch = preservesPitch } }
+        }
+    }
+
+    /// Sets how long clips' sound fades in or out, in seconds, to the
+    /// nearest frame.
+    func setAudioFade(_ edge: ClipEdge, seconds: Double, ofClips ids: [Clip.ID]) {
+        let duration = max(playback.frames.rounded(seconds: seconds), .zero)
+        coalescingChanges("Audio.Fade.\(edge)") {
+            perform(String(localized: "Action.ChangeFade")) { project in
+                for id in ids {
+                    project.updateClip(id) { clip in
+                        let fade = min(duration, clip.duration)
+                        if edge == .start { clip.audioFadeIn = fade } else { clip.audioFadeOut = fade }
+                    }
+                }
+            }
+        }
+    }
+
     func addEffect(_ kind: Effect.Kind, toClip clipID: Clip.ID) {
         perform(String(localized: "Inspector.Action.AddEffect")) { $0.addEffect(Effect(kind), toClip: clipID) }
     }

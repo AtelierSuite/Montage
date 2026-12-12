@@ -30,7 +30,8 @@ public enum VideoLayerLimit {
     static func clipsOverLimit(in project: Project, limit: Int) -> Set<Clip.ID> {
         var placed: [CMTimeRange] = []
         var over = Set<Clip.ID>()
-        for track in project.tracks where track.kind == .video && !track.isHidden {
+        let videoSoloed = project.soloState.video
+        for track in project.tracks where track.isSeen(videoSoloed: videoSoloed) {
             var placedOnTrack: [CMTimeRange] = []
             // Only video needs a decoder; stills, text and shapes are drawn.
             for clip in track.clips where clip.content.hasSourceTime && project.mediaItem(id: clip.mediaID)?.kind != .image {

@@ -24,6 +24,7 @@ struct TimelineOptionsMenu<Label: View>: View {
                 Text("Timeline.TrimStyle.Roll").tag(TrimStyle.roll)
             }
             .pickerStyle(.menu)
+            Toggle("Timeline.SyncTracks", systemImage: "rectangle.stack", isOn: $timeline.syncsTracks)
             Section {
                 Button("Edit.RippleDelete", systemImage: "delete.backward") { editor.deleteSelection(ripple: true) }
                     .disabled(!editor.canDelete)
@@ -32,6 +33,42 @@ struct TimelineOptionsMenu<Label: View>: View {
                 Button("Edit.AddCrossDissolve", systemImage: "square.split.diagonal") { editor.addCrossDissolve() }
                     .disabled(!editor.canAddTransition)
                 Button("Edit.SelectAll", systemImage: "checklist") { editor.selectAllClips() }
+            }
+            Section {
+                Button("Edit.Paste", systemImage: "doc.on.clipboard") { editor.paste() }
+                    .disabled(!editor.canPaste)
+                Menu("Edit.PasteAttributes", systemImage: "paintbrush") {
+                    ForEach(ClipAttributes.choices, id: \.title) { choice in
+                        Button(choice.title) { editor.pasteAttributes(choice.attributes) }
+                    }
+                }
+                .disabled(!editor.canPasteAttributes)
+            }
+            if editor.markedRange != nil {
+                Section("Timeline.MarkedRange") {
+                    Button("Transport.PlayRange", systemImage: "play") { editor.playMarkedRange(loops: false) }
+                    Button("Transport.LoopRange", systemImage: "repeat") { editor.playMarkedRange(loops: true) }
+                    Button("Edit.DeleteRange", systemImage: "scissors") { editor.deleteMarkedRange(ripple: false) }
+                    Button("Edit.RippleDeleteRange", systemImage: "delete.backward") { editor.deleteMarkedRange(ripple: true) }
+                    Button("Transport.ClearRange", systemImage: "xmark") { editor.clearMarkedRange() }
+                }
+            }
+            Section {
+                Button("Marker.Previous", systemImage: "chevron.left") { editor.goToPreviousMarker() }
+                    .disabled(editor.previousMarker == nil)
+                Button("Marker.Next", systemImage: "chevron.right") { editor.goToNextMarker() }
+                    .disabled(editor.nextMarker == nil)
+                if !editor.project.markers.isEmpty {
+                    Menu("Inspector.Markers", systemImage: "bookmark") {
+                        ForEach(editor.project.markers) { marker in
+                            Button {
+                                editor.goToMarker(marker)
+                            } label: {
+                                Text(verbatim: "\(editor.playback.frames.timecode(marker.time))  \(marker.name)")
+                            }
+                        }
+                    }
+                }
             }
             Section {
                 Button("Inspector.Keyframes.Previous", systemImage: "chevron.left.2") { editor.goToPreviousKeyframe() }

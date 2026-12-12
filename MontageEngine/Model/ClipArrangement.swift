@@ -17,7 +17,7 @@ extension Project {
     /// start. The offset is evened out so the earliest of them starts on a
     /// frame.
     public mutating func moveClips(_ ids: Set<Clip.ID>, by offset: CMTime, trackOffsets: [Track.Kind: Int] = [:]) {
-        let moving = tracks.enumerated().flatMap { index, track in
+        let moving = tracks.enumerated().filter { !$0.element.isLocked }.flatMap { index, track in
             track.clips.filter { ids.contains($0.id) }.map { (trackIndex: index, clip: $0) }
         }
         guard !moving.isEmpty else { return }
@@ -31,7 +31,11 @@ extension Project {
             let ofKind = tracks.indices.filter { tracks[$0].kind == kind }
             let places = moving.compactMap { item in ofKind.firstIndex(of: item.trackIndex).map { (item.clip, $0) } }
             guard let lowest = places.map(\.1).min(), let highest = places.map(\.1).max() else { continue }
-            let trackOffset = min(max(trackOffsets[kind] ?? 0, -lowest), ofKind.count - highest)
+            var trackOffset = min(max(trackOffsets[kind] ?? 0, -lowest), ofKind.count - highest)
+            // Nothing is moved onto a locked track.
+            if places.contains(where: { $0.1 + trackOffset < ofKind.count && tracks[ofKind[$0.1 + trackOffset]].isLocked }) {
+                trackOffset = 0
+            }
             destinations += places.map { ($0.0, kind, $0.1 + trackOffset) }
         }
 
@@ -94,7 +98,7 @@ extension Project {
 
     /// Takes clips off the timeline, leaving gaps where they were.
     public mutating func removeClips(_ ids: Set<Clip.ID>) {
-        for index in tracks.indices {
+        for index in tracks.indices where !tracks[index].isLocked {
             for clip in tracks[index].clips where ids.contains(clip.id) {
                 tracks[index].remove(clip.id)
             }
@@ -103,9 +107,35 @@ extension Project {
 
     /// Takes clips off the timeline and closes up the gaps they leave: the
     /// clips after each one on its track move back by its length. Other
-    /// tracks stay as they are.
+    /// tracks stay as they are, unless `syncingTracks`: then the time the
+    /// clips took is taken out of every track that isn't locked, so they all
+    /// stay in sync.
+    public mutating func rippleDeleteClips(_ ids: Set<Clip.ID>, syncingTracks: Bool) {
+        guard syncingTracks else { return rippleDeleteClips(ids) }
+        let ranges = tracks.filter { !$0.isLocked }.flatMap(\.clips).filter { ids.contains($0.id) }.map(\.timelineRange)
+        removeClips(ids)
+        for range in Self.union(of: ranges).reversed() {
+            removeRange(range, ripple: true)
+        }
+    }
+
+    /// Ranges joined where they overlap or meet, in time order.
+    static func union(of ranges: [CMTimeRange]) -> [CMTimeRange] {
+        var merged: [CMTimeRange] = []
+        for range in ranges.sorted(by: { $0.start < $1.start }) {
+            if let last = merged.last, range.start <= last.end {
+                merged[merged.count - 1] = CMTimeRange(start: last.start, end: max(last.end, range.end))
+            } else {
+                merged.append(range)
+            }
+        }
+        return merged
+    }
+
+    /// Takes clips off the timeline and closes up the gaps they leave on
+    /// their own tracks.
     public mutating func rippleDeleteClips(_ ids: Set<Clip.ID>) {
-        for index in tracks.indices {
+        for index in tracks.indices where !tracks[index].isLocked {
             let removed = tracks[index].clips.filter { ids.contains($0.id) }
             guard !removed.isEmpty else { continue }
             for clip in removed { tracks[index].remove(clip.id) }
@@ -113,6 +143,23 @@ extension Project {
                 let closed = removed.filter { $0.timelineRange.end <= clip.timelineStart }
                     .reduce(CMTime.zero) { $0 + $1.duration }
                 tracks[index].update(clip.id) { $0.timelineStart = $0.timelineStart - closed }
+            }
+        }
+    }
+
+    /// Takes a stretch of time out of every track that isn't locked: clips
+    /// in it are taken off, and clips reaching into it are cut back to it.
+    /// With `ripple`, everything after it moves back to close the gap.
+    public mutating func removeRange(_ range: CMTimeRange, ripple: Bool) {
+        let range = CMTimeRange(start: frames.nearest(range.start), end: frames.nearest(range.end))
+        guard range.duration > .zero else { return }
+        for index in tracks.indices where !tracks[index].isLocked {
+            clearRange(range, onTrackAt: index)
+            if ripple { shiftClips(onTrackAt: index, from: range.end, by: .zero - range.duration) }
+        }
+        if ripple {
+            for index in markers.indices where markers[index].time >= range.end {
+                markers[index].time = markers[index].time - range.duration
             }
         }
     }
@@ -141,7 +188,11 @@ extension Project {
             volume: clip.volume, effects: clip.effects.filter { !$0.kind.isVideo }
         )
         audio.speed = clip.speed
+        audio.preservesPitch = clip.preservesPitch
+        let linkID = clip.linkID ?? UUID()
+        audio.linkID = linkID
         tracks[trackIndex].update(id) { clip in
+            clip.linkID = linkID
             clip.isAudioDetached = true
             clip.volume = Animatable(1)
             clip.effects.removeAll { !$0.kind.isVideo }

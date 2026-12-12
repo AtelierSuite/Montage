@@ -8,8 +8,12 @@ struct InspectorView: View {
     var body: some View {
         if let (track, clip) = editor.inspectedClip {
             ClipInspector(track: track, clip: clip)
+        } else if case let clips = editor.inspectedClips, !clips.isEmpty {
+            MultiClipInspector(clips: clips)
         } else if let transition = editor.selectedTransition {
             TransitionInspector(transition: transition)
+        } else if let marker = editor.selectedMarker {
+            MarkerInspector(marker: marker)
         } else {
             empty
         }

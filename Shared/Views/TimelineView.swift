@@ -24,8 +24,10 @@ import SwiftUI
 ///   without moving it, brings up its menu.
 /// - Pinching zooms about where the pinch is.
 /// - Media dragged from the library goes where it's dropped.
+/// - Tapping a marker in the ruler selects it and goes to it; dragging one
+///   moves it.
 /// - With the timeline focused, keys edit: J, K and L shuttle, I and O mark
-///   a range, M adds a marker, B splits, T adds a cross dissolve, Delete
+///   a range, M adds a marker, ; and ' go to the previous and next marker, B splits, T adds a cross dissolve, Delete
 ///   deletes and Shift-Delete ripple deletes, N turns snapping on and off,
 ///   and + and - zoom.
 ///
@@ -37,7 +39,7 @@ struct TimelineView: View {
     @Environment(ProjectEditor.self) private var editor
     @Environment(\.displayScale) private var displayScale
 
-    private let headerWidth = 88.0
+    private let headerWidth = 112.0
     /// Room after the last clip, to see that it's the end.
     private let trailingRoom = 120.0
     /// The lanes' coordinate space, that every gesture's location is in.
@@ -69,10 +71,15 @@ struct TimelineView: View {
     /// The pinch under way: the zoom it began at, and the time and place in
     /// the view it's kept over.
     @State private var pinch: (pointsPerSecond: Double, time: Double, x: Double)?
+    /// The marker taken hold of in the ruler, and whether it's been moved.
+    @State private var markerDrag: (id: Marker.ID, moved: Bool)?
+    /// Whether the drag along the ruler is scrubbing, rather than a marker's.
+    @State private var isScrubbing = false
     /// The clip under the pointer. Kept rather than the pointer's place, so
     /// the timeline is only redrawn when the pointer moves onto another clip.
     @State private var hoveredClip: Clip.ID?
     @State private var thumbnails: [MediaItem.ID: CGImage] = [:]
+    @State private var stripFrames: [StripFrame: CGImage] = [:]
     /// The file each thumbnail was made from, so it's made again once its
     /// item is relinked to another.
     @State private var thumbnailLocations: [MediaItem.ID: MediaLocation] = [:]
@@ -147,6 +154,7 @@ struct TimelineView: View {
         .background { shortcuts }
         #endif
         .task(id: thumbnailRequests) { await loadThumbnails() }
+        .task(id: stripRequests) { await loadStripFrames() }
         // Again once missing media turns up, or media files arrive, to read
         // the waveforms that couldn't be read before.
         .task(id: WaveformRequests(media: waveformRequests, missing: editor.missingMediaIDs, arrivals: editor.mediaArrivals)) {
@@ -218,6 +226,25 @@ struct TimelineView: View {
                            systemImage: track.isMuted ? "speaker.wave.2" : "speaker.slash") {
                         editor.setTracksMuted([track.id], !track.isMuted)
                     }
+                    Button(track.isSolo ? "Timeline.Track.Unsolo" : "Timeline.Track.Solo",
+                           systemImage: track.isSolo ? "headphones.slash" : "headphones") {
+                        editor.setTrackSolo(track.id, !track.isSolo)
+                    }
+                    Button(track.isLocked ? "Timeline.Track.Unlock" : "Timeline.Track.Lock",
+                           systemImage: track.isLocked ? "lock.open" : "lock") {
+                        editor.setTrackLocked(track.id, !track.isLocked)
+                    }
+                }
+                Section {
+                    Button("Timeline.Track.MoveUp", systemImage: "arrow.up") { editor.moveTrackUp(track.id, true) }
+                        .disabled(!editor.canMoveTrackUp(track.id, true))
+                    Button("Timeline.Track.MoveDown", systemImage: "arrow.down") { editor.moveTrackUp(track.id, false) }
+                        .disabled(!editor.canMoveTrackUp(track.id, false))
+                }
+                Section {
+                    Button("Timeline.Track.Delete", systemImage: "trash", role: .destructive) { editor.removeTrack(track.id) }
+                    Button("Timeline.Track.DeleteEmpty", systemImage: "rectangle.stack.badge.minus") { editor.removeEmptyTracks() }
+                        .disabled(!editor.hasEmptyTracks)
                 }
             }
         }
@@ -237,17 +264,25 @@ struct TimelineView: View {
                 isOn: !track.isMuted, on: "speaker.wave.2", off: "speaker.slash",
                 label: track.isMuted ? "Timeline.Track.Unmute" : "Timeline.Track.Mute"
             ) { editor.setTracksMuted([track.id], !track.isMuted) }
+            trackToggle(
+                isOn: !track.isSolo, on: "headphones", off: "headphones", offColor: .yellow,
+                label: track.isSolo ? "Timeline.Track.Unsolo" : "Timeline.Track.Solo"
+            ) { editor.setTrackSolo(track.id, !track.isSolo) }
+            trackToggle(
+                isOn: !track.isLocked, on: "lock.open", off: "lock.fill", offColor: .red,
+                label: track.isLocked ? "Timeline.Track.Unlock" : "Timeline.Track.Lock"
+            ) { editor.setTrackLocked(track.id, !track.isLocked) }
         }
     }
 
     private func trackToggle(
-        isOn: Bool, on: String, off: String, label: LocalizedStringKey, action: @escaping () -> Void
+        isOn: Bool, on: String, off: String, offColor: Color = .orange, label: LocalizedStringKey, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: isOn ? on : off)
                 .font(.system(size: 11))
-                .foregroundStyle(isOn ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.orange))
-                .frame(width: 26, height: 22)
+                .foregroundStyle(isOn ? AnyShapeStyle(.secondary) : AnyShapeStyle(offColor))
+                .frame(width: 24, height: 22)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -298,8 +333,9 @@ struct TimelineView: View {
                 layout: layout, origin: origin, media: mediaByID, frames: editor.playback.frames,
                 selected: editor.timeline.selectedClipIDs, selectedTransition: editor.timeline.selectedTransitionID,
                 hovered: hoveredClipID,
-                markers: editor.project.markers, markedIn: editor.timeline.markedIn, markedOut: editor.timeline.markedOut,
-                snapTime: drag?.snap?.point.time, thumbnails: thumbnails, waveforms: waveforms,
+                markers: editor.project.markers, selectedMarker: editor.timeline.selectedMarkerID,
+                markedIn: editor.timeline.markedIn, markedOut: editor.timeline.markedOut,
+                snapTime: drag?.snap?.point.time, syncOffsets: syncOffsets, thumbnails: thumbnails, stripFrames: stripFrames, waveforms: waveforms,
                 showsEmptyMessage: editor.project.tracks.allSatisfy(\.clips.isEmpty), viewportWidth: viewport.width
             )
             .frame(width: canvasWidth, height: layout.height)
@@ -340,6 +376,15 @@ struct TimelineView: View {
                 if hoveredClip != nil { hoveredClip = nil }
             }
         }
+    }
+
+    private var syncOffsets: [Clip.ID: CMTime] {
+        let project = editor.project
+        var offsets: [Clip.ID: CMTime] = [:]
+        for clip in project.tracks.flatMap(\.clips) where clip.linkID != nil {
+            if let offset = project.syncOffset(of: clip.id) { offsets[clip.id] = offset }
+        }
+        return offsets
     }
 
     private var mediaByID: [MediaItem.ID: MediaItem] {
@@ -483,7 +528,7 @@ struct TimelineView: View {
         marquee.point = point
         self.marquee = marquee
         let layout = TimelineLayout(project: editor.project, pointsPerSecond: editor.timeline.pointsPerSecond)
-        let crossed = layout.clips(under: marquee.rect).map(\.clip.id)
+        let crossed = layout.clips(under: marquee.rect).filter { layout.rows[$0.row].track?.isLocked != true }.map(\.clip.id)
         let selection = marquee.base.union(crossed)
         if selection != editor.timeline.selectedClipIDs { editor.timeline.selectedClipIDs = selection }
     }
@@ -566,7 +611,9 @@ struct TimelineView: View {
     private func trimHandles(_ layout: TimelineLayout, visible: ClosedRange<Double>) -> some View {
         let selected = editor.timeline.selectedClipIDs
         let hovered = hoveredClipID
-        let clips = layout.clips(in: visible).filter { selected.contains($0.clip.id) || $0.clip.id == hovered }
+        let clips = layout.clips(in: visible).filter {
+            (selected.contains($0.clip.id) || $0.clip.id == hovered) && layout.rows[$0.row].track?.isLocked != true
+        }
         return ForEach(clips, id: \.clip.id) { clip, row in
             let rect = layout.rect(of: clip, inRow: row)
             trimHandle(clip.id, edge: .start, rect: rect, layout: layout)
@@ -614,17 +661,53 @@ struct TimelineView: View {
 
     // MARK: - Scrubbing
 
+    #if os(macOS)
+    private let markerReach = 6.0
+    #else
+    private let markerReach = 12.0
+    #endif
+
     /// Tapping or dragging along the ruler moves the playhead there, onto
-    /// the start of the frame under the finger.
+    /// the start of the frame under the finger. On a marker, a tap selects
+    /// it and goes to it, and a drag moves it.
     private func scrubbing(_ layout: TimelineLayout) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
             .onChanged { value in
-                let playback = editor.playback
                 let time = CMTime(seconds: max(0, layout.seconds(atX: value.location.x)), preferredTimescale: 6000)
-                playback.scrub(to: playback.frames.snapped(time))
+                if markerDrag == nil, !isScrubbing {
+                    focus()
+                    let x = value.startLocation.x
+                    let hit = editor.project.markers
+                        .filter { abs(layout.x($0.time) - x) <= markerReach }
+                        .min { abs(layout.x($0.time) - x) < abs(layout.x($1.time) - x) }
+                    if let hit {
+                        markerDrag = (hit.id, false)
+                        editor.selectMarker(hit.id)
+                    } else {
+                        isScrubbing = true
+                    }
+                }
+                if let drag = markerDrag {
+                    guard drag.moved || abs(value.translation.width) > 3 else { return }
+                    markerDrag = (drag.id, true)
+                    editor.dragMarker(drag.id, to: time)
+                } else {
+                    let playback = editor.playback
+                    playback.scrub(to: playback.frames.snapped(time))
+                }
             }
             .onEnded { _ in
-                editor.playback.endScrubbing()
+                if let drag = markerDrag {
+                    if drag.moved {
+                        editor.endGesture()
+                    } else if let marker = editor.project.marker(id: drag.id) {
+                        editor.goToMarker(marker)
+                    }
+                } else {
+                    editor.playback.endScrubbing()
+                }
+                markerDrag = nil
+                isScrubbing = false
             }
     }
 
@@ -682,7 +765,8 @@ struct TimelineView: View {
     private var shortcuts: some View {
         let keys: [(KeyEquivalent, EventModifiers)] = [
             ("j", []), ("k", []), ("l", []), ("i", []), ("o", []), ("x", []), ("m", []), ("b", []), ("t", []), ("n", []),
-            ("=", []), ("-", []), ("z", .shift), ("a", .command), (.delete, []), (.delete, .shift), (.escape, []),
+            (";", []), ("'", []), ("/", []),
+            ("=", []), ("-", []), ("z", .shift), (.delete, []), (.delete, .shift), (.escape, []),
         ]
         return ZStack {
             ForEach(keys.indices, id: \.self) { index in
@@ -743,8 +827,14 @@ struct TimelineView: View {
             editor.markOut()
         case "x":
             editor.clearMarkedRange()
+        case "/":
+            editor.playMarkedRange(loops: modifiers.contains(.shift))
         case "m":
             editor.addMarkerAtPlayhead()
+        case ";":
+            editor.goToPreviousMarker()
+        case "'":
+            editor.goToNextMarker()
         case "b":
             editor.splitAtPlayhead()
         case "t" where modifiers.isEmpty:
@@ -793,8 +883,50 @@ struct TimelineView: View {
             let pixels = CGSize(width: (requests.height * aspect).rounded(.up), height: requests.height)
             let image = await editor.thumbnails.thumbnail(for: item, at: url, filling: pixels)
             guard !Task.isCancelled else { return }
+            if thumbnailLocations[item.id] != nil { stripFrames = stripFrames.filter { $0.key.mediaID != item.id } }
             thumbnails[item.id] = image
             thumbnailLocations[item.id] = image == nil ? nil : item.location
+        }
+    }
+
+    private struct StripRequests: Equatable {
+        var frames: [StripFrame]
+        var height: Double
+    }
+
+    /// The frames the video clips in sight show along them, at this zoom.
+    private var stripRequests: StripRequests {
+        let layout = TimelineLayout(project: editor.project, pointsPerSecond: editor.timeline.pointsPerSecond)
+        let visible = scrollOffset...(scrollOffset + max(viewport.width, 1))
+        var frames: [StripFrame] = []
+        var seen = Set<StripFrame>()
+        for (index, row) in layout.rows.enumerated() {
+            guard let track = row.track, track.kind == .video else { continue }
+            for clip in track.clips {
+                guard let id = clip.mediaID, mediaByID[id]?.kind == .video, let poster = thumbnails[id] else { continue }
+                let rect = layout.rect(of: clip, inRow: index)
+                for tile in TimelineFilmstrip.tiles(of: clip, mediaID: id, in: rect, poster: poster, visible: visible)
+                where seen.insert(tile.frame).inserted {
+                    frames.append(tile.frame)
+                }
+            }
+        }
+        return StripRequests(frames: frames, height: thumbnailRequests.height)
+    }
+
+    /// Makes the frames in sight that haven't been, through the editor's
+    /// thumbnail cache, letting go of those long out of sight.
+    private func loadStripFrames() async {
+        let requests = stripRequests
+        if stripFrames.count > 600 {
+            let wanted = Set(requests.frames)
+            stripFrames = stripFrames.filter { wanted.contains($0.key) }
+        }
+        for frame in requests.frames where stripFrames[frame] == nil {
+            guard let item = mediaByID[frame.mediaID], let url = editor.mediaResolver.url(for: item) else { continue }
+            let image = await editor.thumbnails.frame(for: item, at: url, time: frame.time, height: requests.height)
+            guard !Task.isCancelled else { return }
+            if let image { stripFrames[frame] = image }
         }
     }
 

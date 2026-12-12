@@ -37,6 +37,10 @@ public final class PlaybackController {
     public private(set) var rate: Float = 1
     /// Whether the playhead is being dragged.
     public private(set) var isScrubbing = false
+    /// The stretch being played on its own, if one is: playback stops at its
+    /// end, or with `loopsRange`, goes back to its start.
+    public private(set) var playRange: CMTimeRange?
+    public private(set) var loopsRange = false
     /// Why the player couldn't play the composition, if it couldn't. Cleared
     /// when the next one is swapped in.
     public private(set) var playbackError: (any Error)?
@@ -217,6 +221,7 @@ public final class PlaybackController {
 
     public func play() {
         guard hasContent, playbackError == nil else { return }
+        playRange = nil
         // From the end, play from the start again.
         if let composition, currentTime >= min(duration, composition.duration) {
             seek(to: .zero)
@@ -232,6 +237,7 @@ public final class PlaybackController {
     public func shuttle(at rate: Float) {
         guard rate != 0 else { return pause() }
         guard hasContent, playbackError == nil else { return }
+        playRange = nil
         if rate > 0, let composition, currentTime >= min(duration, composition.duration) {
             seek(to: .zero)
         }
@@ -244,7 +250,21 @@ public final class PlaybackController {
         player.rate = rate
     }
 
+    /// Plays a stretch of the timeline from its start, stopping at its end,
+    /// or going round again and again with `loops`.
+    public func play(range: CMTimeRange, loops: Bool) {
+        let range = range.intersection(CMTimeRange(start: .zero, duration: duration))
+        guard hasContent, playbackError == nil, range.duration > .zero else { return }
+        seek(to: range.start)
+        playRange = range
+        loopsRange = loops
+        isPlaying = true
+        rate = 1
+        player.rate = 1
+    }
+
     public func pause() {
+        playRange = nil
         isPlaying = false
         player.pause()
         // Where the player stopped, rather than where the last update said.
@@ -300,6 +320,7 @@ public final class PlaybackController {
     public func beginScrubbing() {
         guard !isScrubbing else { return }
         isScrubbing = true
+        playRange = nil
         wasPlayingBeforeScrub = isPlaying
         if isPlaying {
             player.pause()
@@ -375,6 +396,14 @@ public final class PlaybackController {
         currentTime = clamped(time)
         // Played backwards to the start, the player stops without saying so.
         if isPlaying, rate < 0, currentTime <= .zero { pause() }
+        if isPlaying, let playRange, currentTime >= playRange.end {
+            if loopsRange {
+                seek(to: playRange.start)
+            } else {
+                pause()
+                seek(to: playRange.end)
+            }
+        }
     }
 
     private func observeEnd(of item: AVPlayerItem) {

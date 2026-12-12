@@ -132,7 +132,7 @@ extension Project {
             !tracks[index].clips.contains { !$0.timelineRange.intersection(range).isEmpty }
         }
         let video = tracks.indices.filter { tracks[$0].kind == .video }
-        let visible = video.filter { !tracks[$0].isHidden }
+        let visible = video.filter { !tracks[$0].isHidden && !tracks[$0].isLocked }
         let covered = visible.last { !isFree($0) }
         let index = visible.first { $0 > (covered ?? -1) && isFree($0) } ?? {
             let index = video.last.map { $0 + 1 } ?? tracks.firstIndex { $0.kind == .audio } ?? tracks.endIndex
@@ -147,7 +147,7 @@ extension Project {
     /// first of the kind, or a new one after the last of its kind.
     private mutating func trackIndex(for kind: Track.Kind, fitting range: CMTimeRange, preferring trackID: Track.ID?) -> Int {
         func fits(_ track: Track) -> Bool {
-            track.kind == kind && !track.clips.contains { !$0.timelineRange.intersection(range).isEmpty }
+            track.kind == kind && !track.isLocked && !track.clips.contains { !$0.timelineRange.intersection(range).isEmpty }
         }
         if let trackID, let index = self.trackIndex(id: trackID), fits(tracks[index]) { return index }
         if let index = tracks.firstIndex(where: fits) { return index }

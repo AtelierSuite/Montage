@@ -105,3 +105,52 @@ struct ProjectEditingTests {
         #expect(unnamed.name == nil)
     }
 }
+
+struct TrackManagementTests {
+    private func project() -> (Project, [Track.ID]) {
+        let first = Track(kind: .video, clips: [Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: CMTime(value: 2, timescale: 1)))])
+        let second = Track(kind: .video)
+        let audio = Track(kind: .audio)
+        return (Project(tracks: [first, second, audio]), [first.id, second.id, audio.id])
+    }
+
+    @Test func movesTracksWithinTheirKind() {
+        var (project, ids) = project()
+        project.moveTrack(ids[0], by: 1)
+        #expect(project.tracks.map(\.id) == [ids[1], ids[0], ids[2]])
+        project.moveTrack(ids[0], by: 5)
+        #expect(project.tracks.map(\.id) == [ids[1], ids[0], ids[2]])
+        #expect(!project.canMoveTrack(ids[2], by: -1))
+    }
+
+    @Test func removesTracksAndEmptyTracks() {
+        var (project, ids) = project()
+        project.removeEmptyTracks()
+        #expect(project.tracks.map(\.id) == [ids[0]])
+        project.removeTrack(ids[0])
+        #expect(project.tracks.isEmpty)
+    }
+
+    @Test func lockedTracksIgnoreEdits() throws {
+        var (project, ids) = project()
+        let clip = project.tracks[0].clips[0]
+        project.setTrackLocked(ids[0], true)
+        #expect(project.isClipLocked(clip.id))
+        project.removeClips([clip.id])
+        project.moveClips([clip.id], by: CMTime(value: 1, timescale: 1))
+        #expect(project.trimClip(clip.id, edge: .end, to: CMTime(value: 1, timescale: 1)) == nil)
+        #expect(project.splitClip(clip.id, at: CMTime(value: 1, timescale: 1)) == nil)
+        #expect(project.tracks[0].clips == [clip])
+        let decoded = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(project))
+        #expect(decoded.tracks[0].isLocked)
+    }
+
+    @Test func soloingLeavesOtherTracksOut() {
+        var (project, ids) = project()
+        project.setTrackSolo(ids[2], true)
+        #expect(project.soloState == (true, false))
+        #expect(project.tracks[0].isSeen(videoSoloed: project.soloState.video))
+        #expect(!project.tracks[0].isHeard(anySoloed: project.soloState.any))
+        #expect(project.tracks[2].isHeard(anySoloed: project.soloState.any))
+    }
+}
