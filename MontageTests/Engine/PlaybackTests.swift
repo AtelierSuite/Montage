@@ -42,8 +42,10 @@ struct RebuildTests {
         #expect(!PlaybackController.needsRebuild(from: project, to: restyled))
 
         var quieter = project
-        quieter.tracks[0].update(clip.id) { $0.volume = Animatable(0.5) }
-        #expect(PlaybackController.needsRebuild(from: project, to: quieter))
+        quieter.tracks[0].update(clip.id) {
+            $0.volume = Animatable(0.5, keyframes: [Keyframe(time: .zero, value: 0), Keyframe(time: seconds(1), value: 0.5)])
+        }
+        #expect(!PlaybackController.needsRebuild(from: project, to: quieter))
     }
 
     @Test func lookChangesAmongManyClipsDontRebuild() {

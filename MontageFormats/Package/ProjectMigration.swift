@@ -20,11 +20,15 @@ public struct ProjectMigration: Sendable {
         try change(&object)
     }
 
-    /// Every step from each past version to the next, in order. Version 1 is
-    /// the first, so there's nothing to migrate from yet: when the format
-    /// changes, raise `Project.currentFormatVersion` and add the step from the
-    /// version before here.
-    public static let all: [ProjectMigration] = []
+    /// Every step from each past version to the next, in order. When the
+    /// format changes, raise `Project.currentFormatVersion` and add the step
+    /// from the version before here.
+    public static let all: [ProjectMigration] = [
+        // Version 2 saves look-up tables once each, in the package's LUTs
+        // folder, by digest. Tables written out in full in a clip, as
+        // version 1 did, are still read, and saved the new way next time.
+        ProjectMigration(from: 1) { _ in },
+    ]
 
     /// Brings the JSON of a project up to `version`, one step at a time.
     static func migrate(

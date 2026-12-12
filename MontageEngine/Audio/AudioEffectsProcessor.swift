@@ -16,6 +16,9 @@ import AVFoundation
 /// reverb or delay rings out into whatever the track has after it: empty
 /// time, or filler that keeps the track going.
 ///
+/// The clip's volume, keyframes included, is applied here too, after its
+/// effects, so it's heard without a rebuild as well.
+///
 /// Gain and pan are worked out here, ramped across each buffer so a moving
 /// value doesn't click; the rest are Apple's Audio Units (see
 /// `AudioUnitHost`). Pan needs two channels, so a tap on mono media's own
@@ -43,6 +46,10 @@ final class AudioEffectsProcessor: AudioTapProcessor, @unchecked Sendable {
         /// Whether its media is mono, so two channels are the same sound,
         /// to be panned as one rather than as a stereo picture.
         let isMono: Bool
+        /// The clip's volume as of the last buffer, nil until the first, and
+        /// as wanted for this one.
+        var volume: Float?
+        var volumeTarget: Float = 1
 
         init(
             clipID: Clip.ID, clipStart: Double, start: Double, end: Double, tailEnd: Double, layout: AudioEffectLayout,
@@ -163,6 +170,7 @@ final class AudioEffectsProcessor: AudioTapProcessor, @unchecked Sendable {
         guard isPrepared, let piece, buffers.count == channels, timeRange.start.isNumeric else { return }
         if isDiscontinuity {
             for section in sections {
+                section.volume = nil
                 for slot in section.slots {
                     slot.unit?.reset()
                     slot.current = nil
@@ -197,6 +205,7 @@ final class AudioEffectsProcessor: AudioTapProcessor, @unchecked Sendable {
                 )
             }
             run(section, over: piece, frameCount: last - first)
+            applyVolume(section, to: piece, frameCount: last - first)
             meter(section, piece, frameCount: last - first)
         }
     }
@@ -247,6 +256,7 @@ final class AudioEffectsProcessor: AudioTapProcessor, @unchecked Sendable {
                 for slot in section.slots { slot.isEnabled = false }
                 return false
             }
+            section.volumeTarget = Float(max(clip.volume.value(at: time), 0))
             for slot in section.slots {
                 guard let effect = clip.effects.first(where: { $0.id == slot.effectID }) else {
                     slot.isEnabled = false
@@ -297,6 +307,22 @@ final class AudioEffectsProcessor: AudioTapProcessor, @unchecked Sendable {
             case .delay, .reverb:
                 slot.unit?.render(buffers, frameCount: frameCount)
                 isMono = false
+            }
+        }
+    }
+
+    /// Multiplies every channel by the clip's volume, moving from the last
+    /// buffer's to this one's across the buffer.
+    private func applyVolume(_ section: Section, to buffers: UnsafeMutableAudioBufferListPointer, frameCount: Int) {
+        let from = section.volume ?? section.volumeTarget
+        let to = section.volumeTarget
+        section.volume = to
+        guard from != 1 || to != 1 else { return }
+        let step = (to - from) / Float(frameCount)
+        for buffer in buffers {
+            let samples = buffer.mData!.assumingMemoryBound(to: Float.self)
+            for index in 0..<frameCount {
+                samples[index] *= from + step * Float(index)
             }
         }
     }

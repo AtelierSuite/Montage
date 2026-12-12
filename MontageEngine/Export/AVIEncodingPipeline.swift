@@ -14,9 +14,9 @@ struct AVIEncodingPipeline {
 
     func run() async throws {
         let frameDuration = settings.frameRate.frameDuration(project: source.frameDuration)
-        let render = try await RenderReader(source: source, frameDuration: frameDuration)
-        let start = render.timeRange.start
         let outputSize = settings.resolution.size(for: source.renderSize)
+        let render = try await RenderReader(source: source, frameDuration: frameDuration, outputSize: outputSize)
+        let start = render.timeRange.start
 
         var videoProvider: RenderReader.Provider?
         if let output = render.videoOutput { videoProvider = render.reader.outputProvider(for: output) }

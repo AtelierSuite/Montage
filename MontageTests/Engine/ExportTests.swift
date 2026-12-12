@@ -408,3 +408,22 @@ struct ExportQueueTests {
         #expect(!message.isEmpty)
     }
 }
+
+struct ExportRenderSizeTests {
+    @Test func aProjectIsCompositedAtTheExportsSize() async throws {
+        let text = Clip(
+            content: .text(TextContent("Small")), sourceRange: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1))
+        )
+        var project = Project(tracks: [Track(kind: .video, clips: [text])])
+        project.settings.renderSize = CGSize(width: 3840, height: 2160)
+        let source = RenderSource(try await CompositionBuilder(project: project, mediaResolver: .none).build())
+        let output = CGSize(width: 1280, height: 720)
+        let composition = try #require(try await source.exportVideoComposition(frameDuration: CMTime(value: 1, timescale: 30), outputSize: output))
+        #expect(composition.renderSize == output)
+
+        let generator = AVAssetImageGenerator(asset: source.asset)
+        generator.videoComposition = composition
+        let (image, _) = try await generator.image(at: CMTime(value: 1, timescale: 2))
+        #expect(image.width == 1280 && image.height == 720)
+    }
+}

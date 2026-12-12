@@ -1,4 +1,6 @@
+import CryptoKit
 import Foundation
+import Synchronization
 
 /// Exposure, contrast and colour. Neutral values leave the picture as it is.
 ///
@@ -53,7 +55,9 @@ extension ColorCorrection: Codable {
         lift = try container.decodeIfPresent(Animatable<RGBValues>.self, forKey: .lift) ?? neutral.lift
         gamma = try container.decodeIfPresent(Animatable<RGBValues>.self, forKey: .gamma) ?? neutral.gamma
         gain = try container.decodeIfPresent(Animatable<RGBValues>.self, forKey: .gain) ?? neutral.gain
-        lut = try container.decodeIfPresent(ColorLUT.self, forKey: .lut)
+        // A table whose saved copy is missing is left off rather than
+        // keeping the whole project from opening.
+        lut = (try? container.decodeIfPresent(ColorLUT.self, forKey: .lut)) ?? nil
         lutIntensity = try container.decodeIfPresent(Animatable<Double>.self, forKey: .lutIntensity) ?? neutral.lutIntensity
     }
 
@@ -76,17 +80,21 @@ extension ColorCorrection: Codable {
 /// A three-dimensional colour look-up table, such as one read from a
 /// `.cube` file: each colour in is looked up in a cube of colours out.
 ///
-/// Kept in the project itself rather than beside it, so a project carries
-/// its looks wherever it goes; a 33-point cube is about half a megabyte.
-public struct ColorLUT: Equatable, Sendable, Codable {
+/// Kept with the project rather than beside it, so a project carries its
+/// looks wherever it goes. A project package saves each table once, however
+/// many clips use it (see `ColorLUTStore`); anywhere else it's written out
+/// in full.
+public struct ColorLUT: Sendable {
     /// What the look is called, usually the name of the file it came from.
     public var name: String
     /// How many points the cube has along each side.
-    public var dimension: Int
+    public let dimension: Int
     /// The cube's colours as 32-bit floats, four to an entry (red, green,
     /// blue and alpha), red changing fastest and blue slowest: the layout
     /// `CIColorCube` takes.
-    public var data: Data
+    public let data: Data
+    /// The SHA-256 of `data`, in hex, that the table is saved under.
+    public let digest: String
 
     /// Nil unless the data holds exactly a cube of `dimension` points.
     public init?(name: String, dimension: Int, data: Data) {
@@ -96,6 +104,7 @@ public struct ColorLUT: Equatable, Sendable, Codable {
         self.name = name
         self.dimension = dimension
         self.data = data
+        digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     /// A cube that leaves every colour as it is, or that maps each through
@@ -115,5 +124,80 @@ public struct ColorLUT: Equatable, Sendable, Codable {
             }
         }
         return ColorLUT(name: name, dimension: dimension, data: values.withUnsafeBufferPointer { Data(buffer: $0) })!
+    }
+}
+
+extension ColorLUT: Equatable {
+    public static func == (lhs: ColorLUT, rhs: ColorLUT) -> Bool {
+        lhs.name == rhs.name && lhs.dimension == rhs.dimension && lhs.digest == rhs.digest
+    }
+}
+
+extension ColorLUT: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case name, dimension, data, digest
+    }
+
+    /// Reads a table written out in full, or one saved by its digest from
+    /// the decoder's `ColorLUTStore`.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let name = try container.decode(String.self, forKey: .name)
+        let dimension = try container.decode(Int.self, forKey: .dimension)
+        let data: Data
+        if let inline = try container.decodeIfPresent(Data.self, forKey: .data) {
+            data = inline
+        } else {
+            let digest = try container.decode(String.self, forKey: .digest)
+            guard let stored = (decoder.userInfo[ColorLUTStore.userInfoKey] as? ColorLUTStore)?.data(for: digest) else {
+                throw DecodingError.dataCorruptedError(forKey: .digest, in: container, debugDescription: "No saved table \(digest)")
+            }
+            data = stored
+        }
+        guard let lut = ColorLUT(name: name, dimension: dimension, data: data) else {
+            throw DecodingError.dataCorruptedError(forKey: .data, in: container, debugDescription: "Not a cube of \(dimension) points")
+        }
+        self = lut
+    }
+
+    /// Writes the table by its digest into the encoder's `ColorLUTStore`
+    /// where there is one, or out in full.
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(name, forKey: .name)
+        try container.encode(dimension, forKey: .dimension)
+        if let store = encoder.userInfo[ColorLUTStore.userInfoKey] as? ColorLUTStore {
+            store.add(self)
+            try container.encode(digest, forKey: .digest)
+        } else {
+            try container.encode(data, forKey: .data)
+        }
+    }
+}
+
+/// The look-up tables of a project, each once, by digest: what a project
+/// package keeps them in, rather than in every clip that uses them. Put one
+/// in a coder's `userInfo` under `userInfoKey` for tables to be written to
+/// it, or read from it, by digest.
+public final class ColorLUTStore: Sendable {
+    public static let userInfoKey = CodingUserInfoKey(rawValue: "com.tsubuzaki.Montage.colorLUTStore")!
+
+    private let tables: Mutex<[String: Data]>
+
+    public init(_ tables: [String: Data] = [:]) {
+        self.tables = Mutex(tables)
+    }
+
+    /// Every table, by digest.
+    public var all: [String: Data] {
+        tables.withLock { $0 }
+    }
+
+    public func data(for digest: String) -> Data? {
+        tables.withLock { $0[digest] }
+    }
+
+    public func add(_ lut: ColorLUT) {
+        tables.withLock { $0[lut.digest] = lut.data }
     }
 }

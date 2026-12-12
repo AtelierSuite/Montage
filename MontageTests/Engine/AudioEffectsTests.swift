@@ -411,6 +411,65 @@ private final class PCMSink: EncodedFrameSink, @unchecked Sendable {
 
 /// Runs an `AudioEffectsProcessor` directly over made-up stereo buffers.
 @Suite struct AudioEffectsProcessorTests {
+    @Test func volumeIsReadFromTheSnapshotAndFollowsKeyframes() throws {
+        let clip = Clip(
+            mediaID: MediaItem.ID(), sourceRange: CMTimeRange(start: .zero, duration: CMTime(seconds: 10, preferredTimescale: 600)),
+            timelineStart: .zero, volume: Animatable(0.5)
+        )
+        let track = Track(kind: .audio, clips: [clip])
+        var project = Project(tracks: [track])
+        let snapshot = ProjectSnapshot(project)
+        let processor = AudioEffectsProcessor(snapshot: snapshot, trackID: track.id, sections: [AudioEffectsProcessor.Section(
+            clipID: clip.id, clipStart: 0, start: 0, end: 10, tailEnd: 10, layout: clip.audioEffectLayout, meter: AudioMeter()
+        )])
+        let frames = 480
+        let format = AudioStreamBasicDescription(
+            mSampleRate: 48_000, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsNonInterleaved | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4, mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0
+        )
+        processor.prepare(format: format, maxFrames: frames)
+        defer { processor.unprepare() }
+        let buffers = AudioBufferList.allocate(maximumBuffers: 2)
+        let storage = (0..<2).map { _ in UnsafeMutablePointer<Float>.allocate(capacity: frames) }
+        defer {
+            storage.forEach { $0.deallocate() }
+            free(buffers.unsafeMutablePointer)
+        }
+        var position = 0
+        /// Processes a buffer of full-scale sound, giving back its last sample.
+        func process() -> Float {
+            for index in 0..<2 {
+                storage[index].update(repeating: 1, count: frames)
+                buffers[index] = AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(frames * 4), mData: storage[index])
+            }
+            let range = CMTimeRange(
+                start: CMTime(value: CMTimeValue(position), timescale: 48_000), duration: CMTime(value: CMTimeValue(frames), timescale: 48_000)
+            )
+            processor.process(buffers, frameCount: frames, timeRange: range, isDiscontinuity: position == 0)
+            position += frames
+            return storage[1][frames - 1]
+        }
+
+        #expect(abs(process() - 0.5) < 1e-4)
+        // Turned down after the build: heard on the next buffers.
+        project.tracks[0].update(clip.id) { $0.volume = Animatable(0.25) }
+        snapshot.update(project)
+        _ = process()
+        #expect(abs(process() - 0.25) < 1e-4)
+        // Keyframed to fade out over the next second.
+        let now = CMTime(value: CMTimeValue(position), timescale: 48_000)
+        project.tracks[0].update(clip.id) {
+            $0.volume = Animatable(1, keyframes: [Keyframe(time: now, value: 1), Keyframe(time: now + CMTime(value: 1, timescale: 1), value: 0)])
+        }
+        snapshot.update(project)
+        _ = process()
+        for _ in 0..<50 { _ = process() }
+        #expect(abs(process() - 0.5) < 0.02)
+        for _ in 0..<60 { _ = process() }
+        #expect(process() == 0)
+    }
+
     @Test func anEffectTurnedBackOnDoesNotReplayWhatItHeldBefore() throws {
         var delay = Delay()
         delay.mix = Animatable(1)

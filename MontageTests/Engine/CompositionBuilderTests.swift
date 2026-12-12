@@ -329,21 +329,6 @@ struct CompositionBuilderTests {
         #expect(built.duration < seconds(4))
     }
 
-    @Test func volumeKeyframesBecomeRamps() async throws {
-        var clip = Clip(mediaID: SampleMedia.landscape.id, sourceRange: range(0, 4), timelineStart: seconds(1))
-        clip.volume = Animatable(1, keyframes: [Keyframe(time: seconds(1), value: 1), Keyframe(time: seconds(3), value: 0)])
-        let quiet = Clip(mediaID: SampleMedia.portrait.id, sourceRange: range(0, 2), timelineStart: seconds(6), volume: Animatable(0.5))
-        let built = try await build(project([Track(kind: .audio, clips: [clip, quiet])]))
-
-        let parameters = try #require(built.audioMix?.inputParameters.first)
-        #expect(parameters.trackID == built.audioLayers.first?.compositionTrackID)
-        var start: Float = 0, end: Float = 0, timeRange = CMTimeRange.zero
-        #expect(parameters.getVolumeRamp(for: seconds(3), startVolume: &start, endVolume: &end, timeRange: &timeRange))
-        #expect(start == 1 && end == 0 && timeRange == range(2, 2))
-        #expect(parameters.getVolumeRamp(for: seconds(7), startVolume: &start, endVolume: &end, timeRange: &timeRange))
-        #expect(start == 0.5)
-    }
-
     @Test func framesRenderThroughTheVideoComposition() async throws {
         let clips = [
             Clip(mediaID: SampleMedia.landscape.id, sourceRange: range(0, 2)),
@@ -410,31 +395,5 @@ struct LayerTransformTests {
         transform.scale = Animatable(0.5)
         transform.position = Animatable(CGPoint(x: 0.25, y: 0.25))
         #expect(frame(of: renderSize, clipTransform: transform) == CGRect(x: 0, y: 0, width: 960, height: 540))
-    }
-}
-
-struct ParameterRampTests {
-    @Test func aConstantParameterHasNoRamps() {
-        #expect(Animatable(0.5).ramps(over: range(0, 4), clipStart: .zero).isEmpty)
-    }
-
-    @Test func linearKeyframesRampInTimelineTime() {
-        let value = Animatable(0.0, keyframes: [Keyframe(time: seconds(1), value: 0), Keyframe(time: seconds(2), value: 1)])
-        let ramps = value.ramps(over: range(10, 4), clipStart: seconds(10))
-        #expect(ramps == [
-            ParameterRamp(timeRange: range(10, 1), start: 0, end: 0),
-            ParameterRamp(timeRange: range(11, 1), start: 0, end: 1),
-            ParameterRamp(timeRange: range(12, 2), start: 1, end: 1),
-        ])
-    }
-
-    @Test func easedKeyframesAreCutIntoPieces() {
-        let value = Animatable(0.0, keyframes: [
-            Keyframe(time: .zero, value: 0, interpolation: .easeInOut), Keyframe(time: seconds(1), value: 1),
-        ])
-        let ramps = value.ramps(over: range(0, 1), clipStart: .zero)
-        #expect(ramps.count == Animatable<Double>.easedPieces)
-        #expect(ramps.first?.start == 0 && ramps.last?.end == 1)
-        #expect(ramps.last?.timeRange.end == seconds(1))
     }
 }

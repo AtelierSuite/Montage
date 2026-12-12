@@ -16,8 +16,9 @@ public struct RenderSource: @unchecked Sendable {
     public var videoComposition: AVVideoComposition?
     /// How loud each audio track is, over time.
     public var audioMix: AVAudioMix?
-    /// The size the video composition draws at, in pixels. The export scales
-    /// from it to the size the user picked.
+    /// The project's frame size, in pixels. A project's composition draws
+    /// straight at the size the user picked; anything else is drawn at this
+    /// size and scaled to it.
     public var renderSize: CGSize
     /// How long each frame lasts in the project.
     public var frameDuration: CMTime
@@ -86,12 +87,17 @@ extension RenderSource {
     }
 
     /// The video composition to read through: the source's own, with frames
-    /// at the export's rate, or one made from the asset's video tracks.
-    func exportVideoComposition(frameDuration: CMTime) async throws -> AVVideoComposition? {
+    /// at the export's rate, or one made from the asset's video tracks. The
+    /// project's compositor draws at `outputSize`, so a smaller export isn't
+    /// composited at full size first.
+    func exportVideoComposition(frameDuration: CMTime, outputSize: CGSize) async throws -> AVVideoComposition? {
         guard !(try await asset.loadTracks(withMediaType: .video)).isEmpty else { return nil }
         var configuration: AVVideoComposition.Configuration
         if let videoComposition {
             configuration = AVVideoComposition.Configuration(videoComposition: videoComposition)
+            if videoComposition.customVideoCompositorClass == VideoCompositor.self {
+                configuration.renderSize = outputSize
+            }
         } else {
             configuration = try await AVVideoComposition.Configuration(for: asset)
             configuration.renderSize = renderSize
