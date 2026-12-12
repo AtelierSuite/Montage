@@ -132,4 +132,41 @@ struct PackageCacheTests {
         #expect(await store.waveform(for: item.id) != nil)
         #expect(await store.thumbnail(for: ThumbnailCache.Key(mediaID: item.id, size: size)) != nil)
     }
+
+    @Test func entriesGoStaleWhenTheirMediaChanges() async throws {
+        let package = try makePackage()
+        defer { try? FileManager.default.removeItem(at: package) }
+        let cache = PackageCache(packageURL: package)
+        let item = MediaItem(name: "Clip.mov", kind: .video, location: .package(path: "Media/Clip.mov"), metadata: MediaMetadata())
+        let key = ThumbnailCache.Key(mediaID: item.id, size: CGSize(width: 32, height: 18))
+        await cache.store(try image(width: 32, height: 18), for: key)
+        await cache.store(WaveformPeaks(peaksPerSecond: 100, peaks: [0.5]), for: item.id)
+        let proxy = try #require(cache.url(for: item, .proxy))
+        #expect(cache.prepareFolder(for: proxy))
+        try Data([0]).write(to: proxy)
+
+        // Made an hour ago, from a file that's changed since.
+        let folder = ProjectPackage.cacheDirectory(inPackageAt: package)
+        let made = Date(timeIntervalSinceNow: -3600)
+        for path in ["Thumbnails/\(item.id)/32x18.jpg", "Waveforms/\(item.id).peaks"] {
+            try FileManager.default.setAttributes([.modificationDate: made], ofItemAtPath: folder.appending(path: path).path)
+        }
+        try FileManager.default.setAttributes([.modificationDate: made], ofItemAtPath: proxy.path)
+
+        let changed = Date(timeIntervalSinceNow: -60)
+        #expect(await cache.thumbnail(for: key, madeSince: changed) == nil)
+        #expect(await cache.waveform(for: item.id, madeSince: changed) == nil)
+        #expect(cache.existingURL(for: item, .proxy, madeSince: changed) == nil)
+        let earlier = Date(timeIntervalSinceNow: -7200)
+        #expect(await cache.thumbnail(for: key, madeSince: earlier) != nil)
+        #expect(await cache.waveform(for: item.id, madeSince: earlier) != nil)
+        #expect(cache.existingURL(for: item, .proxy, madeSince: earlier) == proxy)
+
+        // Through the caches, which read the media file's own date.
+        let media = URL.temporaryDirectory.appending(path: "Changed \(UUID().uuidString).mov")
+        try Data([1]).write(to: media)
+        defer { try? FileManager.default.removeItem(at: media) }
+        let resolver = MediaResolver { _ in media }.findingDerivedMedia(in: cache)
+        #expect(resolver.url(for: item, .proxy) == nil)
+    }
 }

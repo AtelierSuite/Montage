@@ -187,7 +187,7 @@ struct FCPXMLExporter {
         var attributes: [(String, String?)] = [
             ("ref", asset), ("offset", InterchangeTime.string(range.start)), ("name", (item.name as NSString).deletingPathExtension),
             ("start", InterchangeTime.string(start)), ("duration", InterchangeTime.string(range.duration)),
-            ("lane", lane.map(String.init)),
+            ("lane", lane.map(String.init)), ("enabled", isOnTurnedOffTrack(clip) ? "0" : nil),
         ]
         if !isImage {
             attributes.append(("srcEnable", sourceEnable))
@@ -209,6 +209,8 @@ struct FCPXMLExporter {
             ]))
         }
         if !isAudioTrack && item.kind != .audio {
+            // Final Cut has no stretch; a fitted picture is its default.
+            if clip.fit == .fill { children.append(MarkupElement("adjust-conform", [("type", "fill")])) }
             if let transform = transformElement(clip.transform, local: local) { children.append(transform) }
             if clip.opacity.isAnimated || clip.opacity.value != 1 {
                 children.append(MarkupElement("adjust-blend", [("amount", Self.decimal(clip.opacity.value))],
@@ -238,6 +240,12 @@ struct FCPXMLExporter {
         return MarkupElement(isImage ? "video" : "asset-clip", attributes, children: children)
     }
 
+    /// Whether the clip is on a hidden video track or a muted audio one,
+    /// which Final Cut has as clips turned off.
+    private func isOnTurnedOffTrack(_ clip: Clip) -> Bool {
+        project.tracks.contains { ($0.isHidden || $0.isMuted) && $0.clips.contains { $0.id == clip.id } }
+    }
+
     /// A text clip as an instance of Final Cut's Basic Title, with its words,
     /// their formatting, its transform, opacity and video effects, and
     /// Montage's own text in its metadata.
@@ -248,6 +256,7 @@ struct FCPXMLExporter {
         let attributes: [(String, String?)] = [
             ("ref", effect), ("offset", InterchangeTime.string(range.start)), ("name", name), ("start", "0s"),
             ("duration", InterchangeTime.string(range.duration)), ("lane", lane.map(String.init)),
+            ("enabled", isOnTurnedOffTrack(clip) ? "0" : nil),
         ]
         // A title's local time starts at zero, as its keyframes do.
         let local: (CMTime) -> CMTime = { $0 }

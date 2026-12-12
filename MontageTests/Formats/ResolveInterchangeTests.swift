@@ -142,7 +142,7 @@ struct ResolveXMEMLImportTests {
 
     @Test func reportsWhatDidntComeAcross() {
         let issues = imported.report.items.map(\.issue)
-        #expect(issues.contains(.transition(name: "Cross Dissolve")))
+        #expect(!issues.contains(.transition(name: "Cross Dissolve")))
         #expect(!issues.contains { if case .marker = $0 { true } else { false } })
         #expect(!issues.contains { if case .setting = $0 { true } else { false } })
         #expect(imported.issues(.unsupportedEffect).isEmpty)
@@ -188,6 +188,20 @@ struct ResolveXMEMLQuirkTests {
         // Its in point counts from the dissolve's start, half of it before the cut.
         #expect(first.sourceRange.start == frames(36))
         #expect(try #require(imported.clip("b.mov")).clip.timelineStart == frames(120))
+    }
+
+    @Test func bringsInACrossDissolveBetweenTwoClips() throws {
+        let imported = try ProjectInterchange.read(sequence(
+            clip("a.mov", start: 0, end: -1, in: 0, out: 60, path: "file:///a.mov") + dissolve(36, 60)
+                + clip("b.mov", start: -1, end: 108, in: 24, out: 96, path: "file:///b.mov")
+        ))
+        let a = try #require(imported.clip("a.mov")).clip
+        let b = try #require(imported.clip("b.mov")).clip
+        let transition = try #require(imported.project.transitions.first)
+        #expect(imported.project.transitions.count == 1)
+        #expect(transition.outgoingClipID == a.id && transition.incomingClipID == b.id)
+        #expect(transition.beforeCut + transition.afterCut == frames(24))
+        #expect(!imported.report.items.contains { if case .transition = $0.issue { true } else { false } })
     }
 
     /// Final Cut 7 and Premiere count the overlaps in, and keep their cuts.

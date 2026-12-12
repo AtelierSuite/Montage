@@ -58,6 +58,7 @@ public final class PackageMediaStore: Sendable {
 
     /// The file behind a path in the package.
     public func url(forPackagePath path: String) -> URL? {
+        guard ProjectPackage.isInsidePackage(path) else { return nil }
         let (packageURL, staged) = state.withLock { ($0.packageURL, $0.staged[path]) }
         if let packageURL {
             let url = packageURL.appending(path: path, directoryHint: .notDirectory)
@@ -72,6 +73,7 @@ public final class PackageMediaStore: Sendable {
     public func expectedURL(for item: MediaItem) -> URL? {
         switch item.location {
         case .package(let path):
+            guard ProjectPackage.isInsidePackage(path) else { return nil }
             let (packageURL, staged) = state.withLock { ($0.packageURL, $0.staged[path]) }
             return staged ?? packageURL?.appending(path: path, directoryHint: .notDirectory)
         case .bookmark(let data):

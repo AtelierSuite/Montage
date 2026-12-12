@@ -43,6 +43,7 @@ extension Clip {
         visitor.visit(&transform.position)
         visitor.visit(&transform.scale)
         visitor.visit(&transform.rotation)
+        crop.visitParameters(&visitor)
         switch content {
         case .text(var text):
             text.style.visitParameters(&visitor)

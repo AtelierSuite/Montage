@@ -314,8 +314,9 @@ struct DRPClipSettingsTests {
             Writer.openFX("com.blackmagicdesign.resolvefx.videocollage"),
             Writer.filter(126, [Writer.parameter(102, .double(1000))]),
         ], to: &clip)
+        #expect(abs(clip.crop.right.value - 0.37) < 1e-9)
         #expect(notes == [
-            .setting("Crop"), .setting("Retime and scaling"), .setting("Dynamic zoom"),
+            .setting("Retime and scaling"), .setting("Dynamic zoom"),
             .effect(identifier: "com.blackmagicdesign.resolvefx.videocollage", name: "videocollage"),
             .effect(identifier: "EffectFiltersBA", name: "Resolve effects"),
         ])

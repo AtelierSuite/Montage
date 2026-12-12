@@ -76,7 +76,7 @@ struct EDLImportTests {
         #expect(imported.project.media[3].kind == .image)
     }
 
-    @Test func cutsHalfwayThroughTheDissolveAndJoinsSoundInStep() throws {
+    @Test func dissolvesAcrossTheCutHalfwayThroughAndJoinsSoundInStep() throws {
         let video = try #require(imported.project.tracks.first { $0.kind == .video })
         #expect(video.clips.count == 3)
         let opening = video.clips[0]
@@ -91,7 +91,9 @@ struct EDLImportTests {
         #expect(second.sourceRange.start == seconds(21, 2))
         #expect(second.timelineRange.end == seconds(8))
         #expect(second.isAudioDetached)
-        #expect(imported.issues(.changed).contains(.transition(name: "CROSS DISSOLVE")))
+        #expect(!imported.issues(.changed).contains(.transition(name: "CROSS DISSOLVE")))
+        let transition = try #require(imported.project.transitions.first { $0.incomingClipID == second.id })
+        #expect(transition.outgoingClipID == opening.id && transition.kind == .crossDissolve)
 
         let still = video.clips[2]
         #expect(still.content == .image(imported.project.media[3].id))
@@ -131,14 +133,18 @@ struct EDLImportTests {
         #expect(dropFrame.project.tracks.allSatisfy { $0.kind == .video })
     }
 
-    @Test func readsSpeedsAtNormalSpeedAndWipesAsDissolves() throws {
+    @Test func readsSpeedsAndCutsWipes() throws {
         let speed = try InterchangeFixtures.read("Speed.edl")
         let video = try #require(speed.project.tracks.first)
         let fast = try #require(speed.clip("Fast.mov"))
-        // Kept to its length on the timeline.
+        // Kept to its length on the timeline, playing twice as fast.
         #expect(fast.clip.duration == seconds(4))
         #expect(fast.clip.sourceRange.start == .zero)
-        #expect(speed.issues(.changed).filter { $0 == .speedChange }.count == 2)
+        #expect(fast.clip.speed == ClipSpeed(media: 2, timeline: 1))
+        #expect(fast.clip.sourceRange.duration == seconds(8))
+        let slow = try #require(speed.clip("Slow.mov"))
+        #expect(slow.clip.speed == ClipSpeed(media: 1, timeline: 2))
+        #expect(speed.issues(.changed).filter { $0 == .speedChange }.isEmpty)
         #expect(speed.issues(.changed).contains(.transition(name: "Wipe 001")))
         #expect(speed.issues(.changed).contains(.transition(name: "Dissolve")))
         // Into black, to the middle of the fade.

@@ -171,6 +171,14 @@ struct FCPXMLExportTests {
                 sourceLocation: sourceLocation)
     }
 
+    @Test func listsCroppedClipsFinalCutWontShow() {
+        var project = sampleProject()
+        #expect(ProjectInterchange.croppedClipsInFCPXML(in: project).isEmpty)
+        let clipID = project.tracks[0].clips[0].id
+        project.updateClip(clipID) { $0.crop = ClipCrop(left: 0.2) }
+        #expect(ProjectInterchange.croppedClipsInFCPXML(in: project) == [clipID])
+    }
+
     @Test func writesAStorylineWithConnectedClips() throws {
         let root = try MarkupElement.parse(export(sampleProject()))
         #expect(root["version"] == "1.11")

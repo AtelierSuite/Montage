@@ -123,6 +123,9 @@ enum FrameComposer {
         let bounds = picture.extent
         let context = VideoEffectContext(renderSize: renderSize, clipTime: clipTime)
         picture = layer.clip.effects.apply(to: picture, in: context).cropped(to: bounds)
+        if !layer.clip.crop.isEmpty {
+            picture = crop(picture, bounds: bounds, by: layer.clip.crop, at: clipTime)
+        }
 
         let scaleToOutput = CGAffineTransform(
             scaleX: outputSize.width / renderSize.width, y: outputSize.height / renderSize.height
@@ -132,6 +135,29 @@ enum FrameComposer {
             by: coreImage(placement, fromHeight: renderSize.height, toHeight: outputSize.height),
             highQualityDownsample: true
         )
+    }
+
+    /// A fitted picture with its clip's crop cut away. `bounds` is the
+    /// picture's extent, in Core Image's coordinates, which the crop's
+    /// fractions are of; a soft edge fades out inside the crop.
+    static func crop(_ picture: CIImage, bounds: CGRect, by crop: ClipCrop, at clipTime: CMTime) -> CIImage {
+        let visible = crop.visibleRect(at: clipTime)
+        // The crop's top is measured down from the top, which is Core Image's maxY.
+        let rect = CGRect(
+            x: bounds.minX + visible.minX * bounds.width, y: bounds.maxY - visible.maxY * bounds.height,
+            width: visible.width * bounds.width, height: visible.height * bounds.height
+        )
+        guard rect.width > 0, rect.height > 0 else { return CIImage.empty() }
+        let softness = min(crop.softness(at: clipTime) * bounds.width, min(rect.width, rect.height))
+        guard softness > 0 else { return picture.cropped(to: rect) }
+        let mask = CIImage(color: .white).cropped(to: rect.insetBy(dx: softness / 2, dy: softness / 2))
+            .composited(over: CIImage(color: .black).cropped(to: rect))
+            .clampedToExtent()
+            .applyingGaussianBlur(sigma: softness / 4)
+            .cropped(to: rect)
+        return picture.applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: CIImage.empty(), kCIInputMaskImageKey: mask,
+        ]).cropped(to: rect)
     }
 
     /// A picture mixed with what's under it.

@@ -358,8 +358,9 @@ struct PremiereProjectImportTests {
         #expect(imported.issues(.unsupportedEffect) == [.unsupportedEffect(name: "Lumetri Color")])
     }
 
-    @Test func cutsAtTransitionsAndReportsThem() throws {
-        #expect(imported.report.items.contains { $0.issue == .transition(name: "Cross Dissolve") && $0.time == seconds(9, 2) })
+    @Test func dissolvesAtTheCut() throws {
+        #expect(!imported.report.items.contains { $0.issue == .transition(name: "Cross Dissolve") })
+        #expect(imported.project.transitions.map(\.kind) == [.crossDissolve])
         let interview = try #require(imported.clip("Interview.mov", on: .video)).clip
         #expect(interview.timelineRange.end == seconds(5))
     }
@@ -401,7 +402,7 @@ struct PremiereProjectImportTests {
         let transitions = try PremiereFixtures.read(xml).report.items.filter {
             if case .transition = $0.issue { true } else { false }
         }
-        #expect(transitions.map(\.issue) == [.transition(name: "Cross Dissolve"), .transition(name: "Push")])
+        #expect(transitions.map(\.issue) == [.transition(name: "Push")])
         #expect(transitions.last?.time == seconds(3, 2))
     }
 
@@ -877,7 +878,7 @@ struct PremiereRealProjectRegressionTests {
         #expect(try #require(imported.clip("Interview.mov", on: .video)).clip.transform.scale.value == 2)
     }
 
-    @Test func reportsCropInMotion() throws {
+    @Test func importsCropInMotion() throws {
         // A 2025 project wipes a still off with Motion's Crop Right, keyframed.
         let xml = PremiereFixtures.xml
             .replacingOccurrences(of: #"<Param Index="5" ObjectRef="616"/>"#,
@@ -890,8 +891,12 @@ struct PremiereRealProjectRegressionTests {
                 </VideoComponentParam>
                 <VideoFilterComponent ObjectID="620"
                 """)
-        #expect(try PremiereFixtures.read(xml).issues(.notImported).contains(.setting(name: "Crop")))
-        #expect(try !PremiereFixtures.read().issues(.notImported).contains(.setting(name: "Crop")))
+        let imported = try PremiereFixtures.read(xml)
+        #expect(!imported.issues(.notImported).contains(.setting(name: "Crop")))
+        let cropped = imported.project.tracks.flatMap(\.clips).filter { !$0.crop.isEmpty }
+        #expect(cropped.count == 1)
+        #expect(cropped.first?.crop.right.keyframes.map(\.value) == [0, 1])
+        #expect(try PremiereFixtures.read().project.tracks.flatMap(\.clips).allSatisfy(\.crop.isEmpty))
     }
 
     /// Music.wav with Channel Volume as a 2024 project writes it: unnamed

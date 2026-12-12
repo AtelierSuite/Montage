@@ -101,7 +101,7 @@ struct DRPImportTests {
 
     @Test func reportsWhatDidntComeAcross() {
         let issues = imported.report.items.map(\.issue)
-        #expect(issues.contains(.transition(name: "Cross Dissolve")))
+        #expect(!issues.contains { if case .transition = $0 { true } else { false } })
         #expect(issues.contains(.generator(name: "Solid Color")))
         #expect(issues.contains(.title))
         #expect(issues.contains(.caption))
@@ -110,7 +110,14 @@ struct DRPImportTests {
         #expect(imported.report.items.contains { $0.issue == .marker(name: "Focus") && $0.clipName == "A001.mov" })
         #expect(!issues.contains { if case .setting = $0 { true } else { false } })
         #expect(!issues.contains(.movedToNewTrack))
-        #expect(imported.report.items.first { $0.issue == .transition(name: "Cross Dissolve") }?.time == frames(36))
+    }
+
+    @Test func bringsInTheCrossDissolve() throws {
+        let transition = try #require(imported.project.transitions.first)
+        #expect(imported.project.transitions.count == 1)
+        #expect(transition.kind == .crossDissolve)
+        let placed = try #require(imported.project.placedTransitions().first)
+        #expect(placed.transition.timelineRange.start == frames(36))
     }
 
     @Test func readsTheTimelineThatWasOpen() throws {
@@ -154,7 +161,7 @@ struct DRPImportTests {
         ])
         let project = try DRPImporter.read(builder.archive(), baseURL: nil)
         let issues = project.report.items.map(\.issue)
-        #expect(issues.contains(.transition(name: "Cross Dissolve")))
+        #expect(project.project.transitions.count == 1)
         #expect(!issues.contains(.transition(name: "Dip To Color Dissolve")))
         #expect(project.report.items.filter { $0.issue == .caption }.map(\.time) == [.zero])
     }

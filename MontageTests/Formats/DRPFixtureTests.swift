@@ -41,10 +41,19 @@ struct DRPFixtureTests {
             #expect(abs(position.y - 0.5) < 1e-9)
             #expect(clip.transform.scale.value == 1)
         }
-        // Their crops, which Montage has no place for, are reported.
-        #expect(!Self.notes("Crop", on: "A002_04042018_C039.mov", in: imported).isEmpty)
-        #expect(!Self.notes("Crop", on: "MVI_2573.MP4", in: imported).isEmpty)
-        #expect(imported.report.items.filter { $0.issue == .setting(name: "Crop") }.count == 4)
+        for clip in left {
+            #expect(abs(clip.crop.right.value - 0.37) < 1e-6)
+            #expect(clip.crop.left.value == 0)
+        }
+        let cropped = imported.project.tracks.flatMap(\.clips).filter { !$0.crop.isEmpty }
+        #expect(cropped.count == 4)
+        let others = cropped.filter { abs($0.crop.right.value - 0.37) > 1e-6 }
+        #expect(others.count == 2)
+        for clip in others {
+            let visible = clip.crop.visibleRect(at: .zero)
+            #expect(abs((1 - visible.width) + (1 - visible.height) - 0.48) < 1e-6, "\(visible)")
+        }
+        #expect(!imported.report.items.contains { $0.issue == .setting(name: "Crop") })
     }
 
     /// Swaraj's "leon_daddy_edit" (CC BY 4.0), made in Resolve 20.3.1:

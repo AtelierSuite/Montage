@@ -36,6 +36,8 @@ public struct Clip: Identifiable, Equatable, Sendable {
     /// How fast the media plays: the clip lasts `sourceRange` at this speed.
     /// Only media with time of its own plays at another speed than normal.
     public var speed = ClipSpeed.normal
+    /// How much of the picture is cut away at each edge.
+    public var crop = ClipCrop()
 
     /// A clip of a media item: a stretch of a video or a sound, or a still.
     public init(
@@ -95,7 +97,7 @@ public struct Clip: Identifiable, Equatable, Sendable {
 extension Clip: Codable {
     private enum CodingKeys: String, CodingKey {
         case id, content, mediaID, sourceRange, timelineStart, volume, opacity, transform, blendMode, isAudioDetached,
-             effects, fit, kenBurns, speed
+             effects, fit, kenBurns, speed, crop
     }
 
     public init(from decoder: Decoder) throws {
@@ -115,6 +117,7 @@ extension Clip: Codable {
         fit = try container.decodeIfPresent(FrameFit.self, forKey: .fit) ?? .fit
         kenBurns = try container.decodeIfPresent(KenBurnsMotion.self, forKey: .kenBurns)
         speed = try container.decodeIfPresent(ClipSpeed.self, forKey: .speed) ?? .normal
+        crop = try container.decodeIfPresent(ClipCrop.self, forKey: .crop) ?? ClipCrop()
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -135,6 +138,7 @@ extension Clip: Codable {
         try container.encode(fit, forKey: .fit)
         try container.encodeIfPresent(kenBurns, forKey: .kenBurns)
         if !speed.isNormal { try container.encode(speed, forKey: .speed) }
+        if !crop.isEmpty { try container.encode(crop, forKey: .crop) }
     }
 }
 

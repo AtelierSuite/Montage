@@ -64,7 +64,13 @@ extension Effect.Kind: Codable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        switch try container.decode(KindType.self, forKey: .type) {
+        let type = try container.decode(String.self, forKey: .type)
+        guard let kind = KindType(rawValue: type) else {
+            // A kind from a later build: kept, doing nothing.
+            self = .unsupported(UnsupportedEffect(format: "montage", identifier: type, name: type, isVideo: true))
+            return
+        }
+        switch kind {
         case .colorCorrection: self = .colorCorrection(try container.decode(ColorCorrection.self, forKey: .parameters))
         case .mosaic: self = .mosaic(try container.decode(Mosaic.self, forKey: .parameters))
         case .gain: self = .gain(try container.decode(Gain.self, forKey: .parameters))

@@ -33,6 +33,7 @@ extension Clip {
         transform.position = transform.position.shifted(by: offset)
         transform.scale = transform.scale.shifted(by: offset)
         transform.rotation = transform.rotation.shifted(by: offset)
+        crop.shiftKeyframes(by: offset)
         for index in effects.indices { effects[index].shiftKeyframes(by: offset) }
         content = content.shifted(by: offset)
         // The scale and position put back when Ken Burns comes off are on

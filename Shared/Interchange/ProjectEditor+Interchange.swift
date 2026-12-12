@@ -19,9 +19,11 @@ extension ProjectEditor {
     var fcpxmlOmissionMessage: String? {
         let count = ProjectInterchange.clipsLeftOutOfFCPXML(in: project).count
         let masks = ProjectInterchange.maskedEffectsInFCPXML(in: project).count
+        let crops = ProjectInterchange.croppedClipsInFCPXML(in: project).count
         let messages = [
             count > 0 ? String(format: String(localized: "FCPXMLExport.LeftOut.Message"), count) : nil,
             masks > 0 ? String(format: String(localized: "FCPXMLExport.Masks.Message"), masks) : nil,
+            crops > 0 ? String(format: String(localized: "FCPXMLExport.Crops.Message"), crops) : nil,
         ].compactMap { $0 }
         return messages.isEmpty ? nil : messages.joined(separator: " ")
     }

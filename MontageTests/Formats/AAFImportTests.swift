@@ -96,7 +96,7 @@ struct AAFImportTests {
         #expect(imported.clips(of: "Alpha.mov").count == 2)
     }
 
-    @Test func cutsTransitionsHalfwayThrough() throws {
+    @Test func dissolvesAcrossTheCutHalfwayThroughTheTransition() throws {
         var file = F()
         file.operationDefinitions = [F.definition(AUID("0d010101-0101-1c00-060e-2b3402060101"),
                                                   id: AAFDefinition.videoDissolve, name: "Cross Dissolve")]
@@ -114,7 +114,12 @@ struct AAFImportTests {
         #expect(clips[0].timelineRange == CMTimeRange(start: .zero, duration: frames(45)))
         #expect(clips[1].timelineStart == frames(45))
         #expect(clips[1].sourceRange == CMTimeRange(start: frames(105), duration: frames(35)))
-        #expect(imported.issues(.changed) == [.transition(name: "Cross Dissolve")])
+        #expect(imported.issues(.changed).isEmpty)
+        let transition = try #require(imported.project.transitions.first)
+        #expect(imported.project.transitions.count == 1)
+        #expect(transition.kind == .crossDissolve)
+        #expect(transition.outgoingClipID == clips[0].id && transition.incomingClipID == clips[1].id)
+        #expect(transition.beforeCut == frames(5) && transition.afterCut == frames(5))
     }
 
     @Test func playsSpeedChangesAtNormalSpeed() throws {

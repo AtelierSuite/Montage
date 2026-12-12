@@ -191,7 +191,13 @@ public enum ProjectPackage {
         let prefix = mediaDirectoryName + "/"
         guard path.hasPrefix(prefix) else { return nil }
         let name = String(path.dropFirst(prefix.count))
-        return name.isEmpty || name.contains("/") ? nil : name
+        return name.isEmpty || name.contains("/") || name == "." || name == ".." ? nil : name
+    }
+
+    /// Whether a media item's path stays inside the package: a project file
+    /// from elsewhere mustn't reach files beside or above it.
+    public static func isInsidePackage(_ path: String) -> Bool {
+        !path.isEmpty && !path.hasPrefix("/") && !path.split(separator: "/").contains("..")
     }
 
     /// A path in the media folder for a file of this name that isn't one of

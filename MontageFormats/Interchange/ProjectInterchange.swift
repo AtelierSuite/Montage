@@ -53,12 +53,16 @@ public enum ProjectInterchange {
     /// Reads another editor's project. Media referred to by relative paths
     /// is taken from `baseURL`, the folder the file was in.
     public static func read(_ data: Data, baseURL: URL? = nil) throws -> ImportedProject {
+        try read(data, baseURL: baseURL, xmlLimit: maximumXMLSize)
+    }
+
+    static func read(_ data: Data, baseURL: URL?, xmlLimit: Int) throws -> ImportedProject {
         // AAF is binary, in a compound file.
         if CompoundFile.isCompoundFile(data) { return try AAFImporter.read(data, baseURL: baseURL) }
         // Final Cut XML may come gzipped too, and is read uncompressed.
         if GzipInputStream.isGzip(data), let start = GzipInputStream.decompress(data, limit: 4096),
            ["<fcpxml", "<xmeml"].contains(where: String(decoding: start, as: UTF8.self).contains) {
-            return try read(try decompressedXML(data, limit: maximumXMLSize), baseURL: baseURL)
+            return try read(try decompressedXML(data, limit: xmlLimit), baseURL: baseURL)
         }
         // Premiere projects are gzipped, and too large to read whole.
         if GzipInputStream.isGzip(data) || PremiereObjectGraph.isPremiereXML(data) {
@@ -81,6 +85,10 @@ public enum ProjectInterchange {
     /// Larger than any timeline's XML; refused beyond it, so a small gzipped
     /// file can't expand to fill memory.
     static let maximumXMLSize = 512 * 1024 * 1024
+
+    /// Compound clips and nested timelines read in one import at most, as
+    /// each used many times over at every level would take forever to walk.
+    static let maximumNestedExpansions = 10_000
 
     static func decompressedXML(_ data: Data, limit: Int) throws -> Data {
         guard let xml = GzipInputStream.decompress(data, limit: limit + 1) else { throw InterchangeError.unreadable(nil) }
@@ -267,6 +275,12 @@ public enum ProjectInterchange {
     public static func maskedEffectsInFCPXML(in project: Project) -> [Effect.ID] {
         project.tracks.flatMap(\.clips).filter { !FCPXMLExporter.isLeftOut($0) }
             .flatMap(\.effects).filter { $0.mask != nil && $0.kind.isVideo }.map(\.id)
+    }
+
+    /// The cropped clips in an FCPXML export, which go out uncropped.
+    public static func croppedClipsInFCPXML(in project: Project) -> [Clip.ID] {
+        project.tracks.filter { $0.kind == .video }.flatMap(\.clips)
+            .filter { !FCPXMLExporter.isLeftOut($0) && !$0.crop.isEmpty }.map(\.id)
     }
 
     /// The project as a CMX 3600 EDL: its first video track and up to two

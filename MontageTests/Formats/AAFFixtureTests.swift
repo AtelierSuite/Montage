@@ -45,6 +45,7 @@ struct AAFFixtureTests {
         #expect(imported.mediaSources[bravo.id]?.path == "/Volumes/Media/Bravo Shot.mov")
         #expect(bravo.metadata.naturalSize == CGSize(width: 1920, height: 1080))
 
-        #expect(imported.report.items.map(\.issue) == [.transition(name: "Video Dissolve"), .speedChange])
+        #expect(imported.report.items.map(\.issue) == [.speedChange])
+        #expect(imported.project.transitions.map(\.kind) == [.crossDissolve])
     }
 }

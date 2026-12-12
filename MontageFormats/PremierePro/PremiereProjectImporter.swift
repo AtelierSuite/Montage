@@ -36,6 +36,8 @@ struct PremiereProjectImporter {
     private var merged: Set<String> = []
     /// The sequences being read, by UID, so one nested in itself stops.
     private var nesting: Set<String> = []
+    /// Sequences read so far, nested ones counted each time they're shown.
+    private var expansions = 0
     /// The sequences' and clips' markers, where they fall on the timeline.
     private var timelineMarkers: [Marker] = []
     /// Whether the track being read, or one a nested sequence is on, is muted.
@@ -91,7 +93,7 @@ struct PremiereProjectImporter {
                        kinds: [.video, .audio])
 
         var project = Project(settings: settings, media: media.items)
-        project.tracks = assembler.tracks(report: &report)
+        (project.tracks, project.transitions) = assembler.timeline(report: &report)
         for marker in timelineMarkers.sorted(by: { $0.time < $1.time }) {
             project.addMarker(at: marker.time, name: marker.name)
         }
@@ -136,7 +138,8 @@ struct PremiereProjectImporter {
     /// counting up from `lane` and audio tracks counting down from it.
     private mutating func importSequence(_ sequence: MarkupElement, placement: Placement, lane: Int, kinds: Set<Track.Kind>) {
         let uid = sequence["ObjectUID"] ?? ""
-        guard !nesting.contains(uid) else { return }
+        guard !nesting.contains(uid), expansions < ProjectInterchange.maximumNestedExpansions else { return }
+        expansions += 1
         nesting.insert(uid)
         defer { nesting.remove(uid) }
 
@@ -223,9 +226,14 @@ struct PremiereProjectImporter {
                 range = range.intersection(window)
                 guard range.duration > .zero else { continue }
             }
-            assembler.addTransition(range, lane: lane)
-            let name = transition.child("DisplayName")?.text ?? transition.child("MatchName")?.text ?? ""
-            report.add(.transition(name: name.isEmpty ? "Transition" : name), time: range.start)
+            let displayName = transition.child("DisplayName")?.text ?? transition.child("MatchName")?.text ?? ""
+            let name = displayName.isEmpty ? "Transition" : displayName
+            if kind == .video, let transitionKind = ClipTransition.Kind.imported(named: name) {
+                assembler.addTransition(range, lane: lane, as: transitionKind, name: name)
+            } else {
+                assembler.addTransition(range, lane: lane)
+                report.add(.transition(name: name), time: range.start)
+            }
         }
         for item in clipItems(of: track) {
             importClip(item, kind: kind, lane: lane, placement: placement, audioItems: audioItems)
@@ -599,9 +607,13 @@ struct PremiereProjectImporter {
             }
         }
         // Recent releases have crop in Motion, in percent of each edge.
-        let crops = ["Crop Left", "Crop Top", "Crop Right", "Crop Bottom"].compactMap(number)
-        if crops.contains(where: { $0.isAnimated || $0.value != 0 }) {
-            report.add(.setting(name: "Crop"), clipName: clipName, time: clip.timelineStart)
+        let edges: [(String, WritableKeyPath<ClipCrop, Animatable<Double>>)] = [
+            ("Crop Left", \.left), ("Crop Top", \.top), ("Crop Right", \.right), ("Crop Bottom", \.bottom),
+        ]
+        for (name, edge) in edges {
+            if let crop = number(name), crop.isAnimated || crop.value != 0 {
+                clip.crop[keyPath: edge] = crop.mapped { min(max($0 / 100, 0), 1) }
+            }
         }
     }
 
