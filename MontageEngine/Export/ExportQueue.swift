@@ -196,6 +196,7 @@ public final class ExportQueue {
         let exporter = self.exporter
         var context = job.renderContext
         context.captions = job.settings.captions
+        context.allowsHDR = job.settings.isHDR
         let progress = ProgressRelay(job: job, queue: self)
         let task = Task { @MainActor in
             do {

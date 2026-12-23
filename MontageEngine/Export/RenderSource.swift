@@ -75,14 +75,23 @@ public struct RenderContext: Sendable {
     public var allowsGPU: Bool
     /// What the export does with the project's captions.
     public var captions: ExportCaptions
+    /// Whether the file can keep an HDR project's range. Where it can't, the
+    /// project is rendered as Rec. 709.
+    public var allowsHDR: Bool
 
-    public init(allowsGPU: Bool = true, captions: ExportCaptions = .burnedIn) {
+    public init(allowsGPU: Bool = true, captions: ExportCaptions = .burnedIn, allowsHDR: Bool = false) {
         self.allowsGPU = allowsGPU
         self.captions = captions
+        self.allowsHDR = allowsHDR
     }
 }
 
 extension RenderSource {
+    /// The colours its frames are in.
+    var colorSpace: ProjectColorSpace {
+        videoComposition?.colorTransferFunction == ProjectColorSpace.hlg.transferFunction ? .hlg : .rec709
+    }
+
     /// The time range that will be exported.
     func resolvedTimeRange() async throws -> CMTimeRange {
         let duration = try await asset.load(.duration)
@@ -100,7 +109,7 @@ extension RenderSource {
         var configuration: AVVideoComposition.Configuration
         if let videoComposition {
             configuration = AVVideoComposition.Configuration(videoComposition: videoComposition)
-            if videoComposition.customVideoCompositorClass == VideoCompositor.self {
+            if videoComposition.customVideoCompositorClass is VideoCompositor.Type {
                 configuration.renderSize = outputSize
             }
         } else {

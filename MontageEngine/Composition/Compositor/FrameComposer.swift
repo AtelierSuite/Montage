@@ -35,7 +35,9 @@ enum FrameComposer {
     /// The two layers of a transition, which come one after the other, are
     /// mixed into one first, and that's laid over the layers under them with
     /// the blend mode of the clip that shows more.
-    static func compose(_ layers: [Layer], at time: CMTime, renderSize: CGSize, outputSize: CGSize) -> CIImage {
+    static func compose(
+        _ layers: [Layer], at time: CMTime, renderSize: CGSize, outputSize: CGSize, colorSpace: ProjectColorSpace = .rec709
+    ) -> CIImage {
         let frame = CGRect(origin: .zero, size: outputSize)
         var result = CIImage(color: .black).cropped(to: frame)
         var index = layers.startIndex
@@ -43,7 +45,7 @@ enum FrameComposer {
             let layer = layers[index]
             index += 1
             guard let transition = layer.layer.transition else {
-                if let picture = fadedPicture(layer, at: time, renderSize: renderSize, outputSize: outputSize) {
+                if let picture = fadedPicture(layer, at: time, renderSize: renderSize, outputSize: outputSize, colorSpace: colorSpace) {
                     result = blend(picture, over: result, mode: layer.clip.blendMode).cropped(to: frame)
                 }
                 continue
@@ -58,14 +60,14 @@ enum FrameComposer {
             let progress = transition.progress(at: time)
             let clear = CIImage(color: .clear).cropped(to: frame)
             func picture(_ layer: Layer?) -> CIImage {
-                guard let layer, let picture = fadedPicture(layer, at: time, renderSize: renderSize, outputSize: outputSize) else {
-                    return clear
-                }
+                guard let layer, let picture = fadedPicture(
+                    layer, at: time, renderSize: renderSize, outputSize: outputSize, colorSpace: colorSpace
+                ) else { return clear }
                 return picture.composited(over: clear)
             }
             let mixed = mix(
                 from: picture(outgoing), to: picture(incoming), kind: transition.kind, direction: transition.direction,
-                progress: progress, in: frame
+                progress: progress, whiteLevel: colorSpace.whiteLevel, in: frame
             )
             guard let shown = progress < 0.5 ? outgoing ?? incoming : incoming ?? outgoing else { continue }
             result = blend(mixed, over: result, mode: shown.clip.blendMode).cropped(to: frame)
@@ -75,11 +77,13 @@ enum FrameComposer {
 
     /// A layer's picture faded by its clip's opacity, or nil when it's
     /// clear.
-    private static func fadedPicture(_ layer: Layer, at time: CMTime, renderSize: CGSize, outputSize: CGSize) -> CIImage? {
+    private static func fadedPicture(
+        _ layer: Layer, at time: CMTime, renderSize: CGSize, outputSize: CGSize, colorSpace: ProjectColorSpace
+    ) -> CIImage? {
         let clipTime = layer.layer.clip.localTime(time)
         let opacity = min(max(layer.clip.opacity.value(at: clipTime), 0), 1)
         guard opacity > 0 else { return nil }
-        var picture = self.picture(layer, at: clipTime, renderSize: renderSize, outputSize: outputSize)
+        var picture = self.picture(layer, at: clipTime, renderSize: renderSize, outputSize: outputSize, colorSpace: colorSpace)
         if opacity < 1 {
             picture = picture.applyingFilter("CIColorMatrix", parameters: [
                 "inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity),
@@ -89,10 +93,10 @@ enum FrameComposer {
     }
 
     /// Two pictures covering the frame, part way through a transition from
-    /// one to the other.
+    /// one to the other, `whiteLevel` being white's.
     static func mix(
         from outgoing: CIImage, to incoming: CIImage, kind: ClipTransition.Kind, direction: ClipTransition.Direction = .left,
-        progress: Double, in frame: CGRect
+        progress: Double, whiteLevel: Double = 1, in frame: CGRect
     ) -> CIImage {
         switch kind {
         case .crossDissolve:
@@ -100,9 +104,9 @@ enum FrameComposer {
                 kCIInputTargetImageKey: incoming, kCIInputTimeKey: progress,
             ])
         case .fadeThroughBlack:
-            return faded(progress < 0.5 ? outgoing : incoming, toWhite: false, by: 1 - abs(progress * 2 - 1))
+            return faded(progress < 0.5 ? outgoing : incoming, to: 0, by: 1 - abs(progress * 2 - 1))
         case .fadeThroughWhite:
-            return faded(progress < 0.5 ? outgoing : incoming, toWhite: true, by: 1 - abs(progress * 2 - 1))
+            return faded(progress < 0.5 ? outgoing : incoming, to: whiteLevel, by: 1 - abs(progress * 2 - 1))
         case .wipe:
             var uncovered = frame
             switch direction {
@@ -143,10 +147,10 @@ enum FrameComposer {
         }
     }
 
-    /// A picture part way to black or white, as opaque as it was.
-    private static func faded(_ picture: CIImage, toWhite: Bool, by amount: Double) -> CIImage {
+    /// A picture part way to a grey, such as black or white, as opaque as it was.
+    private static func faded(_ picture: CIImage, to level: Double, by amount: Double) -> CIImage {
         let kept = 1 - amount
-        let bias = toWhite ? amount : 0
+        let bias = level * amount
         return picture.applyingFilter("CIColorMatrix", parameters: [
             "inputRVector": CIVector(x: kept, y: 0, z: 0, w: 0),
             "inputGVector": CIVector(x: 0, y: kept, z: 0, w: 0),
@@ -157,7 +161,9 @@ enum FrameComposer {
 
     /// One layer's picture, where it goes in a frame of `outputSize`, with
     /// its effects applied.
-    static func picture(_ layer: Layer, at clipTime: CMTime, renderSize: CGSize, outputSize: CGSize) -> CIImage {
+    static func picture(
+        _ layer: Layer, at clipTime: CMTime, renderSize: CGSize, outputSize: CGSize, colorSpace: ProjectColorSpace = .rec709
+    ) -> CIImage {
         let base: CGAffineTransform
         let sourceHeight: CGFloat
         if let scale = layer.drawnScale, scale > 0 {
@@ -180,7 +186,7 @@ enum FrameComposer {
         // Effects see the picture fitted into the project's frame, before the
         // clip's transform, and are kept to the picture's own bounds.
         let bounds = picture.extent
-        let context = VideoEffectContext(renderSize: renderSize, clipTime: clipTime)
+        let context = VideoEffectContext(renderSize: renderSize, clipTime: clipTime, colorSpace: colorSpace)
         picture = layer.clip.effects.apply(to: picture, in: context).cropped(to: bounds)
         if !layer.clip.crop.isEmpty {
             picture = crop(picture, bounds: bounds, by: layer.clip.crop, at: clipTime)

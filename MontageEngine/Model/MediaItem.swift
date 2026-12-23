@@ -128,6 +128,8 @@ public struct MediaMetadata: Equatable, Sendable {
     public var nominalFrameRate: Double
     /// Whether frames come at uneven intervals, as phone video often does.
     public var isVariableFrameRate: Bool
+    /// Whether the video is HDR, in HLG or PQ.
+    public var isHDR: Bool
     /// Audio channels in the main audio track. Zero without audio.
     public var audioChannelCount: Int
     public var audioSampleRate: Double
@@ -136,7 +138,7 @@ public struct MediaMetadata: Equatable, Sendable {
 
     public init(
         duration: CMTime = .zero, naturalSize: CGSize = .zero, rotation: Int = 0,
-        nominalFrameRate: Double = 0, isVariableFrameRate: Bool = false,
+        nominalFrameRate: Double = 0, isVariableFrameRate: Bool = false, isHDR: Bool = false,
         audioChannelCount: Int = 0, audioSampleRate: Double = 0, timecode: MediaTimecode? = nil
     ) {
         self.duration = duration
@@ -144,6 +146,7 @@ public struct MediaMetadata: Equatable, Sendable {
         self.rotation = rotation
         self.nominalFrameRate = nominalFrameRate
         self.isVariableFrameRate = isVariableFrameRate
+        self.isHDR = isHDR
         self.audioChannelCount = audioChannelCount
         self.audioSampleRate = audioSampleRate
         self.timecode = timecode
@@ -160,7 +163,7 @@ public struct MediaMetadata: Equatable, Sendable {
 
 extension MediaMetadata: Codable {
     private enum CodingKeys: String, CodingKey {
-        case duration, naturalSize, rotation, nominalFrameRate, isVariableFrameRate, audioChannelCount, audioSampleRate, timecode
+        case duration, naturalSize, rotation, nominalFrameRate, isVariableFrameRate, isHDR, audioChannelCount, audioSampleRate, timecode
     }
 
     public init(from decoder: Decoder) throws {
@@ -170,6 +173,7 @@ extension MediaMetadata: Codable {
         rotation = try container.decodeIfPresent(Int.self, forKey: .rotation) ?? 0
         nominalFrameRate = try container.decodeIfPresent(Double.self, forKey: .nominalFrameRate) ?? 0
         isVariableFrameRate = try container.decodeIfPresent(Bool.self, forKey: .isVariableFrameRate) ?? false
+        isHDR = try container.decodeIfPresent(Bool.self, forKey: .isHDR) ?? false
         audioChannelCount = try container.decodeIfPresent(Int.self, forKey: .audioChannelCount) ?? 0
         audioSampleRate = try container.decodeIfPresent(Double.self, forKey: .audioSampleRate) ?? 0
         timecode = try container.decodeIfPresent(MediaTimecode.self, forKey: .timecode)
@@ -182,6 +186,7 @@ extension MediaMetadata: Codable {
         try container.encode(rotation, forKey: .rotation)
         try container.encode(nominalFrameRate, forKey: .nominalFrameRate)
         try container.encode(isVariableFrameRate, forKey: .isVariableFrameRate)
+        if isHDR { try container.encode(isHDR, forKey: .isHDR) }
         try container.encode(audioChannelCount, forKey: .audioChannelCount)
         try container.encode(audioSampleRate, forKey: .audioSampleRate)
         try container.encodeIfPresent(timecode, forKey: .timecode)

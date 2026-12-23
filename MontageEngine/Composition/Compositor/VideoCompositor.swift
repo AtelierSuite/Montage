@@ -15,7 +15,7 @@ import Synchronization
 /// Frames are rendered one at a time on a queue of the compositor's own,
 /// with Core Image contexts shared by every compositor, made once: making
 /// one is slow, and each holds on to caches and GPU resources.
-final class VideoCompositor: NSObject, AVVideoCompositing {
+class VideoCompositor: NSObject, AVVideoCompositing, @unchecked Sendable {
     /// Shared by every compositor; a context is safe to render with from
     /// several threads at once.
     private static let gpuContext = makeContext(usingGPU: true)
@@ -39,15 +39,31 @@ final class VideoCompositor: NSObject, AVVideoCompositing {
         return CIContext(options: options)
     }
 
-    private static let pixelFormat: [String: any Sendable] = [
-        kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_32BGRA],
-        kCVPixelBufferIOSurfacePropertiesKey as String: [String: any Sendable](),
-        kCVPixelBufferMetalCompatibilityKey as String: true,
-    ]
+    /// The format frames come in and are drawn in.
+    class var pixelFormat: OSType { kCVPixelFormatType_32BGRA }
 
-    let sourcePixelBufferAttributes: [String: any Sendable]? = VideoCompositor.pixelFormat
-    let requiredPixelBufferAttributesForRenderContext: [String: any Sendable] = VideoCompositor.pixelFormat
+    private static var bufferAttributes: [String: any Sendable] {
+        [
+            kCVPixelBufferPixelFormatTypeKey as String: [pixelFormat],
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: any Sendable](),
+            kCVPixelBufferMetalCompatibilityKey as String: true,
+        ]
+    }
 
+    /// The compositor for frames in a colour space.
+    static func type(for colorSpace: ProjectColorSpace) -> VideoCompositor.Type {
+        colorSpace.isHDR ? HDRVideoCompositor.self : VideoCompositor.self
+    }
+
+    var sourcePixelBufferAttributes: [String: any Sendable]? { Self.bufferAttributes }
+    var requiredPixelBufferAttributesForRenderContext: [String: any Sendable] { Self.bufferAttributes }
+
+    // Frames come in as they're stored, HDR or not, and `conformer` converts them.
+    let supportsWideColorSourceFrames = true
+    let supportsHDRSourceFrames = true
+    let canConformColorOfSourceFrames = true
+
+    private let conformer = ColorConformer()
     private let queue = DispatchQueue(label: "Montage.VideoCompositor", qos: .userInitiated)
     /// Raised by each cancellation; a request made before it was raised is
     /// finished as cancelled rather than drawn.
@@ -92,23 +108,25 @@ final class VideoCompositor: NSObject, AVVideoCompositing {
             (layers.map { project.clip(id: $0.clip.id)?.clip }, project.captions.shownClip(at: time))
         }
         let renderSize = instruction.renderSize
+        let colorSpace = instruction.colorSpace
         let outputScale = renderSize.width > 0 ? outputSize.width / renderSize.width : 1
         func drawn(_ clip: Clip, as layer: CompositorLayer) -> FrameComposer.Layer? {
             let clipTime = layer.clip.localTime(time)
             let scale = LayerArtwork.drawingScale(outputScale: outputScale, layerScale: clip.transform.scale.value(at: clipTime))
             guard let drawn = LayerArtwork.shared.picture(of: clip.content, at: clipTime, renderSize: renderSize, scale: scale)
             else { return nil }
-            return FrameComposer.Layer(image: CIImage(cgImage: drawn.image), layer: layer, clip: clip, drawnScale: drawn.scale)
+            return FrameComposer.Layer(image: colorSpace.converted(CIImage(cgImage: drawn.image)), layer: layer, clip: clip, drawnScale: drawn.scale)
         }
         var frameLayers = zip(layers, clips).compactMap { layer, clip -> FrameComposer.Layer? in
             let clip = clip ?? layer.clip
             switch layer.source {
             case .track(let trackID):
                 guard let source = request.sourceFrame(byTrackID: trackID) else { return nil }
-                return FrameComposer.Layer(image: CIImage(cvPixelBuffer: source), layer: layer, clip: clip)
+                let picture = CIImage(cvPixelBuffer: conformer.conform(source, to: colorSpace), options: [.colorSpace: NSNull()])
+                return FrameComposer.Layer(image: picture, layer: layer, clip: clip)
             case .still(let still):
                 guard let image = still.picture(for: outputSize) else { return nil }
-                return FrameComposer.Layer(image: image, layer: layer, clip: clip)
+                return FrameComposer.Layer(image: colorSpace.converted(image), layer: layer, clip: clip)
             case .drawn:
                 return drawn(clip, as: layer)
             }
@@ -117,12 +135,18 @@ final class VideoCompositor: NSObject, AVVideoCompositing {
             source: .drawn, clip: caption, naturalSize: renderSize, preferredTransform: .identity
         )) { frameLayers.append(layer) }
         let image = FrameComposer.compose(
-            frameLayers, at: request.compositionTime, renderSize: instruction.renderSize, outputSize: outputSize
+            frameLayers, at: request.compositionTime, renderSize: renderSize, outputSize: outputSize, colorSpace: colorSpace
         )
         let context = instruction.usesGPU ? Self.gpuContext : Self.cpuContext
         context.render(image, to: output, bounds: CGRect(origin: .zero, size: outputSize), colorSpace: nil)
         request.finish(withComposedVideoFrame: output)
     }
+}
+
+/// Draws the frames of an HDR project, in half floats, which hold HLG's steps
+/// as eight bits can't.
+final class HDRVideoCompositor: VideoCompositor, @unchecked Sendable {
+    override class var pixelFormat: OSType { kCVPixelFormatType_64RGBAHalf }
 }
 
 enum CompositorError: Error {

@@ -22,6 +22,8 @@ final class CompositorInstruction: NSObject, AVVideoCompositionInstructionProtoc
     /// Whether to render with the GPU. Off for an export that may carry on in
     /// the background, where iOS can take the GPU away.
     let usesGPU: Bool
+    /// The colours the frame is in.
+    let colorSpace: ProjectColorSpace
 
     // Every frame is drawn, even with one layer, since its parameters can
     // change from one frame to the next.
@@ -30,12 +32,16 @@ final class CompositorInstruction: NSObject, AVVideoCompositionInstructionProtoc
     let passthroughTrackID = kCMPersistentTrackID_Invalid
     var requiredSourceTrackIDs: [NSValue]? { layers.compactMap { $0.trackID.map { NSNumber(value: $0) } } }
 
-    init(timeRange: CMTimeRange, layers: [CompositorLayer], snapshot: ProjectSnapshot, renderSize: CGSize, usesGPU: Bool) {
+    init(
+        timeRange: CMTimeRange, layers: [CompositorLayer], snapshot: ProjectSnapshot, renderSize: CGSize, usesGPU: Bool,
+        colorSpace: ProjectColorSpace = .rec709
+    ) {
         self.timeRange = timeRange
         self.layers = layers
         self.snapshot = snapshot
         self.renderSize = renderSize
         self.usesGPU = usesGPU
+        self.colorSpace = colorSpace
     }
 }
 

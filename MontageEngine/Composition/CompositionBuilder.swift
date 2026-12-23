@@ -298,6 +298,7 @@ public struct CompositionBuilder: Sendable {
         let timescale = cuts.map(\.timescale).max() ?? project.settings.frameDuration.timescale
         let times = Set(cuts.filter { $0 <= duration }.map { $0.convertScale(timescale, method: .roundHalfAwayFromZero) }).sorted()
         let snapshot = self.snapshot ?? ProjectSnapshot(project)
+        let colorSpace = project.settings.colorSpace
         let instructions = zip(times, times.dropFirst()).map { start, end in
             var showing = layers.compactMap { $0.placement(at: start) }
             // A transition's handle shows with the clip it meets, the layer
@@ -309,11 +310,14 @@ public struct CompositionBuilder: Sendable {
             }
             return CompositorInstruction(
                 timeRange: CMTimeRange(start: start, end: end), layers: showing,
-                snapshot: snapshot, renderSize: project.settings.renderSize, usesGPU: usesGPU
+                snapshot: snapshot, renderSize: project.settings.renderSize, usesGPU: usesGPU, colorSpace: colorSpace
             )
         }
         return AVVideoComposition(configuration: AVVideoComposition.Configuration(
-            customVideoCompositorClass: VideoCompositor.self,
+            colorPrimaries: colorSpace.primaries,
+            colorTransferFunction: colorSpace.transferFunction,
+            colorYCbCrMatrix: colorSpace.matrix,
+            customVideoCompositorClass: VideoCompositor.type(for: colorSpace),
             frameDuration: project.settings.frameDuration,
             instructions: instructions,
             renderSize: project.settings.renderSize

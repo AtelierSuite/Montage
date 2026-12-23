@@ -20,6 +20,7 @@ extension ProjectEditor {
             try Task.checkCancellation()
             var shown = project
             shown.captions.isHidden = context.captions != .burnedIn
+            if !context.allowsHDR { shown.settings.colorSpace = .rec709 }
             var builder = CompositionBuilder.forExport(project: shown, mediaResolver: resolver.findingDerivedMedia(in: derivedMedia.store))
             // On the CPU when the GPU may go, such as an iOS export kept going
             // in the background.

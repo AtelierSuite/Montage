@@ -52,6 +52,8 @@ public enum DerivedMedia: String, CaseIterable, Sendable {
     public static let largestWithoutProxy = CGSize(width: 1920, height: 1080)
     /// The size proxies are made to fit in.
     public static let proxyPreset = AVAssetExportPreset960x540
+    /// The same for HDR video, which only the HEVC presets keep as it is.
+    public static let hdrProxyPreset = AVAssetExportPresetHEVC1920x1080
 
     static func needsProxy(_ size: CGSize) -> Bool {
         let long = max(size.width, size.height), short = min(size.width, size.height)
@@ -312,14 +314,15 @@ public enum DerivedMediaGenerator {
     static func makeProxy(from source: URL, to destination: URL) async throws {
         let asset = AVURLAsset(url: source, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         guard let video = try await asset.loadTracks(withMediaType: .video).first else { throw Failure.noTrack }
-        let (timeRange, transform, _) = try await video.load(.timeRange, .preferredTransform, .formatDescriptions)
+        let (timeRange, transform, characteristics) = try await video.load(.timeRange, .preferredTransform, .mediaCharacteristics)
+        let preset = characteristics.contains(.containsHDRVideo) ? DerivedMedia.hdrProxyPreset : DerivedMedia.proxyPreset
         let composition = AVMutableComposition()
         guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
             throw Failure.failed(nil)
         }
         try track.insertTimeRange(timeRange, of: video, at: timeRange.start)
         track.preferredTransform = transform
-        guard let session = AVAssetExportSession(asset: composition, presetName: DerivedMedia.proxyPreset) else {
+        guard let session = AVAssetExportSession(asset: composition, presetName: preset) else {
             throw Failure.failed(nil)
         }
         nonisolated(unsafe) let exporting = session

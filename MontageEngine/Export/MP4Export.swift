@@ -183,7 +183,8 @@ struct MP4Export {
         switch settings.codec {
         case .hevc:
             codec = .hevc
-            compression[AVVideoProfileLevelKey] = kVTProfileLevel_HEVC_Main_AutoLevel as String
+            compression[AVVideoProfileLevelKey] = (source.colorSpace.isHDR
+                ? kVTProfileLevel_HEVC_Main10_AutoLevel : kVTProfileLevel_HEVC_Main_AutoLevel) as String
         default:
             codec = .h264
             compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel
@@ -192,6 +193,7 @@ struct MP4Export {
             AVVideoCodecKey: codec,
             AVVideoWidthKey: Int(size.width),
             AVVideoHeightKey: Int(size.height),
+            AVVideoColorPropertiesKey: source.colorSpace.encodingProperties,
             AVVideoCompressionPropertiesKey: compression,
         ]
     }

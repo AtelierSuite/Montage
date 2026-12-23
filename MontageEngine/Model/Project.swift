@@ -127,10 +127,17 @@ public struct ProjectSettings: Equatable, Sendable {
     public var renderSize: CGSize
     /// How long each frame lasts: 1/30 for 30 fps, 1001/30000 for 29.97.
     public var frameDuration: CMTime
+    /// The colours the project is put together in, which every clip is
+    /// converted to.
+    public var colorSpace: ProjectColorSpace
 
-    public init(renderSize: CGSize = CGSize(width: 1920, height: 1080), frameDuration: CMTime = CMTime(value: 1, timescale: 30)) {
+    public init(
+        renderSize: CGSize = CGSize(width: 1920, height: 1080), frameDuration: CMTime = CMTime(value: 1, timescale: 30),
+        colorSpace: ProjectColorSpace = .rec709
+    ) {
         self.renderSize = renderSize
         self.frameDuration = frameDuration
+        self.colorSpace = colorSpace
     }
 
     public var frameRate: Double { 1 / frameDuration.seconds }
@@ -138,7 +145,7 @@ public struct ProjectSettings: Equatable, Sendable {
 
 extension ProjectSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case renderSize, frameDuration
+        case renderSize, frameDuration, colorSpace
     }
 
     public init(from decoder: Decoder) throws {
@@ -147,11 +154,13 @@ extension ProjectSettings: Codable {
         renderSize = try container.decodeIfPresent(CGSize.self, forKey: .renderSize) ?? defaults.renderSize
         frameDuration = try container.contains(.frameDuration)
             ? container.decode(CMTime.self, forKey: .frameDuration) : defaults.frameDuration
+        colorSpace = (try? container.decodeIfPresent(ProjectColorSpace.self, forKey: .colorSpace)) ?? defaults.colorSpace
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(renderSize, forKey: .renderSize)
         try container.encode(frameDuration, forKey: .frameDuration)
+        if colorSpace != .rec709 { try container.encode(colorSpace, forKey: .colorSpace) }
     }
 }

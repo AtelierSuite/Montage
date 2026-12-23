@@ -9,10 +9,13 @@ public struct VideoEffectContext: Sendable {
     /// The frame's time from its clip's start, the time keyframes are
     /// evaluated at.
     public var clipTime: CMTime
+    /// The colours the picture is in.
+    public var colorSpace: ProjectColorSpace
 
-    public init(renderSize: CGSize, clipTime: CMTime) {
+    public init(renderSize: CGSize, clipTime: CMTime, colorSpace: ProjectColorSpace = .rec709) {
         self.renderSize = renderSize
         self.clipTime = clipTime
+        self.colorSpace = colorSpace
     }
 }
 
@@ -57,7 +60,7 @@ enum VideoEffects {
         case .colorCorrection(let correction):
             correction.apply(to: image, at: context.clipTime)
         case .mosaic(let mosaic):
-            mosaic.apply(to: image, in: context.frame(of: image), at: context.clipTime)
+            mosaic.apply(to: image, in: context.frame(of: image), at: context.clipTime, colorSpace: context.colorSpace)
         // An effect from another app that Montage can't run is only kept.
         case .gain, .pan, .equalizer, .delay, .reverb, .unsupported:
             image

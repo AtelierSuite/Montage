@@ -17,12 +17,15 @@ extension ProjectSettings {
         frameRates.min { abs($0.rate - rate) < abs($1.rate - rate) }?.frameDuration ?? CMTime(value: 1, timescale: 30)
     }
 
-    /// Settings that match a video: its upright size, and the listed frame
-    /// rate nearest its own. Nil for media that isn't video.
+    /// Settings that match a video: its upright size, the listed frame rate
+    /// nearest its own, and HLG if it's HDR. Nil for media that isn't video.
     public init?(matching item: MediaItem) {
         let size = item.metadata.presentationSize
         guard item.kind == .video, size.width > 0, size.height > 0, item.metadata.nominalFrameRate > 0 else { return nil }
-        self.init(renderSize: size, frameDuration: Self.frameDuration(nearestRate: item.metadata.nominalFrameRate))
+        self.init(
+            renderSize: size, frameDuration: Self.frameDuration(nearestRate: item.metadata.nominalFrameRate),
+            colorSpace: item.metadata.isHDR ? .hlg : .rec709
+        )
     }
 }
 

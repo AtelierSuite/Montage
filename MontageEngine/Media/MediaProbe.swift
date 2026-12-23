@@ -119,6 +119,7 @@ public enum MediaProbe {
         )
         metadata.nominalFrameRate = metadata.isVariableFrameRate
             ? Double(nominalFrameRate) : standardFrameRate(near: Double(nominalFrameRate))
+        metadata.isHDR = (try? await track.load(.mediaCharacteristics).contains(.containsHDRVideo)) ?? false
     }
 
     private static func readAudio(_ track: AVAssetTrack, into metadata: inout MediaMetadata) async throws {
