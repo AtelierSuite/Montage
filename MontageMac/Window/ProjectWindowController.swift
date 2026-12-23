@@ -146,6 +146,12 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         ExportSavePanel.begin(for: window, editor: editor, title: documentTitle)
     }
 
+    /// File > Export to Photos.
+    @objc func exportToPhotos(_ sender: Any?) {
+        guard let window, editor.canExport else { return }
+        ExportSavePanel.beginForPhotos(for: window, editor: editor, title: documentTitle)
+    }
+
     // MARK: - Settings
 
     /// File > Project Settings: the frame size and rate, in a sheet.
@@ -223,7 +229,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         if editor.timeline.editedTextClipID != nil, let action = menuItem.action,
            Self.unavailableWhileTyping.contains(action) { return false }
         switch menuItem.action {
-        case #selector(exportMovie(_:)), #selector(exportTimeline(_:)):
+        case #selector(exportMovie(_:)), #selector(exportToPhotos(_:)), #selector(exportTimeline(_:)):
             return editor.canExport
         case #selector(importProject(_:)): return !projectImport.isImporting
         case #selector(delete(_:)), #selector(rippleDelete(_:)): return editor.canDelete

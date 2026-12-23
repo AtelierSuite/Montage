@@ -5,7 +5,8 @@ import SwiftUI
 
 /// File > Export: a save panel with the export options as its accessory.
 /// The export renders to a temporary file and is moved to where the user
-/// chose once it's done.
+/// chose once it's done. File > Export to Photos asks for the options alone,
+/// and adds the export to the photo library.
 @MainActor
 enum ExportSavePanel {
     /// The options last used, as the next export's starting point.
@@ -40,21 +41,58 @@ enum ExportSavePanel {
         panel.beginSheetModal(for: window) { [editor] response in
             guard response == .OK, let destination = panel.url else { return }
             MainActor.assumeIsolated {
-                let range = model.rangeOnly ? markedRange : nil
-                let makeSource = editor.makeRenderSource(range: range)
-                lastSettings = model.settings
-                let settings = model.settings
-                Task {
-                    // Asked before it starts, so nothing's silently missing.
-                    if let omission = await editor.exportOmissionMessage(range: range),
-                       await !confirmLeavingOut(omission, in: window) { return }
-                    let name = destination.deletingPathExtension().lastPathComponent
-                    ExportCenter.queue.enqueue(title: name, settings: settings, delivery: .deliver { file in
-                        try await moveFile(at: file, to: destination)
-                    }, makeSource: makeSource)
-                    ExportsWindowController.shared.showWindow(nil)
-                }
+                let name = destination.deletingPathExtension().lastPathComponent
+                start(model, title: name, markedRange: markedRange, editor: editor, window: window, delivery: .deliver { file in
+                    try await moveFile(at: file, to: destination)
+                })
             }
+        }
+    }
+
+    /// Asks for the options in a sheet, then for access to the photo
+    /// library, while the user is here to answer.
+    static func beginForPhotos(for window: NSWindow, editor: ProjectEditor, title: String) {
+        guard window.attachedSheet == nil else { return }
+        let model = Model(settings: lastSettings)
+        let formats = ExportFormat.allCases.filter { $0.canSaveToPhotos && ExportCenter.queue.exporter.supports($0) }
+        if !formats.contains(model.settings.format) { model.settings.format = .mp4 }
+        let markedRange = editor.markedRange
+        let sheet = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        sheet.contentViewController = NSHostingController(rootView: PhotosSheet(options: Accessory(
+            model: model, formats: formats, projectSettings: editor.project.settings, duration: editor.project.duration,
+            markedRange: markedRange
+        ) { _ in }) { [weak window, weak sheet] isExporting in
+            guard let window, let sheet else { return }
+            window.endSheet(sheet)
+            guard isExporting else { return }
+            Task {
+                guard await PhotoLibrary.requestAccess() else {
+                    let alert = NSAlert()
+                    alert.messageText = String(localized: "Export.Photos.NotAllowed")
+                    alert.informativeText = String(localized: "Mac.Export.Photos.NotAllowed.Message")
+                    _ = await alert.beginSheetModal(for: window)
+                    return
+                }
+                start(model, title: title, markedRange: markedRange, editor: editor, window: window,
+                      delivery: .deliver { try await PhotoLibrary.saveVideo(at: $0) })
+            }
+        })
+        window.beginSheet(sheet)
+    }
+
+    private static func start(
+        _ model: Model, title: String, markedRange: CMTimeRange?, editor: ProjectEditor, window: NSWindow, delivery: ExportJob.Delivery
+    ) {
+        let range = model.rangeOnly ? markedRange : nil
+        let makeSource = editor.makeRenderSource(range: range)
+        lastSettings = model.settings
+        let settings = model.settings
+        Task {
+            // Asked before it starts, so nothing's silently missing.
+            if let omission = await editor.exportOmissionMessage(range: range),
+               await !confirmLeavingOut(omission, in: window) { return }
+            ExportCenter.queue.enqueue(title: title, settings: settings, delivery: delivery, makeSource: makeSource)
+            ExportsWindowController.shared.showWindow(nil)
         }
     }
 
@@ -87,6 +125,26 @@ enum ExportSavePanel {
 
         init(settings: ExportSettings) {
             self.settings = settings
+        }
+    }
+
+    private struct PhotosSheet: View {
+        let options: Accessory
+        /// Called with whether to export.
+        let done: (Bool) -> Void
+
+        var body: some View {
+            VStack(spacing: 0) {
+                options
+                HStack {
+                    Spacer()
+                    Button("Export.Cancel", role: .cancel) { done(false) }
+                        .keyboardShortcut(.cancelAction)
+                    Button("Export.Action") { done(true) }
+                        .keyboardShortcut(.defaultAction)
+                }
+                .padding([.horizontal, .bottom], 20)
+            }
         }
     }
 

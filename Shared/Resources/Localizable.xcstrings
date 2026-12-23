@@ -1596,35 +1596,6 @@
         }
       }
     },
-    "Add.Image" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Image…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "画像…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "图像…"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "影像⋯"
-          }
-        }
-      }
-    },
     "Add.ImageFromFiles" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20499,6 +20470,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "後退十秒"
+          }
+        }
+      }
+    },
+    "Mac.Menu.ExportToPhotos" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export to Photos…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“写真”に書き出す…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导出到“照片”…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸出至「照片」⋯"
+          }
+        }
+      }
+    },
+    "Mac.Export.Photos.NotAllowed.Message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Montage to add photos and videos in System Settings, under Privacy & Security, or export to a file instead."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "システム設定の“プライバシーとセキュリティ”でMontageに写真とビデオの追加を許可するか、代わりにファイルに書き出してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在“系统设置”的“隐私与安全性”中允许 Montage 添加照片和视频，或改为导出到文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請在「系統設定」的「隱私權與安全性」中允許 Montage 加入照片和影片，或改為輸出至檔案。"
           }
         }
       }

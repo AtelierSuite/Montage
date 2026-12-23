@@ -66,6 +66,7 @@ enum MainMenu {
                           "i", [.command, .shift]))
         menu.addItem(item(String(localized: "Mac.Menu.ImportProject"), #selector(ProjectWindowController.importProject(_:))))
         menu.addItem(item(String(localized: "Mac.Menu.Export"), #selector(ProjectWindowController.exportMovie(_:)), "e"))
+        menu.addItem(item(String(localized: "Mac.Menu.ExportToPhotos"), #selector(ProjectWindowController.exportToPhotos(_:))))
         let timeline = NSMenu(title: String(localized: "Mac.Menu.ExportTimeline"))
         for (index, format) in TimelineFormat.allCases.enumerated() {
             let entry = item(format.title, #selector(ProjectWindowController.exportTimeline(_:)))
