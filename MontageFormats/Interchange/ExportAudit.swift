@@ -38,8 +38,23 @@ struct ExportAudit {
             }
         }
         checkTransitions(between: written)
+        checkCaptions()
         for item in project.media where usedMedia.contains(item.id) && !isFound(item) {
             report.add(.missingMedia(file: item.name), clipName: nil)
+        }
+    }
+
+    private mutating func checkCaptions() {
+        let track = project.captions
+        guard let first = track.captions.first else { return }
+        switch format {
+        case .otio:
+            report.add(.montageOnly(.captions), time: first.timelineRange.start)
+        case .fcpxml:
+            let isPlain = track.style == CaptionTrack.defaultStyle && track.position == CaptionTrack.defaultPosition
+            if !isPlain { report.add(.leftOut(.captionStyle), time: first.timelineRange.start) }
+        default:
+            report.add(.leftOut(.captions), time: first.timelineRange.start)
         }
     }
 

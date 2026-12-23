@@ -44,6 +44,7 @@ public struct ExportReport: Equatable, Sendable {
         case transition(name: String)
         case trackLock(track: String)
         case trackSolo(track: String)
+        case captions, captionStyle
     }
 
     public enum Issue: Equatable, Sendable {
@@ -137,6 +138,8 @@ extension ExportReport.Element {
         case .volume: String(localized: "Interchange.Element.Volume", bundle: #bundle)
         case .audioFades: String(localized: "Interchange.Element.AudioFades", bundle: #bundle)
         case .pitch: String(localized: "Interchange.Element.Pitch", bundle: #bundle)
+        case .captions: String(localized: "Interchange.Element.Captions", bundle: #bundle)
+        case .captionStyle: String(localized: "Interchange.Element.CaptionStyle", bundle: #bundle)
         case .effect(let name), .transition(let name): name
         case .mask(let effect): String(format: String(localized: "Interchange.Element.Mask", bundle: #bundle), effect)
         case .trackLock(let track): String(format: String(localized: "Interchange.Element.TrackLock", bundle: #bundle), track)

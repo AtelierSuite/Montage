@@ -31,7 +31,7 @@ struct FCPXMLExporter {
             ("width", Self.integer(project.settings.renderSize.width)),
             ("height", Self.integer(project.settings.renderSize.height)),
         ])
-        let duration = conform(project.duration)
+        let duration = conform(max(project.duration, project.captions.captions.last?.timelineRange.end ?? .zero))
 
         let videoTracks = project.tracks.filter { $0.kind == .video }
         let audioTracks = project.tracks.filter { $0.kind == .audio }
@@ -99,6 +99,15 @@ struct FCPXMLExporter {
                     ("lane", String(lane)), ("offset", InterchangeTime.string(offset)),
                 ], children: children))
             }
+        }
+        // Captions are connected clips too, over every other lane.
+        for caption in project.captions.captions {
+            let range = conformed(caption.timelineRange)
+            guard range.duration > .zero, !caption.text.isEmpty,
+                  let index = spine.firstIndex(where: { $0.range.containsTime(range.start) }) else { continue }
+            var child = captionElement(caption, range: range, lane: max(videoTracks.count, 1), resources: &resources)
+            child.setOffset(localStart(of: spine[index]) + (range.start - spine[index].range.start))
+            elements[index].insertAnchored(child)
         }
         // Final Cut's markers belong to clips, so the timeline's go on the
         // primary storyline's element under each, after what's connected
@@ -334,6 +343,24 @@ struct FCPXMLExporter {
         children += clip.effects.filter(\.kind.isVideo).compactMap { filterElement(for: $0, local: local, resources: &resources) }
         if let metadata = FCPXMLTitles.metadata(for: text) { children.append(metadata) }
         return MarkupElement("title", attributes, children: children)
+    }
+
+    private func captionElement(_ caption: Caption, range: CMTimeRange, lane: Int, resources: inout Resources) -> MarkupElement {
+        let id = resources.nextTextStyleID()
+        return MarkupElement("caption", [
+            ("lane", String(lane)), ("name", caption.text.split(whereSeparator: \.isNewline).joined(separator: " ")),
+            ("start", "3600s"), ("duration", InterchangeTime.string(range.duration)), ("role", "SRT?captionFormat=SRT.en"),
+        ], children: [
+            MarkupElement("text", [("placement", "bottom")], children: [
+                MarkupElement("text-style", [("ref", id)], text: caption.text),
+            ]),
+            MarkupElement("text-style-def", [("id", id)], children: [
+                MarkupElement("text-style", [
+                    ("font", ".AppleSystemUIFont"), ("fontSize", "13"), ("fontFace", "Regular"), ("fontColor", "1 1 1 1"),
+                    ("backgroundColor", "0 0 0 1"),
+                ]),
+            ]),
+        ])
     }
 
     /// Where connected clips go among a clip's children; taken out once

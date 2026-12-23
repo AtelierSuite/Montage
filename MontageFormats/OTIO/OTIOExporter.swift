@@ -62,10 +62,10 @@ struct OTIOExporter {
             ("markers", .array(markers)), ("enabled", .bool(true)), ("children", .array(children)),
         ])
         let size = project.settings.renderSize
+        var saved: [(String, OTIOJSON)] = [("width", .double(size.width)), ("height", .double(size.height))]
+        if !project.captions.isEmpty, let captions = Self.saved(project.captions) { saved.append(("captions", captions)) }
         let timeline = OTIOJSON.schema("Timeline.1", [
-            ("metadata", .object([(OTIOJSON.montageKey, .object([
-                ("width", .double(size.width)), ("height", .double(size.height)),
-            ]))])),
+            ("metadata", .object([(OTIOJSON.montageKey, .object(saved))])),
             ("name", .string(name)),
             ("global_start_time", OTIOTime.json(CMTime.zero, frameDuration: frameDuration)),
             ("tracks", stack),
@@ -151,7 +151,7 @@ struct OTIOExporter {
         var montage: [(String, OTIOJSON)] = []
         if isCompanion {
             montage.append(("companion", .bool(true)))
-        } else if let saved = Self.savedClip(clip) {
+        } else if let saved = Self.saved(clip) {
             montage.append(("clip", saved))
         }
         return .schema("Clip.2", [
@@ -175,11 +175,11 @@ struct OTIOExporter {
         ])
     }
 
-    /// The clip as Montage saves it, to read back exactly.
-    private static func savedClip(_ clip: Clip) -> OTIOJSON? {
+    /// A clip, or the captions, as Montage saves them, to read back exactly.
+    private static func saved(_ value: some Encodable) -> OTIOJSON? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        guard let data = try? encoder.encode(clip), let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
+        guard let data = try? encoder.encode(value), let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
         return OTIOJSON(object)
     }
 

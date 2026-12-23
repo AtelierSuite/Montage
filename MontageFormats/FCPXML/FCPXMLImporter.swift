@@ -29,6 +29,10 @@ struct FCPXMLImporter {
     private var settings = ProjectSettings()
     /// Markers and chapter markers on the clips that show them, on the timeline.
     private var markers: [(time: CMTime, name: String)] = []
+    private var captions: [Caption] = []
+    /// The role of the captions brought in: a project has one set, so those
+    /// in other languages or formats are left out.
+    private var captionRole: String?
     /// Compound and multicam media read so far.
     private var expansions = 0
 
@@ -76,6 +80,7 @@ struct FCPXMLImporter {
         for marker in markers.sorted(by: { $0.time < $1.time }) {
             montage.addMarker(at: marker.time, name: marker.name)
         }
+        montage.captions.insert(captions)
         return ImportedProject(project: montage, report: report, name: project["name"], mediaSources: media.sources,
                                mediaSourcePaths: media.writtenPaths)
     }
@@ -320,7 +325,7 @@ struct FCPXMLImporter {
             case "title":
                 importTitle(element, timing: timing, context: context)
             case "caption":
-                report.add(.caption, clipName: name, time: timing.timelineStart)
+                importCaption(element, timing: timing, context: context)
             case "live-drawing":
                 report.add(.generator(name: name ?? "Live Drawing"), clipName: name, time: timing.timelineStart)
             default:
@@ -483,6 +488,21 @@ struct FCPXMLImporter {
             }
         }
         add(clip, kind: .video, timing: timing, context: context, name: name)
+    }
+
+    private mutating func importCaption(_ element: MarkupElement, timing: Timing, context: Context) {
+        let lines = element.children("text").map { text in
+            text.children.isEmpty ? text.text : text.children("text-style").map(\.text).joined()
+        }
+        let words = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        let range = context.within(timing.timelineRange)
+        let role = element["role"] ?? ""
+        guard !words.isEmpty, range.duration > .zero, role == captionRole ?? role else {
+            report.add(.caption, clipName: element["name"], time: timing.timelineStart)
+            return
+        }
+        captionRole = role
+        captions.append(Caption(timelineRange: range, text: words))
     }
 
     /// Moves a clip's position by an offset in the frame's pixels, y up.

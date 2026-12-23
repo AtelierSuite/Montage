@@ -146,6 +146,7 @@ struct OTIOImporter {
         for marker in markers.sorted(by: { $0.time < $1.time }) {
             project.addMarker(at: marker.time, name: marker.name)
         }
+        if let captions = Self.decoded(CaptionTrack.self, from: montage?["captions"]) { project.captions = captions }
         // Resolve and Kdenlive leave the name empty; the file's is used then.
         let name = (timeline["name"] as? String).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
         return ImportedProject(project: project, report: report, name: name, mediaSources: media.sources,
@@ -652,10 +653,13 @@ struct OTIOImporter {
 
     /// The clip as Montage saved it into the clip's metadata, if it did.
     private static func montageClip(in item: Object) -> Clip? {
-        guard let saved = ((item["metadata"] as? Object)?[OTIOJSON.montageKey] as? Object)?["clip"],
-              JSONSerialization.isValidJSONObject(saved),
+        decoded(Clip.self, from: ((item["metadata"] as? Object)?[OTIOJSON.montageKey] as? Object)?["clip"])
+    }
+
+    private static func decoded<Value: Decodable>(_ type: Value.Type, from saved: Any?) -> Value? {
+        guard let saved, JSONSerialization.isValidJSONObject(saved),
               let data = try? JSONSerialization.data(withJSONObject: saved) else { return nil }
-        return try? JSONDecoder().decode(Clip.self, from: data)
+        return try? JSONDecoder().decode(type, from: data)
     }
 
     // MARK: - Tracks
