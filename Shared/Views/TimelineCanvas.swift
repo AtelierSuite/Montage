@@ -61,6 +61,12 @@ struct TimelineCanvas: View {
     private func drawLanes(in context: inout GraphicsContext, visible: ClosedRange<Double>) {
         let tracks = layout.rows.compactMap(\.track)
         let solo = (any: tracks.contains(where: \.isSolo), video: tracks.contains { $0.isSolo && $0.kind == .video })
+        if layout.captionHeight > 0 {
+            var separator = Path()
+            separator.move(to: CGPoint(x: visible.lowerBound, y: layout.tracksTop - 0.5))
+            separator.addLine(to: CGPoint(x: visible.upperBound, y: layout.tracksTop - 0.5))
+            context.stroke(separator, with: .style(.separator), lineWidth: 0.5)
+        }
         for (index, row) in layout.rows.enumerated() {
             let top = layout.rowTop(index)
             var separator = Path()
