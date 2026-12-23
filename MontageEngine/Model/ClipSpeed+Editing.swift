@@ -76,7 +76,7 @@ extension Project {
         let duration = max(frames.nearest(duration), minimumClipDuration)
         var frozen = clip
         frozen.id = UUID()
-        frozen.freezeTime = clip.sourceTime(time)
+        frozen.freezeTime = clip.shownFrameTime(time)
         frozen.speed = .normal
         frozen.speedCurve = nil
         frozen.isReversed = false

@@ -99,6 +99,14 @@ struct RetimingModelTests {
         #expect(project.tracks[0].clips.map(\.timelineStart) == [.zero, seconds(1), seconds(3)])
     }
 
+    @Test func aFreezeFrameOfAReversedClipHoldsTheFrameShown() throws {
+        var (project, id) = project { $0.isReversed = true }
+        let added = project.addFreezeFrame(ofClip: id, at: .zero, lasting: seconds(2))
+        let still = try #require(added.flatMap { project.clip(id: $0)?.clip })
+        let time = try #require(still.freezeTime)
+        #expect(time < seconds(6) && time > seconds(5.97))
+    }
+
     @Test func aFreezeFrameKeepsTheLookOfItsMoment() throws {
         var (project, id) = project {
             $0.opacity = Animatable(1, keyframes: [Keyframe(time: .zero, value: 0), Keyframe(time: seconds(2), value: 1)])

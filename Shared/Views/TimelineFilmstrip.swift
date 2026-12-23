@@ -24,7 +24,7 @@ enum TimelineFilmstrip {
         let isSteady = clip.freezeTime == nil && clip.speedCurve == nil && !clip.isReversed
         return ThumbnailStrip.tiles(
             for: clip.sourceRange, clipWidth: rect.width, tileWidth: width, visible: inClip,
-            time: isSteady ? nil : { clip.sourceTime(clip.timelineStart + CMTimeMultiplyByFloat64(clip.duration, multiplier: $0)).seconds }
+            time: isSteady ? nil : { clip.shownFrameTime(clip.timelineStart + CMTimeMultiplyByFloat64(clip.duration, multiplier: $0)).seconds }
         ).map { tile in
             Tile(
                 rect: CGRect(x: rect.minX + tile.x, y: rect.minY, width: width, height: rect.height),

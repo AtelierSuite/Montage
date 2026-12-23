@@ -118,6 +118,13 @@ public struct Clip: Identifiable, Equatable, Sendable {
         }
         return isReversed ? sourceRange.end - played : sourceRange.start + played
     }
+
+    /// A time in the clip's media within the frame shown at a time on the
+    /// timeline. Backwards, a frame starts showing at its end.
+    public func shownFrameTime(_ timelineTime: CMTime) -> CMTime {
+        let time = sourceTime(timelineTime)
+        return isReversed && freezeTime == nil ? max(time - CMTime(value: 1, timescale: 120), sourceRange.start) : time
+    }
 }
 
 extension Clip: Codable {
