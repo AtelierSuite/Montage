@@ -58,7 +58,16 @@ enum ResolveClipSettings {
         }
         func animatable(_ parameter: ResolveBlobs.Parameter?, default value: Double) -> Animatable<Double>? {
             guard let parameter, parameter.number != nil || !parameter.keyframes.isEmpty else { return nil }
-            let keyframes = parameter.keyframes.map { Keyframe(time: time($0.frame), value: $0.value) }
+            let points = parameter.keyframes
+            let keyframes = points.indices.map { index in
+                let point = points[index]
+                let next = index + 1 < points.count ? points[index + 1] : nil
+                let shape = next.map {
+                    ResolveCurve.interpolation(out: point.handleOut, in: $0.handleIn, span: Double($0.frame - point.frame),
+                                               rise: $0.value - point.value)
+                }
+                return Keyframe(time: time(point.frame), value: point.value, interpolation: shape ?? .linear)
+            }
             return Animatable(parameter.number ?? keyframes.first?.value ?? value, keyframes: keyframes)
         }
         let clipDuration = clip.duration
@@ -204,10 +213,6 @@ enum ResolveClipSettings {
     /// Montage's position, from the frame's top-left corner, from Resolve's
     /// two, from its centre and upwards; keyframed where either is.
     private static func position(x: Animatable<Double>, y: Animatable<Double>) -> Animatable<CGPoint> {
-        func point(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: 0.5 + x, y: 0.5 - y) }
-        let times = Set(x.keyframes.map(\.time) + y.keyframes.map(\.time)).sorted()
-        return Animatable(point(x.value, y.value), keyframes: times.map {
-            Keyframe(time: $0, value: point(x.value(at: $0), y.value(at: $0)))
-        })
+        ResolveCurve.position(pan: x, tilt: y) { CGPoint(x: 0.5 + $0, y: 0.5 - $1) }
     }
 }

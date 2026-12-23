@@ -302,6 +302,9 @@ enum ResolveBlobs {
         /// In the source's frames, counted as the clip's `In` is.
         var frame: Int64
         var value: Double
+        /// The curve's handles, in frames and value from the keyframe.
+        var handleIn: CGPoint?
+        var handleOut: CGPoint?
     }
 
     /// The filters in an `EffectFiltersBA`: an envelope holding a message
@@ -370,7 +373,9 @@ enum ResolveBlobs {
     /// follow, negated, then a record for each keyframe. A record is the
     /// frame in six little-endian bytes, two bytes of flags and the value
     /// as a little-endian double, and when the lowest flag is set, as it is
-    /// on a curved keyframe, 48 bytes of curve handles, which aren't read.
+    /// on a curved keyframe, 48 bytes more: its handles in and out, each
+    /// frames and value from the keyframe as doubles, and 16 bytes that
+    /// have only been seen empty.
     static func keyframes(_ data: Data) throws -> [Keyframe] {
         var reader = ByteReader(data)
         let length = Int64(Int32(bitPattern: try reader.uint32()))
@@ -383,10 +388,23 @@ enum ResolveBlobs {
             frame = (frame << 16) >> 16
             let flags = Int(record[record.startIndex + 6]) | Int(record[record.startIndex + 7]) << 8
             guard let bits: UInt64 = record.littleEndianInteger(at: 8) else { throw Failure.malformed }
-            keyframes.append(Keyframe(frame: frame, value: Double(bitPattern: bits)))
-            if flags & 1 != 0 { try reader.skip(48) }
+            var keyframe = Keyframe(frame: frame, value: Double(bitPattern: bits))
+            if flags & 1 != 0 {
+                let handles = try reader.bytes(48)
+                keyframe.handleIn = Self.handle(handles, at: 0)
+                keyframe.handleOut = Self.handle(handles, at: 16)
+            }
+            keyframes.append(keyframe)
         }
         return keyframes
+    }
+
+    private static func handle(_ data: Data, at offset: Int) -> CGPoint? {
+        guard let x: UInt64 = data.littleEndianInteger(at: offset), let y: UInt64 = data.littleEndianInteger(at: offset + 8) else {
+            return nil
+        }
+        let handle = CGPoint(x: Double(bitPattern: x), y: Double(bitPattern: y))
+        return handle.x.isFinite && handle.y.isFinite ? handle : nil
     }
 
     // MARK: - Reading

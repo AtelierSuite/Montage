@@ -504,7 +504,7 @@ struct OTIOImporter {
             }
         }
         if isMoved {
-            clip.transform.position = Self.position(
+            clip.transform.position = ResolveCurve.position(
                 pan: curves["transformationpan"] ?? Animatable(0), tilt: curves["transformationtilt"] ?? Animatable(0)
             ) { pan, tilt in CGPoint(x: 0.5 + pan, y: 0.5 - tilt) }
             picturePlacedClips.insert(clip.id)
@@ -539,14 +539,8 @@ struct OTIOImporter {
             var interpolation = Interpolation.linear
             if index + 1 < points.count {
                 let next = points[index + 1]
-                let span = next.frame - point.frame
-                let rise = next.value - point.value
-                if point.out != nil || next.in != nil, span > 0, rise != 0 {
-                    let out = point.out ?? .zero
-                    let back = next.in ?? .zero
-                    interpolation = .bezier(TimingCurve(x1: out.x / span, y1: out.y / rise,
-                                                        x2: 1 + back.x / span, y2: 1 + back.y / rise))
-                }
+                interpolation = ResolveCurve.interpolation(out: point.out, in: next.in, span: next.frame - point.frame,
+                                                           rise: next.value - point.value)
             }
             return Keyframe(time: CMTimeMultiplyByFloat64(settings.frameDuration, multiplier: point.frame),
                             value: point.value, interpolation: interpolation)
@@ -561,32 +555,6 @@ struct OTIOImporter {
         guard let pair = raw as? [Any], pair.count == 2,
               let x = (pair[0] as? NSNumber)?.doubleValue, let y = (pair[1] as? NSNumber)?.doubleValue else { return nil }
         return CGPoint(x: x, y: y)
-    }
-
-    /// Pan and tilt, each over the clip, as one position. A keyframe of
-    /// either is one of the position, the other's value there taken from
-    /// its own curve. Each stretch to the next keyframe follows the curve
-    /// of whichever of the two has keyframes at both its ends and moves
-    /// over it, pan first.
-    private static func position(
-        pan: Animatable<Double>, tilt: Animatable<Double>, point: (Double, Double) -> CGPoint
-    ) -> Animatable<CGPoint> {
-        let times = Set((pan.keyframes + tilt.keyframes).map(\.time)).sorted()
-        guard !times.isEmpty else { return Animatable(point(pan.value, tilt.value)) }
-        func interpolation(of curve: Animatable<Double>, from start: CMTime, to end: CMTime) -> Interpolation? {
-            guard let index = curve.keyframes.firstIndex(where: { $0.time == start }), index + 1 < curve.keyframes.count,
-                  curve.keyframes[index + 1].time == end, curve.keyframes[index].value != curve.keyframes[index + 1].value else {
-                return nil
-            }
-            return curve.keyframes[index].interpolation
-        }
-        let keyframes = times.indices.map { index in
-            let time = times[index]
-            let next = index + 1 < times.count ? times[index + 1] : nil
-            let shape = next.flatMap { interpolation(of: pan, from: time, to: $0) ?? interpolation(of: tilt, from: time, to: $0) }
-            return Keyframe(time: time, value: point(pan.value(at: time), tilt.value(at: time)), interpolation: shape ?? .linear)
-        }
-        return Animatable(keyframes[0].value, keyframes: keyframes)
     }
 
     // MARK: - Kdenlive
