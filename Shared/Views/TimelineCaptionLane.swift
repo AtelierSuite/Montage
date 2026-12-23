@@ -170,6 +170,8 @@ struct CaptionMenuItems: View {
     var body: some View {
         Button("Edit.AddCaption", systemImage: "plus.bubble") { editor.addCaption() }
             .disabled(!editor.canAddCaption)
+        Button("Captions.Generate", systemImage: "waveform.badge.mic") { editor.timeline.captionFileRequest = .generate }
+            .disabled(!editor.canExport)
         Button("Captions.Import", systemImage: "square.and.arrow.down") { editor.timeline.captionFileRequest = .read }
         if !editor.project.captions.isEmpty {
             Menu("Captions.Export", systemImage: "square.and.arrow.up") {

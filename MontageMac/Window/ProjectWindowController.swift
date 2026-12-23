@@ -142,6 +142,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     // MARK: - Captions
 
     @objc func insertCaption(_ sender: Any?) { editor.addCaption() }
+    @objc func generateCaptions(_ sender: Any?) { editor.timeline.captionFileRequest = .generate }
     @objc func importCaptions(_ sender: Any?) { editor.timeline.captionFileRequest = .read }
     /// File > Export Captions: the menu item's tag is the file kind's place.
     @objc func exportCaptions(_ sender: Any?) {
@@ -254,6 +255,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         case #selector(detachAudio(_:)): return editor.canDetachAudio
         case #selector(addMarker(_:)): return editor.playback.hasContent
         case #selector(insertCaption(_:)): return editor.canAddCaption
+        case #selector(generateCaptions(_:)): return editor.canExport
         case #selector(exportCaptions(_:)): return !editor.project.captions.isEmpty
         case #selector(deleteMarkedRange(_:)), #selector(rippleDeleteMarkedRange(_:)), #selector(playMarkedRange(_:)),
              #selector(loopMarkedRange(_:)), #selector(clearMarkedRange(_:)):

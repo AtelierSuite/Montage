@@ -152,6 +152,7 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Mac.Menu.InsertImage"), #selector(ProjectWindowController.insertImageLayer(_:))))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Mac.Menu.InsertCaption"), #selector(ProjectWindowController.insertCaption(_:))))
+        menu.addItem(item(String(localized: "Captions.Generate"), #selector(ProjectWindowController.generateCaptions(_:))))
         return menu
     }
 

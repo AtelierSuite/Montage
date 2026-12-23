@@ -4,8 +4,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension View {
-    /// Puts up the panels for reading captions from a file and writing them
-    /// to one, when the editor's timeline asks for them.
+    /// Puts up the panels for reading captions from a file, writing them to
+    /// one and making them from speech, when the editor's timeline asks for them.
     func captionFiles(editor: ProjectEditor) -> some View {
         // Apart from the view, whose own file importers these would replace.
         background { CaptionFilePanels(editor: editor) }
@@ -33,6 +33,9 @@ private struct CaptionFilePanels: View {
                     ) { result in
                         if case .failure(let error) = result { failure = error.localizedDescription }
                     }
+            }
+            .sheet(isPresented: isAsking(for: .generate)) {
+                CaptionGenerationView().environment(editor)
             }
             .alert("Captions.Failed", isPresented: Binding { failure != nil } set: { if !$0 { failure = nil } }, presenting: failure) { _ in
                 Button("ProjectImport.Failed.OK") {}

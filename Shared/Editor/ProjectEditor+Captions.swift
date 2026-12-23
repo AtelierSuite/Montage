@@ -3,9 +3,10 @@ import Foundation
 import MontageEngine
 import MontageFormats
 
-/// Captions to read from a file, or write to one.
+/// Captions to read from a file, write to one, or make from speech.
 enum CaptionFileRequest: Equatable {
     case read
+    case generate
     case write(CaptionFile)
 }
 
@@ -92,6 +93,23 @@ extension ProjectEditor {
         } else {
             perform(name) { change(&$0.captions) }
         }
+    }
+
+    // MARK: - Speech
+
+    /// Puts captions of what's said on the timeline in place of the
+    /// project's own.
+    func generateCaptions(in language: Locale, progress: @escaping @Sendable (SpeechTranscription.Progress) -> Void) async throws {
+        let source = try await makeRenderSource()(RenderContext(captions: .none))
+        let words = try await SpeechTranscription.words(in: source, language: language, progress: progress)
+        try Task.checkCancellation()
+        let captions = SpokenCaptions.captions(from: words, frames: playback.frames)
+        guard !captions.isEmpty else { throw SpeechTranscription.Failure.nothingSaid }
+        perform(String(localized: "Action.GenerateCaptions")) { project in
+            project.captions.removeAll()
+            project.captions.insert(captions)
+        }
+        timeline.selectedCaptionID = nil
     }
 
     // MARK: - Files
