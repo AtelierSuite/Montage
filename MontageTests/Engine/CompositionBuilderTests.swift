@@ -301,7 +301,7 @@ struct CompositionBuilderTests {
         #expect(built.videoSegments(at: seconds(1)).map(\.segment.clipID) == [picture.id])
         #expect(built.videoSegments(at: seconds(2.4)).isEmpty)
         // Nothing here needs a copy made.
-        #expect(DerivedMedia.allCases.allSatisfy { $0.media(neededIn: timeline).isEmpty })
+        #expect(DerivedMedia.sorts.allSatisfy { $0.media(neededIn: timeline).isEmpty })
     }
 
     @Test func textOnAnAudioTrackIsLeftOut() async throws {

@@ -1,11 +1,13 @@
 @preconcurrency import AVFoundation
+import CoreMedia
 import CryptoKit
 import Foundation
 
 /// Files made from a media item's own for the composition to play in its
-/// place. They have the same timing as the original, so a clip's source
-/// range means the same in either, and they can be made again at any time.
-public enum DerivedMedia: String, CaseIterable, Sendable {
+/// place, which can be made again at any time. Copies but reversed ones have
+/// the same timing as the original, so a clip's source range means the same
+/// in either.
+public enum DerivedMedia: Hashable, Sendable {
     /// Mono media's sound, on both channels of a stereo file, so it can be
     /// panned: a composition track's tap gets as many channels as its media
     /// has, and can't hand back more.
@@ -13,6 +15,13 @@ public enum DerivedMedia: String, CaseIterable, Sendable {
     /// A smaller copy of a large video's picture, for preview to decode
     /// more easily. Export always uses the original.
     case proxy
+    /// A stretch of the media backwards, picture and sound, for reversed
+    /// clips, since a composition can only play forwards: what's at a time
+    /// in it is what's that long before the stretch's end in the original.
+    case reversed(CMTimeRange)
+
+    /// One of each sort.
+    public static let sorts: [DerivedMedia] = [.stereoAudio, .proxy, .reversed(.zero)]
 
     /// Whether an item gets this kind of copy made of it.
     public func applies(to item: MediaItem) -> Bool {
@@ -21,6 +30,8 @@ public enum DerivedMedia: String, CaseIterable, Sendable {
             item.kind != .image && item.metadata.audioChannelCount == 1
         case .proxy:
             item.kind == .video && Self.needsProxy(item.metadata.presentationSize)
+        case .reversed:
+            item.kind != .image
         }
     }
 
@@ -28,13 +39,18 @@ public enum DerivedMedia: String, CaseIterable, Sendable {
     /// and what it's like, so a copy made from another file, as before a
     /// relink or after one is undone, isn't taken for this one's.
     public func fileName(for item: MediaItem) -> String {
-        "\(item.id.uuidString)-\(Self.sourceKey(of: item)).\(pathExtension)"
+        "\(item.id.uuidString)-\(Self.sourceKey(of: item))\(rangeSuffix).\(pathExtension)"
+    }
+
+    private var rangeSuffix: String {
+        guard case .reversed(let range) = self else { return "" }
+        return "-\(Int(range.start.seconds))-\(Int((range.duration.seconds * 1000).rounded()))"
     }
 
     public var pathExtension: String {
         switch self {
         case .stereoAudio: "m4a"
-        case .proxy: "mov"
+        case .proxy, .reversed: "mov"
         }
     }
 
@@ -78,10 +94,34 @@ public enum DerivedMedia: String, CaseIterable, Sendable {
                     if isHeard, isPanned { needed.insert(mediaID) }
                 case .proxy:
                     if track.kind == .video, !track.isHidden { needed.insert(mediaID) }
+                case .reversed:
+                    break
                 }
             }
         }
         return project.media.filter { needed.contains($0.id) && applies(to: $0) }
+    }
+
+    /// The reversed copy of each media item with clips that play backwards:
+    /// the stretch they play and a little more, for transitions, out to
+    /// whole steps, so trimming them doesn't need another copy every time.
+    public static func reversedCopies(neededIn project: Project) -> [MediaItem.ID: DerivedMedia] {
+        var played: [MediaItem.ID: CMTimeRange] = [:]
+        for clip in project.tracks.lazy.flatMap(\.clips) where clip.isReversed && clip.freezeTime == nil {
+            guard let id = clip.mediaID else { continue }
+            played[id] = played[id].map { $0.union(clip.sourceRange) } ?? clip.sourceRange
+        }
+        var copies: [MediaItem.ID: DerivedMedia] = [:]
+        for (id, range) in played {
+            guard let item = project.mediaItem(id: id), item.kind != .image, item.metadata.duration > .zero else { continue }
+            let step = 10.0, margin = 1.0
+            let start = max((((range.start.seconds - margin) / step).rounded(.down)) * step, 0)
+            let end = CMTime(seconds: ((range.end.seconds + margin) / step).rounded(.up) * step, preferredTimescale: 1)
+            copies[id] = .reversed(CMTimeRange(
+                start: CMTime(seconds: start, preferredTimescale: 1), end: min(end, item.metadata.duration)
+            ))
+        }
+        return copies
     }
 }
 
@@ -98,10 +138,15 @@ public protocol DerivedMediaStore: Sendable {
     /// Throws away every copy made from a media item, whatever file it was
     /// made from.
     func removeCopies(for mediaID: MediaItem.ID)
+    /// Throws away the copies of one sort made from a media item but this
+    /// one, such as of stretches of it that don't play backwards any more.
+    func removeOtherCopies(of item: MediaItem, than kind: DerivedMedia)
 }
 
 extension DerivedMediaStore {
     public func removeCopies(for mediaID: MediaItem.ID) {}
+
+    public func removeOtherCopies(of item: MediaItem, than kind: DerivedMedia) {}
 
     public func prepareFolder(for url: URL) -> Bool {
         (try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil
@@ -170,6 +215,7 @@ public actor DerivedMediaCache {
                 guard let destination = store.url(for: item, kind), store.prepareFolder(for: destination) else { return nil }
                 _ = try? FileManager.default.removeItem(at: destination)
                 try FileManager.default.moveItem(at: partial, to: destination)
+                if case .reversed = kind { store.removeOtherCopies(of: item, than: kind) }
                 return destination
             } catch {
                 return nil
@@ -208,6 +254,19 @@ public actor DerivedMediaCache {
         }
         return madeAny
     }
+
+    /// Makes the reversed copies the project needs that haven't been made.
+    /// Returns whether they're all there, for media that is.
+    public func makeReversedCopies(neededIn project: Project, resolver: MediaResolver) async -> Bool {
+        var hasAll = true
+        for (id, copy) in DerivedMedia.reversedCopies(neededIn: project) {
+            guard !Task.isCancelled else { return false }
+            guard let item = project.mediaItem(id: id), let url = resolver.url(for: item),
+                  FileManager.default.fileExists(atPath: url.path) else { continue }
+            if await make(copy, for: item, from: url) == nil { hasAll = false }
+        }
+        return hasAll
+    }
 }
 
 /// Makes the files of `DerivedMedia`.
@@ -228,33 +287,37 @@ public enum DerivedMediaGenerator {
         switch kind {
         case .stereoAudio: try await makeStereoAudio(from: source, to: partial)
         case .proxy: try await makeProxy(from: source, to: partial)
+        case .reversed(let range): try await ReversedMedia.make(from: source, range: range, to: partial)
         }
         _ = try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: partial, to: destination)
     }
+
+    /// The first audio track that's on, or the first if none is.
+    static func mainAudioTrack(of asset: AVAsset) async throws -> AVAssetTrack? {
+        let tracks = try await asset.loadTracks(withMediaType: .audio)
+        for track in tracks where try await track.load(.isEnabled) { return track }
+        return tracks.first
+    }
+
+    static let stereoLayout: Data = {
+        var layout = AudioChannelLayout()
+        layout.mChannelLayoutTag = kAudioChannelLayoutTag_Stereo
+        return Data(bytes: &layout, count: MemoryLayout<AudioChannelLayout>.size)
+    }()
 
     /// The main audio track's sound on both channels, losslessly, as an
     /// `.m4a`: read through the same mixer that plays mono media centred in a
     /// composition, so it sounds just as the original does until it's panned.
     static func makeStereoAudio(from source: URL, to destination: URL) async throws {
         let asset = AVURLAsset(url: source, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
-        let tracks = try await asset.loadTracks(withMediaType: .audio)
-        var main = tracks.first
-        for track in tracks where try await track.load(.isEnabled) {
-            main = track
-            break
-        }
-        guard let track = main else { throw Failure.noTrack }
+        guard let track = try await mainAudioTrack(of: asset) else { throw Failure.noTrack }
         let descriptions = try await track.load(.formatDescriptions)
         let sampleRate = descriptions.first.flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee.mSampleRate } ?? 48_000
-        var layout = AudioChannelLayout()
-        layout.mChannelLayoutTag = kAudioChannelLayoutTag_Stereo
-        let layoutData = Data(bytes: &layout, count: MemoryLayout<AudioChannelLayout>.size)
-
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
-            AVChannelLayoutKey: layoutData, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
+            AVChannelLayoutKey: stereoLayout, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true,
             AVLinearPCMIsNonInterleaved: false, AVLinearPCMIsBigEndianKey: false,
         ])
         reader.add(output)
@@ -262,7 +325,7 @@ public enum DerivedMediaGenerator {
         let writer = try AVAssetWriter(outputURL: destination, fileType: .m4a)
         let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
             AVFormatIDKey: kAudioFormatAppleLossless, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
-            AVChannelLayoutKey: layoutData, AVEncoderBitDepthHintKey: 24,
+            AVChannelLayoutKey: stereoLayout, AVEncoderBitDepthHintKey: 24,
         ])
         input.expectsMediaDataInRealTime = false
         writer.add(input)

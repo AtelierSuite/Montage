@@ -17,7 +17,9 @@ extension ProjectEditor {
             // Mono media that's panned plays from a stereo copy, made now if
             // it hasn't been yet.
             await derivedMedia.makeAll(.stereoAudio, neededIn: project, resolver: resolver)
+            let hasReversed = await derivedMedia.makeReversedCopies(neededIn: project, resolver: resolver)
             try Task.checkCancellation()
+            guard hasReversed else { throw ExportError.reverseFailed }
             var shown = project
             shown.captions.isHidden = context.captions != .burnedIn
             if !context.allowsHDR { shown.settings.colorSpace = .rec709 }

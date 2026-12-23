@@ -82,16 +82,15 @@ extension Project {
             if clipRange.start >= range.start && clipRange.end <= range.end {
                 tracks[index].remove(clip.id)
             } else if clipRange.start < range.start && clipRange.end > range.end {
-                var after = clip
+                var after = clip.cut(at: range.end, isStill: isStill).after
                 after.id = UUID()
-                after.moveStart(to: range.end, isStill: isStill)
-                tracks[index].update(clip.id) { $0.moveEnd(to: range.start) }
+                tracks[index].update(clip.id) { $0 = clip.cut(at: range.start, isStill: isStill).before }
                 tracks[index].insert(after)
                 moveOutgoingTransition(from: clip.id, to: after.id)
             } else if clipRange.start < range.start {
-                tracks[index].update(clip.id) { $0.moveEnd(to: range.start) }
+                tracks[index].update(clip.id) { $0 = clip.cut(at: range.start, isStill: isStill).before }
             } else {
-                tracks[index].update(clip.id) { $0.moveStart(to: range.end, isStill: isStill) }
+                tracks[index].update(clip.id) { $0 = clip.cut(at: range.end, isStill: isStill).after }
             }
         }
     }
@@ -165,10 +164,25 @@ extension Project {
         }
     }
 
+    /// Puts empty time into every track that isn't locked: clips under the
+    /// time are cut there, and everything after it moves along.
+    public mutating func insertTime(_ duration: CMTime, at time: CMTime) {
+        let time = frames.nearest(time), duration = frames.nearest(duration)
+        guard duration > .zero else { return }
+        for index in tracks.indices where !tracks[index].isLocked {
+            for clip in tracks[index].clips { splitClip(clip.id, at: time) }
+            shiftClips(onTrackAt: index, from: time, by: duration)
+        }
+        for index in markers.indices where markers[index].time >= time {
+            markers[index].time = markers[index].time + duration
+        }
+        captions.retime { $0 >= time ? $0 + duration : $0 }
+    }
+
     /// Whether a clip's sound can be split off into a clip of its own: a
     /// video's clip on a video track, with sound, that's still attached.
     public func canDetachAudio(from id: Clip.ID) -> Bool {
-        guard let (trackIndex, clip) = location(of: id), tracks[trackIndex].kind == .video, !clip.isAudioDetached,
+        guard let (trackIndex, clip) = location(of: id), tracks[trackIndex].kind == .video, !clip.isAudioDetached, clip.freezeTime == nil,
               let item = mediaItem(id: clip.mediaID) else { return false }
         return item.kind == .video && item.metadata.hasAudio
     }
@@ -189,6 +203,8 @@ extension Project {
             volume: clip.volume, effects: clip.effects.filter { !$0.kind.isVideo }
         )
         audio.speed = clip.speed
+        audio.speedCurve = clip.speedCurve
+        audio.isReversed = clip.isReversed
         audio.preservesPitch = clip.preservesPitch
         let linkID = clip.linkID ?? UUID()
         audio.linkID = linkID

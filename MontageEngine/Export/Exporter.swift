@@ -12,6 +12,8 @@ public enum ExportError: LocalizedError, Sendable {
     case readFailed((any Error)?)
     case writeFailed((any Error)?)
     case encoderFailed(OSStatus)
+    /// A clip that plays backwards couldn't be prepared.
+    case reverseFailed
 
     public var errorDescription: String? {
         switch self {
@@ -20,6 +22,7 @@ public enum ExportError: LocalizedError, Sendable {
         case .readFailed: String(localized: "Export.Error.ReadFailed", bundle: #bundle)
         case .writeFailed: String(localized: "Export.Error.WriteFailed", bundle: #bundle)
         case .encoderFailed: String(localized: "Export.Error.EncoderFailed", bundle: #bundle)
+        case .reverseFailed: String(localized: "Export.Error.ReverseFailed", bundle: #bundle)
         }
     }
 

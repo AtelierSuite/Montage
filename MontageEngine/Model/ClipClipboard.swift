@@ -193,7 +193,13 @@ extension Project {
             }
         }
         if attributes.contains(.speed) {
-            for id in ids where id != source.id { setSpeed(source.speed, ofClip: id) }
+            for id in ids where id != source.id && canChangeSpeed(of: id) {
+                setSpeed(source.speed, ofClip: id)
+                updateClip(id) {
+                    $0.speedCurve = source.speedCurve
+                    $0.isReversed = source.isReversed
+                }
+            }
         }
     }
 

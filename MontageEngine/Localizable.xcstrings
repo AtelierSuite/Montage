@@ -203,6 +203,35 @@
           }
         }
       }
+    },
+    "Export.Error.ReverseFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A reversed clip couldn’t be prepared. Check that there’s enough free space."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "逆再生のクリップを準備できませんでした。空き容量が十分にあるか確認してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法准备倒放的片段。请检查是否有足够的可用空间。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法準備倒轉的片段。請確認有足夠的可用空間。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

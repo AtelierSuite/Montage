@@ -45,7 +45,7 @@ extension Project {
                 let start = grid.nearest(clip.timelineStart)
                 let duration = max(grid.nearest(clip.timelineRange.end) - start, minimum)
                 clip.timelineStart = start
-                clip.sourceRange = CMTimeRange(start: clip.sourceRange.start, duration: clip.speed.mediaDuration(ofTimeline: duration))
+                clip.moveEnd(to: start + duration)
                 clip.retimeKeyframes { grid.nearest($0) }
             }
         }
