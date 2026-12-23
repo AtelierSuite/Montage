@@ -87,24 +87,30 @@ struct EDLExportTests {
         #expect(clip.timelineRange == slow.timelineRange)
     }
 
+    private func clipsLeftOut(of project: Project) -> [CMTime] {
+        ProjectInterchange.exportReport(for: project, as: .edl, mediaResolver: .none).items.filter {
+            [.extraTrack, .disabledTrack, .leftOut(.text), .leftOut(.emptyText), .leftOut(.shape)].contains($0.issue)
+        }.compactMap(\.time).sorted()
+    }
+
     @Test func listsWhatsLeftOut() {
         let project = sampleProject()
-        let leftOut = Set(ProjectInterchange.clipsLeftOutOfEDL(in: project))
+        let leftOut = clipsLeftOut(of: project)
         let expected = [project.tracks[0].clips[3], project.tracks[1].clips[0], project.tracks[3].clips[0], project.tracks[4].clips[0]]
-        #expect(leftOut == Set(expected.map(\.id)))
+        #expect(leftOut == expected.map(\.timelineStart).sorted())
         // With no sound on the picture, two audio tracks fit.
         let silent = sampleProject(videoSound: false)
-        #expect(ProjectInterchange.clipsLeftOutOfEDL(in: silent).count == 3)
+        #expect(clipsLeftOut(of: silent).count == 3)
     }
 
     @Test func leavesOutHiddenAndMutedTracks() throws {
         var project = sampleProject()
         project.tracks[0].isHidden = true
         project.tracks[2].isMuted = true
-        let leftOut = Set(ProjectInterchange.clipsLeftOutOfEDL(in: project))
+        let leftOut = clipsLeftOut(of: project)
         // The second video track and the second and third audio tracks go out in their place.
         let expected = project.tracks[0].clips + project.tracks[2].clips
-        #expect(leftOut == Set(expected.map(\.id)))
+        #expect(leftOut == expected.map(\.timelineStart).sorted())
         let imported = try ProjectInterchange.read(Data(export(project).utf8))
         #expect(imported.project.tracks.map(\.kind) == [.video, .audio, .audio])
         #expect(imported.project.tracks[0].clips.map(\.timelineStart) == [seconds(1)])

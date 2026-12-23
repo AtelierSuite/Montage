@@ -21,7 +21,8 @@ extension UTType {
 }
 
 /// Projects to and from other editors: Final Cut Pro and LumaFusion through
-/// FCPXML, and Premiere Pro and Final Cut Pro 7 through Final Cut Pro 7 XML.
+/// FCPXML, and Premiere Pro, DaVinci Resolve and Final Cut Pro 7 through
+/// Final Cut Pro 7 XML.
 public enum ProjectInterchange {
     /// The kinds of file a project can be imported from. Final Cut Pro 7 XML
     /// has no type of its own, so any XML file is offered. LumaFusion
@@ -268,25 +269,10 @@ public enum ProjectInterchange {
         XMEMLExporter(project: project, name: name, mediaResolver: mediaResolver).document()
     }
 
-    /// The clips FCPXML can't carry, which are left out: shapes, which have
-    /// no generator of Final Cut's to map to, and text with no words, which
-    /// Final Cut would fill with its title's own. Other text goes out as
-    /// titles.
-    public static func clipsLeftOutOfFCPXML(in project: Project) -> [Clip.ID] {
-        project.tracks.flatMap(\.clips).filter(FCPXMLExporter.isLeftOut).map(\.id)
-    }
-
-    /// The masked effects in an FCPXML export: Final Cut applies them to
-    /// the whole picture, and only Montage reads their masks back.
-    public static func maskedEffectsInFCPXML(in project: Project) -> [Effect.ID] {
-        project.tracks.flatMap(\.clips).filter { !FCPXMLExporter.isLeftOut($0) }
-            .flatMap(\.effects).filter { $0.mask != nil && $0.kind.isVideo }.map(\.id)
-    }
-
-    /// The cropped clips in an FCPXML export, which go out uncropped.
-    public static func croppedClipsInFCPXML(in project: Project) -> [Clip.ID] {
-        project.tracks.filter { $0.kind == .video }.flatMap(\.clips)
-            .filter { !FCPXMLExporter.isLeftOut($0) && !$0.crop.isEmpty }.map(\.id)
+    /// What an export in a format can't write as it is: `.fcpxml`, `.xmeml`,
+    /// `.edl` or `.otio`.
+    public static func exportReport(for project: Project, as format: InterchangeFormat, mediaResolver: MediaResolver) -> ExportReport {
+        ExportAudit.report(for: project, as: format, mediaResolver: mediaResolver)
     }
 
     /// The project as a CMX 3600 EDL: its first video track and up to two
@@ -294,12 +280,5 @@ public enum ProjectInterchange {
     /// reading the list can find them too.
     public static func edl(for project: Project, named name: String, mediaResolver: MediaResolver) -> Data {
         EDLExporter(project: project, name: name, mediaResolver: mediaResolver).document()
-    }
-
-    /// The clips an EDL can't carry, which are left out: those on video
-    /// tracks past the first and audio tracks past what it holds, and text
-    /// and shapes.
-    public static func clipsLeftOutOfEDL(in project: Project) -> [Clip.ID] {
-        EDLExporter.clipsLeftOut(in: project)
     }
 }

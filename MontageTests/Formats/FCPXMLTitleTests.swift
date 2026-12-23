@@ -138,10 +138,15 @@ struct FCPXMLTitleTests {
         #expect(gradient.children("param").first { $0["key"] == "4" }?["value"] == "-1.570796")
     }
 
+    private func leftOutTimes(of project: Project) -> [CMTime] {
+        ProjectInterchange.exportReport(for: project, as: .fcpxml, mediaResolver: .none).items
+            .filter { $0.issue == .leftOut(.shape) || $0.issue == .leftOut(.emptyText) }.compactMap(\.time).sorted()
+    }
+
     @Test func shapesAndEmptyTextAreLeftOut() throws {
         var project = Self.project()
-        let shape = project.tracks[1].clips[1].id
-        #expect(ProjectInterchange.clipsLeftOutOfFCPXML(in: project) == [shape])
+        let shape = project.tracks[1].clips[1]
+        #expect(leftOutTimes(of: project) == [shape.timelineStart])
         // Text with no words would show Final Cut's own, so it goes too:
         // as a gap on the storyline, and not at all connected.
         let empty = Clip(content: .text(TextContent()), sourceRange: CMTimeRange(start: .zero, duration: Self.seconds(1)),
@@ -150,7 +155,7 @@ struct FCPXMLTitleTests {
                              timelineStart: Self.seconds(6))
         project.tracks[0].insert(empty)
         project.tracks[1].insert(connected)
-        #expect(Set(ProjectInterchange.clipsLeftOutOfFCPXML(in: project)) == [shape, empty.id, connected.id])
+        #expect(leftOutTimes(of: project) == [shape, empty, connected].map(\.timelineStart).sorted())
         let root = try MarkupElement.parse(export(project))
         #expect(root.allDescendants.filter { $0.name == "title" }.count == 2)
         let spine = try #require(root.allDescendants.first { $0.name == "spine" })

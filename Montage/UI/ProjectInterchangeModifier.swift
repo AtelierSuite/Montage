@@ -50,8 +50,8 @@ private struct ProjectInterchangeModifier: ViewModifier {
             }
             .sheet(isPresented: isShowingReport) {
                 if let report = projectImport?.report {
-                    ImportReportView(
-                        report: report.contents, timelineName: report.timelineName, documentName: title,
+                    InterchangeReportView(
+                        report: InterchangeReport(report.contents, timelineName: report.timelineName, documentName: title),
                         frames: FrameTime(frameDuration: editor.project.settings.frameDuration)
                     ) {
                         projectImport?.report = nil

@@ -1,7 +1,6 @@
 import MontageEngine
 import MontageFormats
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The "…" menu's Export, for everything the project can be exported as: a
 /// video, which runs in the app's queue, carrying on in the background, or
@@ -10,7 +9,7 @@ struct ExportSheet: View {
     enum Kind: Hashable {
         /// A rendered video.
         case video
-        /// The timeline as FCPXML, an EDL or OpenTimelineIO.
+        /// The timeline, in a format other editors read.
         case timeline
     }
 
@@ -43,11 +42,12 @@ struct ExportSheet: View {
     @State private var rangeOnly = false
     @State private var timelineFormat = ExportSheet.lastTimelineFormat
     @State private var isShowingPhotosDenied = false
-    @State private var timelineFile: TimelineFile?
-    @State private var isShowingTimelineExporter = false
+    /// The timeline's file once it's written, and what it left out.
+    @State private var timelineFile: URL?
+    @State private var timelineReport: ExportReport?
+    @State private var isShowingTimelineMover = false
+    @State private var isShowingTimelineReport = false
     @State private var timelineFailure: String?
-    /// What a saved timeline had to leave out.
-    @State private var timelineOmission: String?
     /// What a video export would leave out, asked about before it starts.
     @State private var videoOmission: String?
     @State private var isCheckingExport = false
@@ -89,8 +89,12 @@ struct ExportSheet: View {
                     Button("Export.Cancel", systemImage: "xmark", role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Export.Action", systemImage: "checkmark") { Task { await start() } }
-                        .disabled(!editor.canExport || isCheckingExport)
+                    if isCheckingExport {
+                        ProgressView()
+                    } else {
+                        Button("Export.Action", systemImage: "checkmark") { Task { await start() } }
+                            .disabled(!editor.canExport)
+                    }
                 }
             }
             .navigationDestination(for: Page.self) { _ in
@@ -105,21 +109,25 @@ struct ExportSheet: View {
                 Text("Export.Photos.NotAllowed.Message")
             }
             // Written when asked for, then saved wherever the user chooses.
-            .fileExporter(
-                isPresented: $isShowingTimelineExporter, document: timelineFile,
-                contentTypes: [timelineFile?.format.contentType ?? .fcpxml],
-                defaultFilename: "\(title).\(timelineFile?.format.fileExtension ?? "fcpxml")"
-            ) { result in
+            .fileMover(isPresented: $isShowingTimelineMover, file: timelineFile) { result in
                 switch result {
                 case .success:
                     // Left open to say what was left out; closed once it's read.
-                    if let omission = timelineFile?.omission { timelineOmission = omission } else { dismiss() }
+                    if timelineReport?.isEmpty == false { isShowingTimelineReport = true } else { dismiss() }
                 case .failure(let error):
                     timelineFailure = error.localizedDescription
                 }
-                timelineFile = nil
+                discardTimelineFile()
             } onCancellation: {
-                timelineFile = nil
+                discardTimelineFile()
+            }
+            .sheet(isPresented: $isShowingTimelineReport, onDismiss: { dismiss() }) {
+                if let timelineReport {
+                    InterchangeReportView(
+                        report: InterchangeReport(timelineReport, documentName: title),
+                        frames: FrameTime(frameDuration: editor.project.settings.frameDuration)
+                    ) { isShowingTimelineReport = false }
+                }
             }
             .alert("FCPXMLExport.Failed.Title", isPresented: isShowingTimelineFailure, presenting: timelineFailure) { _ in
                 Button("ProjectImport.Failed.OK") { timelineFailure = nil }
@@ -132,11 +140,6 @@ struct ExportSheet: View {
                     videoOmission = nil
                     Task { await startVideo() }
                 }
-            } message: { message in
-                Text(message)
-            }
-            .alert("FCPXMLExport.LeftOut.Title", isPresented: isShowingTimelineOmission, presenting: timelineOmission) { _ in
-                Button("ProjectImport.Failed.OK") { dismiss() }
             } message: { message in
                 Text(message)
             }
@@ -182,7 +185,7 @@ struct ExportSheet: View {
             let omission = await editor.exportOmissionMessage(range: rangeOnly ? editor.markedRange : nil)
             isCheckingExport = false
             if let omission { videoOmission = omission } else { await startVideo() }
-        case .timeline: startTimeline()
+        case .timeline: await startTimeline()
         }
     }
 
@@ -205,10 +208,24 @@ struct ExportSheet: View {
         path = [.exports]
     }
 
-    private func startTimeline() {
+    private func startTimeline() async {
         Self.lastTimelineFormat = timelineFormat
-        timelineFile = TimelineFile(format: timelineFormat, editor: editor, title: title)
-        isShowingTimelineExporter = true
+        isCheckingExport = true
+        defer { isCheckingExport = false }
+        do {
+            let file = try ProjectEditor.temporaryTimelineFile(named: title, format: timelineFormat)
+            timelineFile = file
+            timelineReport = try await editor.writeTimeline(as: timelineFormat, named: title, to: file)
+            isShowingTimelineMover = true
+        } catch {
+            discardTimelineFile()
+            timelineFailure = error.localizedDescription
+        }
+    }
+
+    private func discardTimelineFile() {
+        if let timelineFile { try? FileManager.default.removeItem(at: timelineFile.deletingLastPathComponent()) }
+        timelineFile = nil
     }
 
     private var isShowingTimelineFailure: Binding<Bool> {
@@ -217,81 +234,5 @@ struct ExportSheet: View {
 
     private var isShowingVideoOmission: Binding<Bool> {
         Binding { videoOmission != nil } set: { if !$0 { videoOmission = nil } }
-    }
-
-    private var isShowingTimelineOmission: Binding<Bool> {
-        Binding { timelineOmission != nil } set: { if !$0 { timelineOmission = nil } }
-    }
-}
-
-/// The formats another editor reads a timeline in.
-enum TimelineFormat: CaseIterable, Hashable {
-    case fcpxml
-    case edl
-    case otio
-
-    var title: String {
-        switch self {
-        case .fcpxml: "Final Cut Pro XML"
-        case .edl: "EDL"
-        case .otio: "OpenTimelineIO"
-        }
-    }
-
-    var footer: LocalizedStringKey {
-        switch self {
-        case .fcpxml: "Export.Timeline.FCPXML.Footer"
-        case .edl: "Export.Timeline.EDL.Footer"
-        case .otio: "Export.Timeline.OTIO.Footer"
-        }
-    }
-
-    var contentType: UTType {
-        switch self {
-        case .fcpxml: .fcpxml
-        case .edl: .edl
-        case .otio: .otio
-        }
-    }
-
-    var fileExtension: String {
-        switch self {
-        case .fcpxml: "fcpxml"
-        case .edl: "edl"
-        case .otio: "otio"
-        }
-    }
-}
-
-/// An exported FCPXML, EDL or OpenTimelineIO file, for the file exporter
-/// to save, with what it had to leave out.
-private struct TimelineFile: FileDocument {
-    static let readableContentTypes: [UTType] = [.fcpxml, .edl, .otio]
-
-    let data: Data
-    var format = TimelineFormat.fcpxml
-    var omission: String?
-
-    @MainActor
-    init(format: TimelineFormat, editor: ProjectEditor, title: String) {
-        self.format = format
-        switch format {
-        case .fcpxml:
-            data = editor.fcpxml(named: title)
-            omission = editor.fcpxmlOmissionMessage
-        case .edl:
-            data = editor.edl(named: title)
-            omission = editor.edlOmissionMessage
-        case .otio:
-            data = editor.otio(named: title)
-        }
-    }
-
-    init(configuration: ReadConfiguration) throws {
-        data = configuration.file.regularFileContents ?? Data()
-    }
-
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
     }
 }

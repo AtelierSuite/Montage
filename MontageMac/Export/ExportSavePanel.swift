@@ -70,7 +70,7 @@ enum ExportSavePanel {
 
     /// Off the main actor: to another volume, a move copies the whole movie.
     @concurrent
-    private nonisolated static func moveFile(at file: URL, to destination: URL) async throws {
+    nonisolated static func moveFile(at file: URL, to destination: URL) async throws {
         let manager = FileManager.default
         if manager.fileExists(atPath: destination.path) {
             _ = try manager.replaceItemAt(destination, withItemAt: file)

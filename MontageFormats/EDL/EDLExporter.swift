@@ -10,7 +10,7 @@ import MontageEngine
 /// audio track that isn't muted on the second. With no sound on the video
 /// track, the first two audio tracks take both channels. Everything else is
 /// left out, as are text and shapes, which have no file to point to:
-/// `clipsLeftOut` lists them.
+/// `ExportAudit` reports them.
 ///
 /// A dissolve is written as CMX has it: the clip before it ends where it
 /// starts, and the event into the next clip is a pair of lines, a cut to
@@ -76,14 +76,10 @@ struct EDLExporter {
         return Layout(video: video, videoHasSound: videoHasSound, audio: audio)
     }
 
-    /// The clips an EDL can't carry: those on tracks past what it holds or
-    /// hidden or muted, and text and shapes.
-    static func clipsLeftOut(in project: Project) -> [Clip.ID] {
+    /// The tracks an EDL has room for.
+    static func placement(in project: Project) -> (kept: Set<Track.ID>, videoHasSound: Bool) {
         let layout = layout(of: project)
-        let kept = Set(([layout.video].compactMap { $0 } + layout.audio.map(\.track)).map(\.id))
-        return project.tracks.flatMap { track in
-            track.clips.filter { !kept.contains(track.id) || $0.mediaID == nil }.map(\.id)
-        }
+        return (Set(([layout.video].compactMap { $0 } + layout.audio.map(\.track)).map(\.id)), layout.videoHasSound)
     }
 
     func document() -> Data {

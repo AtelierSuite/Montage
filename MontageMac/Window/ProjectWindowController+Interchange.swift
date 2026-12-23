@@ -4,8 +4,8 @@ import MontageFormats
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// File > Import Project, File > Export Final Cut Pro XML and File > Export
-/// EDL and File > Export OpenTimelineIO: projects to and from other editors.
+/// File > Import Project and File > Export Timeline: projects to and from
+/// other editors.
 extension ProjectWindowController {
     // MARK: - Importing
 
@@ -82,68 +82,65 @@ extension ProjectWindowController {
             alert.beginSheetModal(for: window)
         } else if let report = projectImport.report {
             projectImport.report = nil
-            var sheet: NSViewController?
-            let view = ImportReportView(
-                report: report.contents, timelineName: report.timelineName, documentName: documentTitle,
-                frames: FrameTime(frameDuration: editor.project.settings.frameDuration)
-            ) { if let sheet { sheet.presentingViewController?.dismiss(sheet) } }
-            let controller = NSHostingController(rootView: view)
-            // A sheet's window takes its title from the controller, not
-            // the view's navigation title, and is "Untitled" without one.
-            controller.title = view.title
-            sheet = controller
-            contentViewController?.presentAsSheet(controller)
+            show(InterchangeReport(report.contents, timelineName: report.timelineName, documentName: documentTitle))
         }
+    }
+
+    private func show(_ report: InterchangeReport) {
+        var sheet: NSViewController?
+        let view = InterchangeReportView(
+            report: report, frames: FrameTime(frameDuration: editor.project.settings.frameDuration)
+        ) { if let sheet { sheet.presentingViewController?.dismiss(sheet) } }
+        let controller = NSHostingController(rootView: view)
+        // A sheet's window takes its title from the controller, not
+        // the view's navigation title, and is "Untitled" without one.
+        controller.title = report.title
+        sheet = controller
+        contentViewController?.presentAsSheet(controller)
     }
 
     // MARK: - Exporting
 
-    /// Writes the project as FCPXML, to open in Final Cut Pro.
-    @objc func exportFCPXML(_ sender: Any?) {
-        export(as: .fcpxml, fileExtension: "fcpxml", contents: { $0.fcpxml(named: $1) }, omission: { $0.fcpxmlOmissionMessage })
-    }
-
-    /// Writes the project as a CMX 3600 EDL, for editors that read cut lists.
-    @objc func exportEDL(_ sender: Any?) {
-        export(as: .edl, fileExtension: "edl", contents: { $0.edl(named: $1) }, omission: { $0.edlOmissionMessage })
-    }
-
-    /// Asks where to save the project as another editor's file, writes it,
-    /// and says what it had to leave out.
-    private func export(
-        as contentType: UTType, fileExtension: String, contents: @escaping (ProjectEditor, String) -> Data,
-        omission: @escaping (ProjectEditor) -> String?
-    ) {
-        guard let window, editor.canExport else { return }
-        let title = documentTitle
+    /// Asks where to save the timeline in the format the menu item names,
+    /// writes it, and says what it had to leave out.
+    @objc func exportTimeline(_ sender: Any?) {
+        guard let window, editor.canExport, let tag = (sender as? NSMenuItem)?.tag,
+              TimelineFormat.allCases.indices.contains(tag) else { return }
+        let format = TimelineFormat.allCases[tag]
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [contentType]
+        panel.allowedContentTypes = [format.contentType]
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
-        panel.nameFieldStringValue = "\(title).\(fileExtension)"
+        panel.nameFieldStringValue = "\(documentTitle).\(format.fileExtension)"
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let destination = panel.url else { return }
             MainActor.assumeIsolated {
                 guard let self else { return }
-                do {
-                    try contents(self.editor, destination.deletingPathExtension().lastPathComponent)
-                        .write(to: destination, options: .atomic)
-                    if let message = omission(self.editor) {
-                        let alert = NSAlert()
-                        alert.messageText = String(localized: "FCPXMLExport.LeftOut.Title")
-                        alert.informativeText = message
-                        alert.beginSheetModal(for: window)
-                    }
-                } catch {
-                    NSAlert(error: error).beginSheetModal(for: window)
-                }
+                Task { await self.write(format, to: destination) }
             }
         }
     }
 
-    /// Writes the project as OpenTimelineIO, to open in Resolve, Premiere
-    /// Pro and other apps that read it.
-    @objc func exportOTIO(_ sender: Any?) {
-        export(as: .otio, fileExtension: "otio", contents: { $0.otio(named: $1) }, omission: { _ in nil })
+    private func write(_ format: TimelineFormat, to destination: URL) async {
+        let progress = NSHostingController(rootView: ProjectImportProgressView(title: "Export.Status.Rendering"))
+        contentViewController?.presentAsSheet(progress)
+        let result: Result<ExportReport, Error>
+        do {
+            let name = destination.deletingPathExtension().lastPathComponent
+            let file = try ProjectEditor.temporaryTimelineFile(named: name, format: format)
+            defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+            let report = try await editor.writeTimeline(as: format, named: name, to: file)
+            try await ExportSavePanel.moveFile(at: file, to: destination)
+            result = .success(report)
+        } catch {
+            result = .failure(error)
+        }
+        progress.presentingViewController?.dismiss(progress)
+        switch result {
+        case .success(let report):
+            if !report.isEmpty { show(InterchangeReport(report, documentName: documentTitle)) }
+        case .failure(let error):
+            if let window { _ = await NSAlert(error: error).beginSheetModal(for: window) }
+        }
     }
 }
