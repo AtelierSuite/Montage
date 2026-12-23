@@ -420,8 +420,8 @@ struct DRPImporter {
             let range = placement.window.map { $0.intersection(clipRange) } ?? clipRange
             let transitionName = prettyType.isEmpty ? (name ?? "Transition") : prettyType
             let kind: Track.Kind = track == .audio ? .audio : .video
-            if kind == .video, let transitionKind = ClipTransition.Kind.imported(named: transitionName) {
-                assembler.addTransition(range, lane: lane, as: transitionKind, name: transitionName, trackKind: kind)
+            if kind == .video, let style = TransitionStyle(named: transitionName) {
+                assembler.addTransition(range, lane: lane, as: style, name: transitionName, trackKind: kind)
             } else {
                 assembler.addTransition(range, lane: lane, trackKind: kind)
                 report.add(.transition(name: transitionName), time: timelineStart)

@@ -153,7 +153,7 @@ struct ProjectRoundTripTests {
         tracks[2]["clips"] = shapeClips
         object["tracks"] = tracks
         var transitions = try #require(object["transitions"] as? [[String: Any]])
-        transitions[0]["kind"] = "wipe"
+        transitions[0]["kind"] = "starburst"
         object["transitions"] = transitions
 
         let project = try read(object)

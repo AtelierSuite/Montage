@@ -47,6 +47,10 @@ struct EDLExporter {
 
     /// The outgoing side of a dissolve into an event.
     private struct Dissolve {
+        var style: TransitionStyle
+        /// How the event's edit is written: a wipe by its SMPTE code, or
+        /// anything else as a dissolve, with its name in the effect name.
+        var edit: String { style.wipeCode.map { String(format: "W%03d", $0.code) } ?? "D" }
         var frames: Int
         var sourceIn: Int
         var clipName: String
@@ -125,13 +129,13 @@ struct EDLExporter {
                 lines.append(line("C", "   ", dissolve.sourceIn, dissolve.sourceIn, event.recordIn, event.recordIn))
             }
             let length = event.dissolve.map { String(format: "%03d", $0.frames) } ?? "   "
-            lines.append(line(event.dissolve == nil ? "C" : "D", length, event.sourceIn,
+            lines.append(line(event.dissolve?.edit ?? "C", length, event.sourceIn,
                               event.sourceIn + event.recordOut - event.recordIn, event.recordIn, event.recordOut))
             if let speed = event.speed {
                 lines.append("M2   \(Self.padded("AX", 8)) \(String(format: "%05.1f", speed))                \(timecode(event.sourceIn))")
             }
             if let dissolve = event.dissolve {
-                lines.append("* EFFECT NAME: CROSS DISSOLVE")
+                lines.append("* EFFECT NAME: \(dissolve.style.name.uppercased())")
                 lines.append("* FROM CLIP NAME: \(dissolve.clipName)")
                 lines.append("* TO CLIP NAME: \(event.clipName)")
                 lines.append("* SOURCE FILE: \(dissolve.sourceFile)")
@@ -173,6 +177,7 @@ struct EDLExporter {
         )
         if let into, let outgoing = project.mediaItem(id: into.outgoing.mediaID) {
             event.dissolve = Dissolve(
+                style: TransitionStyle(into.transition),
                 frames: rate.frames(into.cut + into.afterCut) - recordIn, sourceIn: sourceFrame(of: into.outgoing, item: outgoing, at: start),
                 clipName: Self.oneLine(outgoing.name), sourceFile: Self.oneLine(sourceFile(for: outgoing))
             )

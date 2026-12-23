@@ -12,7 +12,7 @@ import MontageEngine
 /// video clip that plays its own goes on audio tracks after Montage's, one
 /// for each video track, in step with the picture.
 ///
-/// Transitions go between the clips they join, as dissolves.
+/// Transitions go between the clips they join, named for their kind.
 ///
 /// Media is referred to by its file's URL. Text and shapes, which no other
 /// app could draw, are written as generators. Each clip's own settings
@@ -106,8 +106,9 @@ struct OTIOExporter {
     }
 
     private func transitionJSON(_ transition: PlacedTransition) -> OTIOJSON {
-        .schema("Transition.1", [
-            ("metadata", .object([])), ("name", .string("Cross Dissolve")), ("transition_type", .string("SMPTE_Dissolve")),
+        let type = transition.kind == .crossDissolve ? "SMPTE_Dissolve" : "Custom_Transition"
+        return .schema("Transition.1", [
+            ("metadata", .object([])), ("name", .string(TransitionStyle(transition.transition).name)), ("transition_type", .string(type)),
             ("in_offset", OTIOTime.json(transition.beforeCut, frameDuration: frameDuration)),
             ("out_offset", OTIOTime.json(transition.afterCut, frameDuration: frameDuration)),
         ])

@@ -230,8 +230,8 @@ struct PremiereProjectImporter {
             // Its alignment is how far into it the cut is.
             let cut = PremiereProject.ticks(transition.child("Alignment")?.text)
                 .flatMap { start.addingReportingOverflow($0).overflow ? nil : placement.timeline(PremiereProject.time(start + $0)) }
-            if kind == .video, Self.isCrossDissolve(transition) {
-                assembler.addTransition(range, lane: lane, as: .crossDissolve, name: name.isEmpty ? "Cross Dissolve" : name,
+            if kind == .video, let style = Self.transitionStyle(transition) {
+                assembler.addTransition(range, lane: lane, as: style, name: name.isEmpty ? "Cross Dissolve" : name,
                                         trackKind: kind, cut: cut)
             } else {
                 assembler.addTransition(range, lane: lane, trackKind: kind, cut: cut)
@@ -243,12 +243,12 @@ struct PremiereProjectImporter {
         }
     }
 
-    /// Premiere's Cross Dissolve, by its match name, or by the name it shows.
-    private static func isCrossDissolve(_ transition: MarkupElement) -> Bool {
+    /// What a transition becomes in Montage, by its match name, such as
+    /// "ADBE Dip To White", or by the name it shows.
+    private static func transitionStyle(_ transition: MarkupElement) -> TransitionStyle? {
         let matchName = transition.child("MatchName")?.text.lowercased() ?? ""
-        let displayName = transition.child("DisplayName")?.text.lowercased() ?? ""
-        return matchName.contains("cross dissolve") || matchName.contains("crossdissolve")
-            || ClipTransition.Kind.imported(named: displayName) != nil
+        if matchName.contains("cross dissolve") || matchName.contains("crossdissolve") { return .crossDissolve }
+        return TransitionStyle(named: matchName.replacing("adbe ", with: "")) ?? TransitionStyle(named: transition.child("DisplayName")?.text)
     }
 
     // MARK: - Clips

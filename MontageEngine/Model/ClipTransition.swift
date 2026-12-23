@@ -24,10 +24,32 @@ public struct ClipTransition: Identifiable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         /// The outgoing picture fades out as the incoming one fades in.
         case crossDissolve
+        case fadeThroughBlack
+        case fadeThroughWhite
+        /// An edge crosses the frame, uncovering the incoming picture.
+        case wipe
+        /// The incoming picture pushes the outgoing one out of the frame.
+        case push
+        /// The incoming picture moves in over the outgoing one.
+        case slide
+
+        public var hasDirection: Bool {
+            switch self {
+            case .crossDissolve, .fadeThroughBlack, .fadeThroughWhite: false
+            case .wipe, .push, .slide: true
+            }
+        }
+    }
+
+    /// Which way a wipe's edge, or the pictures of a push or a slide, move.
+    public enum Direction: String, Codable, Sendable, CaseIterable {
+        case left, right, up, down
     }
 
     public var id: UUID
     public var kind: Kind
+    /// Only used by kinds that have a direction.
+    public var direction: Direction
     /// The clip the transition goes from, which ends at the cut.
     public var outgoingClipID: Clip.ID
     /// The clip it goes to, which starts at the cut.
@@ -39,10 +61,11 @@ public struct ClipTransition: Identifiable, Equatable, Sendable {
 
     public init(
         id: UUID = UUID(), kind: Kind = .crossDissolve, from outgoingClipID: Clip.ID, to incomingClipID: Clip.ID,
-        beforeCut: CMTime, afterCut: CMTime
+        beforeCut: CMTime, afterCut: CMTime, direction: Direction = .left
     ) {
         self.id = id
         self.kind = kind
+        self.direction = direction
         self.outgoingClipID = outgoingClipID
         self.incomingClipID = incomingClipID
         self.beforeCut = beforeCut
@@ -60,7 +83,7 @@ public struct ClipTransition: Identifiable, Equatable, Sendable {
 
 extension ClipTransition: Codable {
     private enum CodingKeys: String, CodingKey {
-        case id, kind, outgoingClipID, incomingClipID, beforeCut, afterCut
+        case id, kind, direction, outgoingClipID, incomingClipID, beforeCut, afterCut
     }
 
     public init(from decoder: Decoder) throws {
@@ -68,6 +91,7 @@ extension ClipTransition: Codable {
         id = try container.decode(UUID.self, forKey: .id)
         // A kind from a later build plays as a dissolve.
         kind = (try? container.decode(Kind.self, forKey: .kind)) ?? .crossDissolve
+        direction = (try? container.decode(Direction.self, forKey: .direction)) ?? .left
         outgoingClipID = try container.decode(Clip.ID.self, forKey: .outgoingClipID)
         incomingClipID = try container.decode(Clip.ID.self, forKey: .incomingClipID)
         beforeCut = try container.decode(CMTime.self, forKey: .beforeCut)
@@ -78,6 +102,7 @@ extension ClipTransition: Codable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         try container.encode(kind, forKey: .kind)
+        if kind.hasDirection { try container.encode(direction, forKey: .direction) }
         try container.encode(outgoingClipID, forKey: .outgoingClipID)
         try container.encode(incomingClipID, forKey: .incomingClipID)
         try container.encode(beforeCut, forKey: .beforeCut)
@@ -99,6 +124,7 @@ public struct PlacedTransition: Equatable, Sendable {
 
     public var id: ClipTransition.ID { transition.id }
     public var kind: ClipTransition.Kind { transition.kind }
+    public var direction: ClipTransition.Direction { transition.direction }
 
     /// Where the outgoing clip ends and the incoming one starts.
     public var cut: CMTime { incoming.timelineStart }
@@ -192,6 +218,16 @@ extension Project {
 
     public mutating func removeTransitions(_ ids: Set<ClipTransition.ID>) {
         transitions.removeAll { ids.contains($0.id) }
+    }
+
+    public mutating func setKind(ofTransition id: ClipTransition.ID, to kind: ClipTransition.Kind) {
+        guard let index = transitions.firstIndex(where: { $0.id == id }) else { return }
+        transitions[index].kind = kind
+    }
+
+    public mutating func setDirection(ofTransition id: ClipTransition.ID, to direction: ClipTransition.Direction) {
+        guard let index = transitions.firstIndex(where: { $0.id == id }) else { return }
+        transitions[index].direction = direction
     }
 
     /// Makes a transition longer or shorter, keeping the cut where it was

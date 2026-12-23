@@ -156,11 +156,16 @@ struct FCPXMLExporter {
         let start = max(conform(range.end - dissolve.beforeCut), range.start)
         let end = min(conform(range.end + dissolve.afterCut), next.end)
         guard end > start else { return nil }
-        let ref = resources.add(effect: "Cross Dissolve", uid: FCPXMLImporter.crossDissolveUID)
+        let effect = FCPXMLTransitionEffect(TransitionStyle(dissolve.transition))
+        let ref = resources.add(effect: effect.name, uid: effect.uid)
         return MarkupElement("transition", [
-            ("name", "Cross Dissolve"), ("offset", InterchangeTime.string(local(start))),
+            ("name", effect.name), ("offset", InterchangeTime.string(local(start))),
             ("duration", InterchangeTime.string(end - start)),
-        ], children: [MarkupElement("filter-video", [("ref", ref), ("name", "Cross Dissolve")])])
+        ], children: [
+            MarkupElement("filter-video", [("ref", ref), ("name", effect.name)], children: effect.parameters.map {
+                MarkupElement("param", [("name", $0.name), ("key", $0.key), ("value", $0.value)])
+            }),
+        ])
     }
 
     private enum SpineElement {

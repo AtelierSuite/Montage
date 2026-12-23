@@ -126,8 +126,8 @@ struct XMEMLImporter {
                 let range = CMTimeRange(start: placement.timeline(start), end: placement.timeline(end))
                 let name = item.descendant("effect", "name")?.text ?? "Transition"
                 let cut = Self.cut(of: item, start: start, end: end)
-                if kind == .video, Self.isCrossDissolve(item) {
-                    assembler.addTransition(range, lane: lane, as: .crossDissolve, name: name, trackKind: kind,
+                if kind == .video, let style = Self.transitionStyle(item) {
+                    assembler.addTransition(range, lane: lane, as: style, name: name, trackKind: kind,
                                             cut: placement.timeline(cut))
                 } else {
                     assembler.addTransition(range, lane: lane, trackKind: kind, cut: placement.timeline(cut))
@@ -156,13 +156,34 @@ struct XMEMLImporter {
         }
     }
 
-    /// Final Cut 7's Cross Dissolve, or a plain dissolve as other apps
-    /// name theirs; fades to and from black aren't between two clips.
-    private static func isCrossDissolve(_ transition: MarkupElement) -> Bool {
-        guard !(transition.child("alignment")?.text.lowercased().hasSuffix("black") ?? false) else { return false }
-        let effect = transition.child("effect")
-        return [effect?.child("effectid")?.text, effect?.child("name")?.text]
-            .contains { ClipTransition.Kind.imported(named: $0) != nil }
+    /// What a transition becomes in Montage, by its wipe code or its name;
+    /// fades to and from black aren't between two clips.
+    private static func transitionStyle(_ transition: MarkupElement) -> TransitionStyle? {
+        guard !(transition.child("alignment")?.text.lowercased().hasSuffix("black") ?? false), let effect = transition.child("effect") else {
+            return nil
+        }
+        let isReversed = effect.child("reverse")?.text.uppercased() == "TRUE"
+        let code = effect.child("wipecode").flatMap { Int($0.text) } ?? 0
+        if code != 0 { return TransitionStyle(wipeCode: code, isReversed: isReversed) }
+        guard var style = [effect.child("name")?.text, effect.child("effectid")?.text].lazy.compactMap({ TransitionStyle(named: $0) }).first else {
+            return nil
+        }
+        if style.kind == .fadeThroughBlack, let isWhite = dipsToWhite(effect) {
+            style.kind = isWhite ? .fadeThroughWhite : .fadeThroughBlack
+        }
+        return style
+    }
+
+    /// Whether the colour a dip goes through is nearer white than black, if
+    /// it has one.
+    private static func dipsToWhite(_ effect: MarkupElement) -> Bool? {
+        for parameter in effect.children("parameter") {
+            guard let value = parameter.child("value"), let red = value.child("red").flatMap({ Double($0.text) }),
+                  let green = value.child("green").flatMap({ Double($0.text) }),
+                  let blue = value.child("blue").flatMap({ Double($0.text) }) else { continue }
+            return (red + green + blue) / 3 > 127.5
+        }
+        return nil
     }
 
     private static func isEnabled(_ track: MarkupElement) -> Bool {

@@ -63,7 +63,10 @@ enum FrameComposer {
                 }
                 return picture.composited(over: clear)
             }
-            let mixed = mix(from: picture(outgoing), to: picture(incoming), kind: transition.kind, progress: progress)
+            let mixed = mix(
+                from: picture(outgoing), to: picture(incoming), kind: transition.kind, direction: transition.direction,
+                progress: progress, in: frame
+            )
             guard let shown = progress < 0.5 ? outgoing ?? incoming : incoming ?? outgoing else { continue }
             result = blend(mixed, over: result, mode: shown.clip.blendMode).cropped(to: frame)
         }
@@ -85,15 +88,71 @@ enum FrameComposer {
         return picture
     }
 
-    /// Two pictures of the same extent, part way through a transition from
+    /// Two pictures covering the frame, part way through a transition from
     /// one to the other.
-    static func mix(from outgoing: CIImage, to incoming: CIImage, kind: ClipTransition.Kind, progress: Double) -> CIImage {
+    static func mix(
+        from outgoing: CIImage, to incoming: CIImage, kind: ClipTransition.Kind, direction: ClipTransition.Direction = .left,
+        progress: Double, in frame: CGRect
+    ) -> CIImage {
         switch kind {
         case .crossDissolve:
-            outgoing.applyingFilter("CIDissolveTransition", parameters: [
+            return outgoing.applyingFilter("CIDissolveTransition", parameters: [
                 kCIInputTargetImageKey: incoming, kCIInputTimeKey: progress,
             ])
+        case .fadeThroughBlack:
+            return faded(progress < 0.5 ? outgoing : incoming, toWhite: false, by: 1 - abs(progress * 2 - 1))
+        case .fadeThroughWhite:
+            return faded(progress < 0.5 ? outgoing : incoming, toWhite: true, by: 1 - abs(progress * 2 - 1))
+        case .wipe:
+            var uncovered = frame
+            switch direction {
+            case .left:
+                uncovered.origin.x = frame.maxX - frame.width * progress
+                uncovered.size.width = frame.width * progress
+            case .right: uncovered.size.width = frame.width * progress
+            case .up: uncovered.size.height = frame.height * progress
+            case .down:
+                uncovered.origin.y = frame.maxY - frame.height * progress
+                uncovered.size.height = frame.height * progress
+            }
+            // The outgoing picture is cut away under the incoming one, which may be see-through.
+            var rest = frame
+            switch direction {
+            case .left: rest.size.width -= uncovered.width
+            case .right:
+                rest.origin.x += uncovered.width
+                rest.size.width -= uncovered.width
+            case .up:
+                rest.origin.y += uncovered.height
+                rest.size.height -= uncovered.height
+            case .down: rest.size.height -= uncovered.height
+            }
+            return incoming.cropped(to: uncovered).composited(over: outgoing.cropped(to: rest))
+        case .push, .slide:
+            // In Core Image's coordinates, where up is positive.
+            let travel = switch direction {
+            case .left: CGVector(dx: -frame.width, dy: 0)
+            case .right: CGVector(dx: frame.width, dy: 0)
+            case .up: CGVector(dx: 0, dy: frame.height)
+            case .down: CGVector(dx: 0, dy: -frame.height)
+            }
+            func moved(_ picture: CIImage, by amount: Double) -> CIImage {
+                picture.cropped(to: frame).transformed(by: CGAffineTransform(translationX: travel.dx * amount, y: travel.dy * amount))
+            }
+            return moved(incoming, by: progress - 1).composited(over: kind == .push ? moved(outgoing, by: progress) : outgoing)
         }
+    }
+
+    /// A picture part way to black or white, as opaque as it was.
+    private static func faded(_ picture: CIImage, toWhite: Bool, by amount: Double) -> CIImage {
+        let kept = 1 - amount
+        let bias = toWhite ? amount : 0
+        return picture.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: kept, y: 0, z: 0, w: 0),
+            "inputGVector": CIVector(x: 0, y: kept, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: kept, w: 0),
+            "inputBiasVector": CIVector(x: bias, y: bias, z: bias, w: 0),
+        ])
     }
 
     /// One layer's picture, where it goes in a frame of `outputSize`, with

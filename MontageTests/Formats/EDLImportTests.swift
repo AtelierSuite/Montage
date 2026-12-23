@@ -133,7 +133,7 @@ struct EDLImportTests {
         #expect(dropFrame.project.tracks.allSatisfy { $0.kind == .video })
     }
 
-    @Test func readsSpeedsAndCutsWipes() throws {
+    @Test func readsSpeedsAndWipes() throws {
         let speed = try InterchangeFixtures.read("Speed.edl")
         let video = try #require(speed.project.tracks.first)
         let fast = try #require(speed.clip("Fast.mov"))
@@ -145,7 +145,8 @@ struct EDLImportTests {
         let slow = try #require(speed.clip("Slow.mov"))
         #expect(slow.clip.speed == ClipSpeed(media: 1, timeline: 2))
         #expect(speed.issues(.changed).filter { $0 == .speedChange }.isEmpty)
-        #expect(speed.issues(.changed).contains(.transition(name: "Wipe 001")))
+        let wipe = try #require(speed.project.transitions.first { $0.kind == .wipe })
+        #expect(wipe.direction == .right)
         #expect(speed.issues(.changed).contains(.transition(name: "Dissolve")))
         // Into black, to the middle of the fade.
         #expect(video.clips.last?.timelineRange.end == seconds(10) + seconds(5, 30))

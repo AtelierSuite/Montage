@@ -156,8 +156,8 @@ struct EDLImporter {
             assembler.add(entry.clip, kind: entry.kind, lane: entry.lane, name: entry.name)
         }
         for transition in transitions {
-            if let name = transition.dissolve {
-                assembler.addTransition(transition.range, lane: transition.lane, as: .crossDissolve, name: name, trackKind: transition.kind)
+            if let (name, style) = transition.style {
+                assembler.addTransition(transition.range, lane: transition.lane, as: style, name: name, trackKind: transition.kind)
             } else {
                 assembler.addTransition(transition.range, lane: transition.lane, trackKind: transition.kind)
             }
@@ -177,7 +177,7 @@ struct EDLImporter {
 
     /// The list's transitions, by lane, with the name of each that's a
     /// dissolve between two clips.
-    private var transitions: [(range: CMTimeRange, lane: Int, kind: Track.Kind, dissolve: String?)] = []
+    private var transitions: [(range: CMTimeRange, lane: Int, kind: Track.Kind, style: (name: String, style: TransitionStyle)?)] = []
 
     private func frames(_ timecode: EDLTimecode, _ event: EDLDocument.Event) -> Int {
         timecode.frameCount(at: rate, dropFrame: event.isDropFrame)
@@ -274,15 +274,21 @@ struct EDLImporter {
             case .wipe(let code): incoming.effectName ?? (code.isEmpty ? "Wipe" : "Wipe \(code)")
             default: incoming.effectName ?? "Dissolve"
             }
-            // A dissolve from one clip to another becomes one of Montage's
-            // on the picture; its sound, one from or to black, or a wipe, cuts.
-            let isDissolve = incoming.edit == .dissolve && !incoming.isBlack && outgoing?.isBlack != true
-                && (incoming.effectName == nil || ClipTransition.Kind.imported(named: name) != nil)
+            // One from one clip to another becomes one of Montage's on the
+            // picture, if it's a kind Montage has; its sound, or one from or
+            // to black, cuts.
+            var style: TransitionStyle?
+            if !incoming.isBlack, outgoing?.isBlack != true {
+                switch incoming.edit {
+                case .wipe(let code): style = TransitionStyle(named: incoming.effectName) ?? Int(code).flatMap { TransitionStyle(wipeCode: $0) }
+                default: style = TransitionStyle(named: name)
+                }
+            }
             let incomingLanes = lanes(of: incoming)
-            let dissolves = isDissolve && incomingLanes.contains { $0.kind == .video }
-            if !dissolves { report.add(.transition(name: name), clipName: incoming.clipName, time: start) }
+            if !incomingLanes.contains(where: { $0.kind == .video }) { style = nil }
+            if style == nil { report.add(.transition(name: name), clipName: incoming.clipName, time: start) }
             for lane in incomingLanes {
-                transitions.append((range, lane.lane, lane.kind, dissolves && lane.kind == .video ? name : nil))
+                transitions.append((range, lane.lane, lane.kind, lane.kind == .video ? style.map { (name, $0) } : nil))
             }
             // The outgoing material plays on through the transition; into
             // black, only to the middle of it, where the cut goes.

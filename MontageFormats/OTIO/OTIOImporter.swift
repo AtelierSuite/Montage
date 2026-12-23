@@ -33,7 +33,7 @@ struct OTIOImporter {
     private var markers: [(time: CMTime, name: String)] = []
     private var placed: [PlacedClip] = []
     /// Dissolves over cuts on video tracks, for the assembler to make.
-    private var dissolves: [(range: CMTimeRange, lane: Int, name: String)] = []
+    private var dissolves: [(range: CMTimeRange, lane: Int, name: String, style: TransitionStyle)] = []
     private var transitions: [ClipTransition] = []
     /// The names of the top stack's tracks, by kind and lane.
     private var laneNames: [(kind: Track.Kind, lane: Int, name: String?)] = []
@@ -224,11 +224,11 @@ struct OTIOImporter {
                 let type = child["transition_type"] as? String
                 let name = (child["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? type ?? "Transition"
                 let cut = placement.timeline(cursor)
-                if placement.kind == .video, !placement.isDisabled,
-                   type == "SMPTE_Dissolve" || ClipTransition.Kind.imported(named: name) != nil {
+                let style = TransitionStyle(named: name) ?? (type == "SMPTE_Dissolve" ? .crossDissolve : nil)
+                if placement.kind == .video, !placement.isDisabled, let style {
                     let before = OTIOTime.time(child["in_offset"]) ?? .zero
                     let after = OTIOTime.time(child["out_offset"]) ?? .zero
-                    dissolves.append((CMTimeRange(start: cut - before, end: cut + after), placement.lane, name))
+                    dissolves.append((CMTimeRange(start: cut - before, end: cut + after), placement.lane, name, style))
                 } else {
                     report.add(.transition(name: name), time: cut)
                 }
@@ -697,7 +697,7 @@ struct OTIOImporter {
             if item.isOnDisabledTrack { disabled.insert(item.clip.id) }
         }
         for dissolve in dissolves {
-            assembler.addTransition(dissolve.range, lane: dissolve.lane, as: .crossDissolve, name: dissolve.name, trackKind: .video)
+            assembler.addTransition(dissolve.range, lane: dissolve.lane, as: dissolve.style, name: dissolve.name, trackKind: .video)
         }
         let (tracks, transitions) = assembler.timeline(report: &report)
         self.transitions = transitions

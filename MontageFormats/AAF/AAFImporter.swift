@@ -33,7 +33,7 @@ struct AAFImporter {
     private var clips: [PendingClip] = []
     /// The file's transitions: where each is, the lane it joins clips on
     /// and where it cuts, and for a picture's dissolve, its name.
-    private var transitions: [(range: CMTimeRange, lane: Int, kind: Track.Kind, cut: CMTime?, dissolve: String?)] = []
+    private var transitions: [(range: CMTimeRange, lane: Int, kind: Track.Kind, cut: CMTime?, style: (name: String, style: TransitionStyle)?)] = []
     /// The media each source mob became, by its ID.
     private var mediaItems: [MobID: MediaItem] = [:]
     private var hasRenderSize = false
@@ -339,9 +339,9 @@ struct AAFImporter {
                         let cut = component.integer(AAFProperty.ID.cutPoint)
                             .flatMap { $0 >= 0 && $0 <= componentLength ? $0 : nil }
                             .flatMap { start.addingReportingOverflow($0).overflow ? nil : context.timeline(start + $0) }
-                        let isDissolve = context.kind == .video && (operation.map(isVideoDissolve) ?? true)
-                        transitions.append((CMTimeRange(start: from, end: to), context.lane, context.kind, cut, isDissolve ? name : nil))
-                        if !isDissolve { report.add(.transition(name: name), time: from) }
+                        let style = context.kind == .video ? (operation.map(transitionStyle) ?? .crossDissolve) : nil
+                        transitions.append((CMTimeRange(start: from, end: to), context.lane, context.kind, cut, style.map { (name, $0) }))
+                        if style == nil { report.add(.transition(name: name), time: from) }
                     }
                     position = start
                     continue
@@ -696,11 +696,10 @@ struct AAFImporter {
 
     /// A plain dissolve of the picture, by AAF's definition or, as other
     /// apps write theirs, by name.
-    private func isVideoDissolve(_ group: AAFObject) -> Bool {
+    private func transitionStyle(_ group: AAFObject) -> TransitionStyle? {
         let id = group.weakReferenceKey(AAFProperty.ID.operation).flatMap { AUID(bytes: $0) }
-        if id == AAFDefinition.videoDissolve { return true }
-        let name = operationName(group).lowercased()
-        return ["video dissolve", "cross dissolve", "dissolve"].contains(name)
+        if id == AAFDefinition.videoDissolve { return .crossDissolve }
+        return TransitionStyle(named: operationName(group))
     }
 
     private func operationName(_ group: AAFObject) -> String {
@@ -942,8 +941,8 @@ struct AAFImporter {
 
         var assembler = TimelineAssembler()
         for transition in transitions {
-            if let name = transition.dissolve {
-                assembler.addTransition(transition.range, lane: transition.lane, as: .crossDissolve, name: name,
+            if let (name, style) = transition.style {
+                assembler.addTransition(transition.range, lane: transition.lane, as: style, name: name,
                                         trackKind: transition.kind, cut: transition.cut)
             } else {
                 assembler.addTransition(transition.range, lane: transition.lane, trackKind: transition.kind, cut: transition.cut)

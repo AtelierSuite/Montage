@@ -130,11 +130,11 @@ struct FCPXMLTimingTests {
     @Test func cutsOtherTransitions() throws {
         let imported = try read(spine: """
             <asset-clip ref="a1" offset="0s" name="One" start="1s" duration="4s"/>
-            <transition name="Wipe" offset="7/2s" duration="1s"><filter-video name="Wipe"/></transition>
+            <transition name="Flash" offset="7/2s" duration="1s"><filter-video name="Flash"/></transition>
             <asset-clip ref="a2" offset="4s" name="Two" start="2s" duration="3s"/>
             """)
         #expect(imported.project.transitions.isEmpty)
-        #expect(imported.report.items.map(\.issue).contains(.transition(name: "Wipe")))
+        #expect(imported.report.items.map(\.issue).contains(.transition(name: "Flash")))
     }
 
     @Test func dissolvesInAStorylineAndKeepsSoundCut() throws {

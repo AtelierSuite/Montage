@@ -89,6 +89,7 @@ struct CompositorLayer: Sendable {
 struct CompositorTransition: Equatable, Sendable {
     let id: ClipTransition.ID
     let kind: ClipTransition.Kind
+    let direction: ClipTransition.Direction
     /// The clip it goes to; the other layer is the clip it comes from.
     let incomingClipID: Clip.ID
     /// Where it plays on the timeline.
@@ -97,6 +98,7 @@ struct CompositorTransition: Equatable, Sendable {
     init(_ placed: PlacedTransition) {
         id = placed.id
         kind = placed.kind
+        direction = placed.direction
         incomingClipID = placed.incoming.id
         timelineRange = placed.timelineRange
     }
