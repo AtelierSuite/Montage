@@ -52,7 +52,6 @@ struct TimelineCanvas: View {
             drawRuler(in: &context, visible: visible)
             drawMarks(in: &context, visible: visible)
         }
-        .accessibilityHidden(true)
     }
 
     // MARK: - Lanes
@@ -150,16 +149,6 @@ struct TimelineCanvas: View {
         }
     }
 
-    /// What a clip's label says: its media's name, or its words, or the
-    /// name of its shape.
-    private func label(for clip: Clip) -> String {
-        switch clip.content {
-        case .media(let id), .image(let id): media[id]?.name ?? ""
-        case .text(let text): text.string.split(whereSeparator: \.isNewline).joined(separator: " ")
-        case .shape(let shape): shape.kind.title
-        }
-    }
-
     /// A text clip's words in their own colour, or a shape clip's shape, along
     /// the clip under its label, so they read apart from media at a glance.
     private func drawContent(of clip: Clip, in rect: CGRect, context: inout GraphicsContext, visible: ClosedRange<Double>) {
@@ -168,7 +157,7 @@ struct TimelineCanvas: View {
         switch clip.content {
         case .text(let text):
             let colour = text.style.fill.color.value
-            let preview = Text(verbatim: label(for: clip))
+            let preview = Text(verbatim: clip.title(media: media))
                 .font(.system(size: min(band.height * 0.75, 16), weight: .bold, design: .serif))
                 .foregroundStyle(Color(.sRGB, red: colour.red, green: colour.green, blue: colour.blue).opacity(0.9))
             context.draw(preview, at: CGPoint(x: band.minX, y: band.midY), anchor: .leading)
@@ -245,7 +234,7 @@ struct TimelineCanvas: View {
                 layer.draw(badge, at: CGPoint(x: box.midX, y: box.midY), anchor: .center)
                 labelX = box.maxX + 4
             }
-            let label = Text(verbatim: label(for: clip)).font(.caption2.weight(.medium)).foregroundStyle(.white)
+            let label = Text(verbatim: clip.title(media: media)).font(.caption2.weight(.medium)).foregroundStyle(.white)
             layer.draw(label, at: CGPoint(x: labelX, y: rect.minY + 3), anchor: .topLeading)
         }
 

@@ -340,11 +340,19 @@ struct TimelineView: View {
             )
             .frame(width: canvasWidth, height: layout.height)
             .offset(x: origin)
+            .accessibilityChildren {
+                TimelineAccessibilityElements(layout: layout, visible: origin...(origin + canvasWidth), media: mediaByID)
+                    .environment(editor)
+            }
             .allowsHitTesting(false)
             Color.clear
                 .frame(width: width, height: TimelineLayout.rulerHeight)
                 .contentShape(.rect)
                 .gesture(scrubbing(layout))
+            TimelineRulerElement()
+                .frame(width: max(viewport.width, 1), height: TimelineLayout.rulerHeight)
+                .offset(x: scrollOffset)
+                .allowsHitTesting(false)
             trimHandles(layout, visible: origin...(origin + canvasWidth))
             TimelineKeyframes(layout: layout, space: Self.space)
             if let rect = marquee?.rect.intersection(CGRect(x: 0, y: 0, width: width, height: height)), !rect.isNull {
