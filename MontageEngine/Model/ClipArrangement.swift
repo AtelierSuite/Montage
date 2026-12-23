@@ -161,6 +161,7 @@ extension Project {
             for index in markers.indices where markers[index].time >= range.end {
                 markers[index].time = markers[index].time - range.duration
             }
+            captions.retime { $0 >= range.end ? $0 - range.duration : min($0, range.start) }
         }
     }
 

@@ -29,8 +29,8 @@ extension ProjectSettings {
 extension Project {
     /// Changes the project's frame size and rate. Positions in the frame
     /// are fractions of it, so they stay where they are relative to it.
-    /// At another rate, clips, keyframes, transitions and markers move to
-    /// the nearest frames of the new rate; clips that met still meet.
+    /// At another rate, clips, keyframes, transitions, markers and captions
+    /// move to the nearest frames of the new rate; clips that met still meet.
     public mutating func changeSettings(_ newSettings: ProjectSettings) {
         let oldFrameDuration = settings.frameDuration
         settings = newSettings
@@ -56,5 +56,6 @@ extension Project {
         }
         var seen = Set<CMTime>()
         markers.removeAll { !seen.insert($0.time).inserted }
+        captions.retime { grid.nearest($0) }
     }
 }

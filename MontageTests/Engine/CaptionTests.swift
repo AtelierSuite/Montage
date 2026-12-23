@@ -34,6 +34,19 @@ struct CaptionTests {
         #expect(track.captions[1].timelineRange.duration == frame)
     }
 
+    @Test func takingOutTimeMovesCaptionsAlong() {
+        func caption(_ start: Double, _ end: Double, _ text: String) -> Caption {
+            Caption(timelineRange: CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600),
+                                               end: CMTime(seconds: end, preferredTimescale: 600)), text: text)
+        }
+        var project = Project()
+        project.captions.insert([caption(0, 3, "Before"), caption(3, 4, "In it"), caption(4, 6, "Reaching out"), caption(7, 8, "After")])
+        project.removeRange(CMTimeRange(start: CMTime(value: 2, timescale: 1), end: CMTime(value: 5, timescale: 1)), ripple: true)
+        #expect(project.captions.captions.map(\.text) == ["Before", "Reaching out", "After"])
+        #expect(project.captions.captions.map(\.timelineRange.start.seconds) == [0, 2, 4])
+        #expect(project.captions.captions.map(\.timelineRange.end.seconds) == [2, 3, 5])
+    }
+
     @Test func savesCaptionsOnlyOnceThereAreAny() throws {
         var project = Project()
         #expect(!String(decoding: try JSONEncoder().encode(project), as: UTF8.self).contains("captions"))

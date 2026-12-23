@@ -133,6 +133,18 @@ public struct CaptionTrack: Equatable, Sendable {
         captions[index].timelineRange = CMTimeRange(start: start, end: end)
     }
 
+    /// Moves every caption's start and end, leaving out those left with no
+    /// time between them.
+    mutating func retime(_ time: (CMTime) -> CMTime) {
+        captions = captions.compactMap { caption in
+            var caption = caption
+            let start = time(caption.timelineRange.start), end = time(caption.timelineRange.end)
+            guard end > start else { return nil }
+            caption.timelineRange = CMTimeRange(start: start, end: end)
+            return caption
+        }
+    }
+
     // MARK: - Drawing
 
     /// A caption as the text clip that looks like it.
