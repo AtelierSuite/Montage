@@ -81,8 +81,9 @@ struct XMEMLImporter {
     /// clip is.
     private mutating func importTracks(of sequence: MarkupElement, base: CMTime, origin: CMTime, lane: Int, window: CMTimeRange?) {
         let rate = Self.frameDuration(of: sequence)
-        let audioItems = (sequence.descendant("media", "audio")?.children("track") ?? []).filter(Self.isEnabled)
-            .flatMap { $0.children("clipitem") }
+        let audioTracks = sequence.descendant("media", "audio")?.children("track") ?? []
+        let audioItems = audioTracks.filter(Self.isEnabled).flatMap { $0.children("clipitem") }
+        let mutedItems = audioTracks.filter { !Self.isEnabled($0) }.flatMap { $0.children("clipitem") }
         let placement = Placement(base: base, origin: origin, rate: rate, window: window)
 
         for marker in sequence.children("marker") {
@@ -92,8 +93,9 @@ struct XMEMLImporter {
         for (index, track) in (sequence.descendant("media", "video")?.children("track") ?? []).enumerated() {
             importTrack(track, kind: .video, lane: lane + index, placement: placement, audioItems: audioItems)
         }
-        for (index, track) in (sequence.descendant("media", "audio")?.children("track") ?? []).enumerated() {
-            importTrack(track, kind: .audio, lane: lane - index, placement: placement, audioItems: [])
+        for (index, track) in audioTracks.enumerated() {
+            importTrack(track, kind: .audio, lane: lane - index, placement: placement,
+                        audioItems: Self.isEnabled(track) ? audioItems : mutedItems)
         }
     }
 
@@ -126,7 +128,7 @@ struct XMEMLImporter {
                 let range = CMTimeRange(start: placement.timeline(start), end: placement.timeline(end))
                 let name = item.descendant("effect", "name")?.text ?? "Transition"
                 let cut = Self.cut(of: item, start: start, end: end)
-                if kind == .video, let style = Self.transitionStyle(item) {
+                if let style = kind == .video ? Self.transitionStyle(item) : Self.crossfadeStyle(name) {
                     assembler.addTransition(range, lane: lane, as: style, name: name, trackKind: kind,
                                             cut: placement.timeline(cut))
                 } else {
@@ -172,6 +174,13 @@ struct XMEMLImporter {
             style.kind = isWhite ? .fadeThroughWhite : .fadeThroughBlack
         }
         return style
+    }
+
+    /// An audio transition, if it's a crossfade: Final Cut 7's Cross Fade,
+    /// Premiere's Constant Power and Constant Gain.
+    private static func crossfadeStyle(_ name: String) -> TransitionStyle? {
+        let name = name.lowercased()
+        return ["cross fade", "crossfade", "constant power", "constant gain"].contains(where: name.contains) ? .crossDissolve : nil
     }
 
     /// Whether the colour a dip goes through is nearer white than black, if
@@ -263,6 +272,14 @@ struct XMEMLImporter {
         )
         let toClip: (CMTime) -> CMTime = { $0 - sourceIn }
         var settingsFrom = [item]
+
+        if kind == .video, let mode = item.child("compositemode")?.text, !mode.isEmpty {
+            if let blendMode = XMEMLExporter.blendMode(for: mode) {
+                clip.blendMode = blendMode
+            } else {
+                report.add(.setting(name: "Blend mode"), clipName: name, time: timelineStart)
+            }
+        }
 
         if kind == .video, mediaItem.kind != .audio {
             // The sound in step with this picture, if it's on the timeline.
@@ -473,10 +490,17 @@ struct XMEMLImporter {
 
     // MARK: - Times
 
-    /// Where a transition puts the cut between its clips: its middle,
-    /// unless it's aligned to start or end there.
+    /// Where a transition puts the cut between its clips: where Premiere
+    /// says it is, in its ticks from the start, or its middle, unless it's
+    /// aligned to start or end there.
     private static func cut(of transition: MarkupElement, start: CMTime, end: CMTime) -> CMTime {
-        switch transition.child("alignment")?.text.lowercased() {
+        let ticks = transition.child("cutPointTicks").flatMap { Double($0.text) }.map { $0 / 254_016_000_000 }
+        let rate = frameDuration(of: transition)
+        if let ticks, ticks >= 0, transition.child("rate") != nil {
+            let cut = start + InterchangeTime.conformed(CMTime(seconds: ticks, preferredTimescale: 254_016_000), to: rate)
+            if cut <= end { return cut }
+        }
+        return switch transition.child("alignment")?.text.lowercased() {
         case "start", "start-black": start
         case "end", "end-black": end
         default: start + CMTimeMultiplyByRatio(end - start, multiplier: 1, divisor: 2)

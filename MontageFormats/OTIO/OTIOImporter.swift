@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 /// across as they are: video tracks in order, then audio tracks. A stack or
 /// track nested inside a track, which Montage has no place for, is flattened
 /// into the tracks around it, trimmed to its range. Transitions don't take
-/// time of their own in OTIO: a dissolve on a video track becomes one of
+/// time of their own in OTIO: a dissolve becomes one of
 /// Montage's, and leaving out any other leaves the cut it was over.
 ///
 /// As with Final Cut 7 XML, a clip's picture and sound are separate clips on
@@ -32,8 +32,8 @@ struct OTIOImporter {
     private var settings = ProjectSettings()
     private var markers: [(time: CMTime, name: String)] = []
     private var placed: [PlacedClip] = []
-    /// Dissolves over cuts on video tracks, for the assembler to make.
-    private var dissolves: [(range: CMTimeRange, lane: Int, name: String, style: TransitionStyle)] = []
+    /// Dissolves over cuts, for the assembler to make.
+    private var dissolves: [(range: CMTimeRange, kind: Track.Kind, lane: Int, name: String, style: TransitionStyle)] = []
     private var transitions: [ClipTransition] = []
     /// The names of the top stack's tracks, by kind and lane.
     private var laneNames: [(kind: Track.Kind, lane: Int, name: String?)] = []
@@ -225,10 +225,10 @@ struct OTIOImporter {
                 let name = (child["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? type ?? "Transition"
                 let cut = placement.timeline(cursor)
                 let style = TransitionStyle(named: name) ?? (type == "SMPTE_Dissolve" ? .crossDissolve : nil)
-                if placement.kind == .video, !placement.isDisabled, let style {
+                if !placement.isDisabled, let style {
                     let before = OTIOTime.time(child["in_offset"]) ?? .zero
                     let after = OTIOTime.time(child["out_offset"]) ?? .zero
-                    dissolves.append((CMTimeRange(start: cut - before, end: cut + after), placement.lane, name, style))
+                    dissolves.append((CMTimeRange(start: cut - before, end: cut + after), placement.kind, placement.lane, name, style))
                 } else {
                     report.add(.transition(name: name), time: cut)
                 }
@@ -697,7 +697,7 @@ struct OTIOImporter {
             if item.isOnDisabledTrack { disabled.insert(item.clip.id) }
         }
         for dissolve in dissolves {
-            assembler.addTransition(dissolve.range, lane: dissolve.lane, as: dissolve.style, name: dissolve.name, trackKind: .video)
+            assembler.addTransition(dissolve.range, lane: dissolve.lane, as: dissolve.style, name: dissolve.name, trackKind: dissolve.kind)
         }
         let (tracks, transitions) = assembler.timeline(report: &report)
         self.transitions = transitions

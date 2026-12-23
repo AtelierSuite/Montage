@@ -262,6 +262,12 @@ public enum ProjectInterchange {
         OTIOExporter(project: project, name: name, mediaResolver: mediaResolver).document()
     }
 
+    /// The project as Final Cut Pro 7 XML, for Premiere Pro, DaVinci
+    /// Resolve and other apps that read it.
+    public static func xmeml(for project: Project, named name: String, mediaResolver: MediaResolver) -> Data {
+        XMEMLExporter(project: project, name: name, mediaResolver: mediaResolver).document()
+    }
+
     /// The clips FCPXML can't carry, which are left out: shapes, which have
     /// no generator of Final Cut's to map to, and text with no words, which
     /// Final Cut would fill with its title's own. Other text goes out as
