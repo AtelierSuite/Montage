@@ -132,7 +132,7 @@ struct OTIOExporter {
         let item = project.mediaItem(id: clip.mediaID)
         let reference: OTIOJSON
         let name: String
-        var start = clip.sourceRange.start
+        var start = clip.freezeTime ?? clip.sourceRange.start
         switch clip.content {
         case .media, .image:
             name = item.map { ($0.name as NSString).deletingPathExtension } ?? "Clip"
@@ -166,12 +166,17 @@ struct OTIOExporter {
 
     /// A clip's speed, where it isn't its media's own, as OTIO has it: the
     /// clip's range is its length on the timeline, and the media plays
-    /// that many times as fast.
+    /// that many times as fast, backwards below zero.
     private static func timeWarp(_ clip: Clip) -> OTIOJSON? {
-        guard clip.content.hasSourceTime, !clip.speed.isNormal else { return nil }
+        if clip.content.hasSourceTime, clip.freezeTime != nil {
+            return .schema("FreezeFrame.1", [
+                ("metadata", .object([])), ("name", .string("")), ("effect_name", .string("FreezeFrame")), ("time_scalar", .double(0)),
+            ])
+        }
+        guard clip.content.hasSourceTime, !clip.speed.isNormal || clip.isReversed else { return nil }
         return .schema("LinearTimeWarp.1", [
             ("metadata", .object([])), ("name", .string("")), ("effect_name", .string("LinearTimeWarp")),
-            ("time_scalar", .double(clip.speed.rate)),
+            ("time_scalar", .double(clip.isReversed ? -clip.speed.rate : clip.speed.rate)),
         ])
     }
 

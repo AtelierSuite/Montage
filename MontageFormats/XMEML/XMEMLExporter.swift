@@ -62,16 +62,23 @@ struct XMEMLExporter {
             return floored
         }
         let (outgoing, incoming) = (transition.outgoing, transition.incoming)
-        let head = isTimed(incoming, in: project) ? incoming.speed.timelineDuration(ofMedia: incoming.sourceRange.start) : nil
-        let length = project.mediaItem(id: outgoing.mediaID)?.metadata.duration ?? .zero
-        let tail = isTimed(outgoing, in: project) && length > .zero
-            ? outgoing.speed.timelineDuration(ofMedia: length - outgoing.sourceRange.end) : nil
+        let head = isTimed(incoming, in: project) ? handles(of: incoming, in: project).before : nil
+        let tail = isTimed(outgoing, in: project) ? handles(of: outgoing, in: project).after : nil
         let before = whole(transition.beforeCut, limit: head), after = whole(transition.afterCut, limit: tail)
         return before + after > .zero ? (before, after) : nil
     }
 
     private static func isTimed(_ clip: Clip, in project: Project) -> Bool {
-        clip.content.hasSourceTime && project.mediaItem(id: clip.mediaID)?.kind != .image
+        clip.content.hasSourceTime && clip.freezeTime == nil && project.mediaItem(id: clip.mediaID)?.kind != .image
+    }
+
+    /// How much more of the media there is before a clip as it plays, and
+    /// after it, on the timeline; nil after media of a length not known.
+    private static func handles(of clip: Clip, in project: Project) -> (before: CMTime, after: CMTime?) {
+        let length = project.mediaItem(id: clip.mediaID)?.metadata.duration ?? .zero
+        let first = clip.speed.timelineDuration(ofMedia: clip.sourceRange.start)
+        let last = length > .zero ? clip.speed.timelineDuration(ofMedia: length - clip.sourceRange.end) : nil
+        return clip.isReversed ? (max(last ?? .zero, .zero), first) : (first, last)
     }
 
     // MARK: - Document
@@ -252,7 +259,13 @@ struct XMEMLExporter {
         }) else { return MarkupElement("clipitem") }
         let start = frames(clip.timelineStart), end = frames(clip.timelineRange.end)
         // At another speed, in and out are counted in the frames it plays.
-        let sourceStart = item.kind == .image ? frames(before ?? .zero) : frames(clip.speed.timelineDuration(ofMedia: clip.sourceRange.start))
+        let sourceStart = if item.kind == .image {
+            frames(before ?? .zero)
+        } else if let freezeTime = clip.freezeTime {
+            frames(max(freezeTime, before ?? .zero))
+        } else {
+            frames(Self.handles(of: clip, in: project).before)
+        }
         let into = sourceStart - frames(before ?? .zero)
         let out = sourceStart + (end - start) + frames(after ?? .zero)
         let length = item.kind == .image ? out : max(out, frames(clip.speed.timelineDuration(ofMedia: item.metadata.duration)))
@@ -268,7 +281,11 @@ struct XMEMLExporter {
         children.append(fileElement(for: item, writer: &writer))
         // Keyframes are timed as in and out are.
         let when: (CMTime) -> Int = { sourceStart + self.frames($0) }
-        if item.kind != .image, !clip.speed.isNormal { children.append(filter(timeRemap(clip.speed))) }
+        if item.kind != .image, clip.needsTimeMap {
+            children.append(filter(timeRemap(clip, graph: speedGraph(of: clip, item: item, from: sourceStart, length: length))))
+        } else if item.kind != .image, !clip.speed.isNormal {
+            children.append(filter(timeRemap(clip)))
+        }
         if row.kind == .video {
             children += pictureFilters(for: clip, item: item, when: when)
         } else {
@@ -443,19 +460,41 @@ struct XMEMLExporter {
         }
     }
 
-    private func timeRemap(_ speed: ClipSpeed) -> MarkupElement {
-        effect("Time Remap", id: "timeremap", category: "motion", type: "motion", mediaType: "video", [
+    /// The frame of the media shown at each frame counted as in and out are.
+    private func speedGraph(of clip: Clip, item: MediaItem, from sourceStart: Int, length: Int) -> [(when: Int, value: Int)] {
+        let mediaLength = item.metadata.duration
+        var points = clip.timeMapPoints.map { (when: sourceStart + frames($0.offset), value: frames($0.media)) }
+        if let first = points.first, first.when > 0 {
+            points.insert((0, clip.isReversed ? max(frames(mediaLength), first.value) : clip.freezeTime == nil ? 0 : first.value), at: 0)
+        }
+        if let last = points.last, last.when < length {
+            points.append((length, clip.isReversed ? 0 : clip.freezeTime == nil ? max(frames(mediaLength), last.value) : last.value))
+        }
+        var kept: [(when: Int, value: Int)] = []
+        for point in points where kept.last.map({ $0.when < point.when }) ?? true { kept.append(point) }
+        return kept
+    }
+
+    private func timeRemap(_ clip: Clip, graph: [(when: Int, value: Int)] = []) -> MarkupElement {
+        let isStill = clip.freezeTime != nil
+        let isVariable = isStill || clip.speedCurve != nil
+        let graph = graph.isEmpty ? [] : [MarkupElement("parameter", children: [
+            text("parameterid", "graphdict"), text("name", "graphdict"), text("valuemin", "0"),
+            text("valuemax", String(graph.map(\.value).max() ?? 0)), text("value", "0"),
+        ] + graph.map { MarkupElement("keyframe", children: [text("when", String($0.when)), text("value", String($0.value))]) }
+            + [MarkupElement("interpolation", children: [text("name", "FCPCurve")])])]
+        return effect("Time Remap", id: "timeremap", category: "motion", type: "motion", mediaType: "video", [
             MarkupElement("parameter", children: [
                 text("parameterid", "variablespeed"), text("name", "variablespeed"), text("valuemin", "0"), text("valuemax", "1"),
-                text("value", "0"),
+                text("value", isVariable ? "1" : "0"),
             ]),
             MarkupElement("parameter", children: [
                 text("parameterid", "speed"), text("name", "speed"), text("valuemin", "-100000"), text("valuemax", "100000"),
-                text("value", Self.decimal(speed.rate * 100)),
+                text("value", isStill ? "0" : Self.decimal(clip.speed.rate * 100)),
             ]),
-            MarkupElement("parameter", children: [text("parameterid", "reverse"), text("name", "reverse"), text("value", "FALSE")]),
+            MarkupElement("parameter", children: [text("parameterid", "reverse"), text("name", "reverse"), text("value", clip.isReversed ? "TRUE" : "FALSE")]),
             MarkupElement("parameter", children: [text("parameterid", "frameblending"), text("name", "frameblending"), text("value", "FALSE")]),
-        ])
+        ] + graph)
     }
 
     private func filter(_ effect: MarkupElement, isEnabled: Bool = true) -> MarkupElement {

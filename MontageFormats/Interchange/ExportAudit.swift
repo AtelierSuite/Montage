@@ -125,7 +125,14 @@ struct ExportAudit {
         if playsSound(clip, on: track) {
             if clip.volume != Animatable(1) { used.append(.volume) }
             if clip.audioFadeIn > .zero || clip.audioFadeOut > .zero { used.append(.audioFades) }
-            if !clip.speed.isNormal, !clip.preservesPitch { used.append(.pitch) }
+            if !clip.speed.isNormal || clip.speedCurve != nil, !clip.preservesPitch { used.append(.pitch) }
+        }
+        if clip.speedCurve != nil, clip.freezeTime == nil {
+            switch format {
+            case .otio: add(.montageOnly(.speedRamp), on: clip)
+            case .edl: add(.steadySpeed, on: clip)
+            default: break
+            }
         }
         for element in used {
             switch format {

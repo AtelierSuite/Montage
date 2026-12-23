@@ -500,10 +500,14 @@ struct DRPImporter {
             // A retimed clip's map; a clip at its own speed has a short one.
             // Stills always have the long one, holding their one frame. At a
             // constant speed, its in point is counted at that speed.
-            if let speed = ResolveBlobs.constantSpeed(fromTimeMap: timeMap).flatMap(ClipSpeed.imported(rate:)) {
-                let written = ResolveBlobs.frames(item.child("In")?.text).map { Double($0.whole) + $0.fraction } ?? 0
+            let map = ResolveBlobs.timeMap(timeMap)
+            let written = ResolveBlobs.frames(item.child("In")?.text).map { Double($0.whole) + $0.fraction } ?? 0
+            if let speed = map?.constantRate.flatMap({ ClipSpeed.imported(rate: $0) }) {
                 clip.sourceRange.start = placement.duration(Int64((written * speed.rate).rounded()))
                 clip.play(at: speed)
+            } else if let map, map.apply(to: &clip, from: placement.duration(Int64(written.rounded())).seconds, lasting: duration.seconds,
+                                         hasPicture: track == .video && mediaItem.kind == .video) {
+                // Reversed, frozen, or at speeds that change through it.
             } else {
                 report.add(.speedChange, clipName: name, time: timelineStart)
             }

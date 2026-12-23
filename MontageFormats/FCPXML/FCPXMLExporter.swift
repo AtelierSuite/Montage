@@ -268,7 +268,13 @@ struct FCPXMLExporter {
         // Keyframes are timed in the element's local time, from `start`.
         let local: (CMTime) -> CMTime = { start + $0 }
         var children: [MarkupElement] = []
-        if !isImage && !clip.speed.isNormal {
+        if !isImage && clip.needsTimeMap {
+            children.append(MarkupElement("timeMap", [("preservesPitch", clip.preservesPitch ? nil : "0")], children: clip.timeMapPoints.map {
+                let time = CMTimeConvertScale(start + $0.offset, timescale: 720_000, method: .roundHalfAwayFromZero)
+                let value = CMTimeConvertScale($0.media, timescale: 720_000, method: .roundHalfAwayFromZero)
+                return MarkupElement("timept", [("time", InterchangeTime.string(time)), ("value", InterchangeTime.string(value)), ("interp", "linear")])
+            }))
+        } else if !isImage && !clip.speed.isNormal {
             // A constant speed, as Final Cut writes one: from the clip's
             // local time, which runs with the timeline, to its media's.
             children.append(MarkupElement("timeMap", [("preservesPitch", clip.preservesPitch ? nil : "0")], children: [

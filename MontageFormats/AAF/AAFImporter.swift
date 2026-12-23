@@ -744,10 +744,12 @@ struct AAFImporter {
 
         if operation.map(timeWarps.contains) == true || operation == AAFDefinition.videoSpeedControl || speed != nil {
             // At a constant speed, from where the media starts, for as long
-            // as the effect lasts; anything else at normal speed.
+            // as the effect lasts: none for a freeze, and below that
+            // backwards. Anything else at normal speed.
             let ratio = constant(speed)
-            let constantSpeed = ratio.flatMap { ClipSpeed.imported(rate: $0) }
-            if constantSpeed == nil, ratio.map({ abs($0 - 1) > 0.0001 }) ?? true {
+            let isFrozen = ratio == 0 && context.kind == .video
+            let constantSpeed = ratio.flatMap { ClipSpeed.imported(rate: abs($0), allowsNormal: $0 < 0) }
+            if constantSpeed == nil, !isFrozen, ratio.map({ abs($0 - 1) > 0.0001 }) ?? true {
                 report.add(.speedChange, clipName: mainName, time: start)
             }
             inner.lengthOverride = length
@@ -755,6 +757,11 @@ struct AAFImporter {
             if let constantSpeed {
                 for index in first..<clips.count where clips[index].clip.content.hasSourceTime {
                     clips[index].clip.play(at: constantSpeed)
+                    clips[index].clip.isReversed = (ratio ?? 1) < 0
+                }
+            } else if isFrozen {
+                for index in first..<clips.count where clips[index].clip.content.hasSourceTime {
+                    clips[index].clip.freeze(at: clips[index].clip.sourceRange.start)
                 }
             }
             return

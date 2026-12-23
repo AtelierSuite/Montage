@@ -173,6 +173,8 @@ struct FCPXMLImporter {
         var contentStart: CMTime
         /// How fast what it holds plays against the timeline.
         var speed: ClipSpeed
+        /// Its time map, when it's anything but a constant speed forwards.
+        var map: TimeMap?
 
         var timelineRange: CMTimeRange { CMTimeRange(start: timelineStart, duration: timelineDuration) }
         /// How much of what it holds plays.
@@ -222,8 +224,7 @@ struct FCPXMLImporter {
     /// A speed change that holds all through an element: a time map of two
     /// points, going forwards, as Final Cut writes a constant speed. Its
     /// speed, and the time in what the element holds at a time in its own.
-    /// Nil for none, or for a ramp, a freeze or a reverse, which play at
-    /// normal speed.
+    /// Nil for none, or for a ramp, a freeze or a reverse.
     private func speedChange(of element: MarkupElement) -> (speed: ClipSpeed, time: CMTime, value: CMTime)? {
         let points = element.child("timeMap")?.children("timept") ?? []
         guard points.count == 2, let start = time(points[0]["time"]), let value = time(points[0]["value"]),
@@ -261,7 +262,14 @@ struct FCPXMLImporter {
         if let retime {
             timing.contentStart = retime.value + retime.speed.mediaDuration(ofTimeline: start - retime.time)
             timing.speed = context.speed.combined(with: retime.speed)
-        } else if element.children.contains(where: { $0.name == "timeMap" }) {
+        } else if let map = element.child("timeMap") {
+            timing.map = TimeMap(map.children("timept").compactMap { point in
+                guard let at = time(point["time"]), let value = time(point["value"]) else { return nil }
+                return .init(time: at.seconds, media: value.seconds)
+            })
+        }
+        // One clip can play along any map; what's inside others can't.
+        if element.child("timeMap") != nil, retime == nil, timing.map == nil || !["asset-clip", "video", "audio"].contains(element.name) {
             report.add(.speedChange, clipName: name, time: timing.timelineStart)
         }
         // Connected to this element: its local time, from `start`.
@@ -445,6 +453,10 @@ struct FCPXMLImporter {
                         timelineStart: timing.timelineStart)
             clip.speed = timing.speed
             clip.preservesPitch = element.child("timeMap")?["preservesPitch"] != "0"
+            if let map = timing.map?.shifted(by: .zero - assetStart),
+               !map.apply(to: &clip, from: timing.start.seconds, lasting: timing.duration.seconds, hasPicture: item.kind == .video && component != .audio) {
+                report.add(.speedChange, clipName: element["name"], time: timing.timelineStart)
+            }
         }
         let isAudio = item.kind == .audio || component == .audio
         if !isAudio && component == .video && item.metadata.hasAudio { clip.isAudioDetached = true }

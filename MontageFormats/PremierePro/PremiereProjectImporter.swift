@@ -282,6 +282,15 @@ struct PremiereProjectImporter {
         var mediaUID: String? { source?.descendant("MediaSource", "Media")?["ObjectURef"] }
     }
 
+    /// A remapped clip's graph: the media's time in seconds, at each time
+    /// counted as its in and out points are.
+    private static func remapPoints(_ parameter: MarkupElement?) -> [TimeMap.Point] {
+        PremiereKeyframes.entries(parameter?.child("Keyframes")?.text).compactMap { fields in
+            guard let ticks = Int64(fields[0]), let media = PremiereProject.number(fields[1]) else { return nil }
+            return .init(time: PremiereProject.time(ticks).seconds, media: media)
+        }
+    }
+
     private func trackItem(_ object: MarkupElement) -> TrackItem? {
         guard let core = object.child("ClipTrackItem") else { return nil }
         // Premiere leaves out a start of zero.
@@ -333,18 +342,19 @@ struct PremiereProjectImporter {
             report.add(.disabledClip, clipName: item.name, time: timelineStart)
             return
         }
-        // A constant speed forward plays its media that much faster;
-        // reversed or remapped, it plays at normal speed.
+        // A constant speed plays its media that much faster; a remapped
+        // clip plays along its graph of the media's time.
+        let remapping = graph.resolve(item.clip?.child("TimeRemapping"))
         let isRemapped = item.clip?.child("TimeRemapping") != nil
+        let isReversed = item.clip?.child("PlayBackwards")?.text == "true"
         let constantSpeed = isRemapped ? nil : ClipSpeed.imported(rate: item.speed)
-        if constantSpeed == nil, abs(item.speed - 1) > 0.0001 || isRemapped {
-            report.add(.speedChange, clipName: item.name, time: timelineStart)
-        }
         let clipRange = CMTimeRange(start: timelineStart, duration: duration)
         let window = placement.window.map { $0.intersection(clipRange) } ?? clipRange
 
         // A nested sequence: its clips, played from the clip's in point.
+        let isRetimed = abs(item.speed - 1) > 0.0001 || isRemapped || isReversed
         if let nested = graph.resolve(item.source?.descendant("SequenceSource", "Sequence")) {
+            if isRetimed { report.add(.speedChange, clipName: item.name, time: timelineStart) }
             if !components.isEmpty { report.add(.nestedSettings, clipName: item.name, time: timelineStart) }
             importSequence(nested, placement: Placement(base: timelineStart, origin: sourceIn, window: window), lane: lane,
                            kinds: [kind])
@@ -370,7 +380,24 @@ struct PremiereProjectImporter {
             sourceRange: CMTimeRange(start: mediaItem.kind == .image ? .zero : sourceIn, duration: duration),
             timelineStart: timelineStart
         )
-        if let constantSpeed, mediaItem.kind != .image { clip.play(at: constantSpeed) }
+        if mediaItem.kind != .image, isRetimed {
+            if isRemapped {
+                let map = TimeMap(Self.remapPoints(graph.resolve(remapping?.child("Keyframes"))))
+                if map?.apply(to: &clip, from: sourceIn.seconds, lasting: duration.seconds, hasPicture: kind == .video && mediaItem.kind == .video) != true {
+                    report.add(.speedChange, clipName: name, time: timelineStart)
+                }
+            } else {
+                if let constantSpeed { clip.play(at: constantSpeed) }
+                // Backwards, in and out points count from the media's end.
+                let end = mediaItem.metadata.duration - clip.sourceRange.start
+                if isReversed, end >= clip.sourceRange.duration {
+                    clip.isReversed = true
+                    clip.sourceRange.start = end - clip.sourceRange.duration
+                } else if isReversed || constantSpeed == nil {
+                    report.add(.speedChange, clipName: name, time: timelineStart)
+                }
+            }
+        }
         var settingsFrom = [components]
 
         if kind == .video, mediaItem.kind != .audio {

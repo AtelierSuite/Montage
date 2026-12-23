@@ -215,7 +215,7 @@ struct FCPXMLTimingTests {
         #expect(imported.project.placedTransitions().first?.transition.afterCut == Self.seconds(1, 2))
     }
 
-    @Test func reportsSpeedRampsAndPlaysThemAtNormalSpeed() throws {
+    @Test func readsSpeedRampsAndReverses() throws {
         let imported = try read(spine: """
             <asset-clip ref="a1" offset="0s" name="Ramp" start="0s" duration="4s">
                 <timeMap>
@@ -232,8 +232,11 @@ struct FCPXMLTimingTests {
             </asset-clip>
             """)
         let clips = try #require(imported.project.tracks.first).clips
-        #expect(clips.allSatisfy { $0.speed == .normal })
-        #expect(imported.report.items.filter { $0.issue == .speedChange }.count == 2)
+        #expect(clips.map(\.isReversed) == [false, true])
+        #expect(clips[0].speed.rate == 1.25)
+        #expect(abs(clips[0].sourceTime(Self.seconds(2)).seconds - 1) < 0.001)
+        #expect(clips[1].sourceTime(Self.seconds(4)) == Self.seconds(2))
+        #expect(imported.report.items.allSatisfy { $0.issue != .speedChange })
     }
 
     @Test func readsResourcesInsideTheProjectAsOlderVersionsWriteThem() throws {

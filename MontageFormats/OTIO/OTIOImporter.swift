@@ -324,6 +324,7 @@ struct OTIOImporter {
         // the media it plays is longer or shorter.
         clip.sourceRange = CMTimeRange(start: mediaStart, duration: clip.speed.mediaDuration(ofTimeline: range.duration))
         clip.timelineStart = timelineStart
+        if clip.freezeTime != nil { clip.freeze(at: mediaStart) }
         if saved == nil {
             importEffects(of: item, to: &clip, isVideo: placement.kind == .video, clipName: clipName)
         }
@@ -343,23 +344,28 @@ struct OTIOImporter {
     /// OTIO's effects have no parameters of their own, only a name and
     /// metadata, so only those whose metadata says what they do map onto
     /// Montage's: the clip settings Resolve writes as effects, and
-    /// Kdenlive's fades. A constant speed forward becomes the clip's, other
+    /// Kdenlive's fades. A constant speed or a freeze becomes the clip's, other
     /// changes of speed are reported, and anything else is kept on the
     /// clip, turned off.
     private mutating func importEffects(of item: Object, to clip: inout Clip, isVideo: Bool, clipName: String?) {
         for effect in (item["effects"] as? [Any] ?? []).compactMap({ $0 as? Object }) {
             switch Self.schema(of: effect)?.name {
             case "LinearTimeWarp":
-                // A constant speed forward plays the media that much faster
-                // over the clip's range; backwards isn't brought in.
+                // A constant speed plays the media that much faster over
+                // the clip's range, and backwards below zero.
                 let scalar = (effect["time_scalar"] as? NSNumber)?.doubleValue ?? 1
                 guard abs(scalar - 1) > 0.000_001 else { continue }
-                if clip.content.hasSourceTime, let speed = ClipSpeed(rate: scalar) {
+                if clip.content.hasSourceTime, let speed = ClipSpeed(rate: abs(scalar)) {
                     clip.sourceRange.duration = speed.mediaDuration(ofTimeline: clip.duration)
                     clip.speed = speed
+                    clip.isReversed = scalar < 0
+                } else if clip.content.hasSourceTime, isVideo, scalar == 0 {
+                    clip.freeze(at: clip.sourceRange.start)
                 } else {
                     report.add(.speedChange, clipName: clipName, time: clip.timelineStart)
                 }
+            case "FreezeFrame" where clip.content.hasSourceTime && isVideo:
+                clip.freeze(at: clip.sourceRange.start)
             case "FreezeFrame", "TimeEffect":
                 report.add(.speedChange, clipName: clipName, time: clip.timelineStart)
             default:

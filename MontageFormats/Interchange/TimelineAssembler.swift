@@ -194,6 +194,13 @@ extension Clip {
     func trimmed(to range: CMTimeRange) -> Clip? {
         let kept = timelineRange.intersection(range)
         guard kept.duration > .zero else { return nil }
+        if needsTimeMap {
+            var clip = self
+            let isStill = freezeTime != nil
+            if kept.end < timelineRange.end { clip = clip.cut(at: kept.end, isStill: isStill).before }
+            if kept.start > timelineStart { clip = clip.cut(at: kept.start, isStill: isStill).after }
+            return clip
+        }
         let cut = kept.start - timelineStart
         var clip = self
         clip.timelineStart = kept.start

@@ -71,7 +71,7 @@ enum PremiereKeyframes {
 
     /// The keyframes in a list, each split into its fields, which are at
     /// least a time and a value.
-    private static func entries(_ text: String?) -> [[Substring]] {
+    static func entries(_ text: String?) -> [[Substring]] {
         (text ?? "").split(separator: ";").map { $0.split(separator: ",", omittingEmptySubsequences: false) }
             .filter { $0.count >= 2 && !$0[0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .map { fields in fields.map { Substring($0.trimmingCharacters(in: .whitespacesAndNewlines)) } }

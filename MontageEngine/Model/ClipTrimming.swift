@@ -84,7 +84,7 @@ extension Clip {
     /// The part of the clip before a time inside it, and the part after,
     /// which show the same frames as the clip did. The part after keeps the
     /// clip's ID; the caller gives one of them its own.
-    func cut(at time: CMTime, isStill: Bool) -> (before: Clip, after: Clip) {
+    public func cut(at time: CMTime, isStill: Bool) -> (before: Clip, after: Clip) {
         var (before, after) = (self, self)
         guard let speedCurve, !isStill else {
             before.moveEnd(to: time)

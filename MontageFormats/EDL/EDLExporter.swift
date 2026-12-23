@@ -164,28 +164,40 @@ struct EDLExporter {
         let recordOut = rate.frames(clip.timelineRange.end - (outOf?.beforeCut ?? .zero))
         guard recordOut > recordIn else { return nil }
         // At another speed the source points still span the record's
-        // length, as CMX has them, and an M2 line gives the speed.
-        let speed = clip.content.hasSourceTime && !clip.speed.isNormal ? Double(rate.timecodeBase) * clip.speed.rate : nil
+        // length, as CMX has them, and an M2 line gives the speed: none for
+        // a freeze, and below that backwards. It has no ramps.
+        var speed: Double?
+        if clip.content.hasSourceTime, clip.freezeTime != nil {
+            speed = 0
+        } else if clip.content.hasSourceTime, clip.isReversed || !clip.speed.isNormal {
+            speed = Double(rate.timecodeBase) * clip.speed.rate * (clip.isReversed ? -1 : 1)
+        }
         var event = Event(
-            recordIn: hour + recordIn, recordOut: hour + recordOut, sourceIn: sourceFrame(of: clip, item: item, at: start),
+            recordIn: hour + recordIn, recordOut: hour + recordOut, sourceIn: sourceFrame(of: clip, item: item, from: start, to: clip.timelineRange.end - (outOf?.beforeCut ?? .zero)),
             track: track, isVideo: isVideo, clipName: Self.oneLine(item.name), sourceFile: Self.oneLine(sourceFile(for: item)),
             speed: speed
         )
         if let into, let outgoing = project.mediaItem(id: into.outgoing.mediaID) {
             event.dissolve = Dissolve(
                 style: TransitionStyle(into.transition),
-                frames: rate.frames(into.cut + into.afterCut) - recordIn, sourceIn: sourceFrame(of: into.outgoing, item: outgoing, at: start),
+                frames: rate.frames(into.cut + into.afterCut) - recordIn, sourceIn: sourceFrame(of: into.outgoing, item: outgoing, from: start, to: into.cut + into.afterCut),
                 clipName: Self.oneLine(outgoing.name), sourceFile: Self.oneLine(sourceFile(for: outgoing))
             )
         }
         return event
     }
 
-    /// The source frame a clip plays at a time on the timeline, which may
-    /// be in the handle before or after it.
-    private func sourceFrame(of clip: Clip, item: MediaItem, at time: CMTime) -> Int {
+    /// The earliest source frame a clip plays between two times on the
+    /// timeline, which may be in the handles before and after it.
+    private func sourceFrame(of clip: Clip, item: MediaItem, from start: CMTime, to end: CMTime) -> Int {
         guard clip.content.hasSourceTime else { return 0 }
-        let media = clip.sourceRange.start + clip.speed.mediaDuration(ofTimeline: time - clip.timelineStart)
+        let media = if let freezeTime = clip.freezeTime {
+            freezeTime
+        } else if clip.isReversed {
+            clip.sourceRange.end - clip.speed.mediaDuration(ofTimeline: end - clip.timelineStart)
+        } else {
+            clip.sourceRange.start + clip.speed.mediaDuration(ofTimeline: start - clip.timelineStart)
+        }
         return max(0, rate.frames(media)) + sourceStart(of: item)
     }
 

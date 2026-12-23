@@ -468,7 +468,7 @@ struct LumaFusionTimelineTests {
         #expect(main.clips[1].crop.top.value == 0 && main.clips[1].crop.bottom.value == 0)
         #expect(main.clips[0].crop.isEmpty)
         #expect(issues.contains(.title))
-        #expect(issues.contains(.setting(name: "Reverse")))
+        #expect(main.clips[2].isReversed)
         #expect(issues.contains(.setting(name: "Volume keyframes")))
         #expect(issues.contains(.setting(name: "Rotation")))
         #expect(issues.contains(.marker(name: "Chorus")))

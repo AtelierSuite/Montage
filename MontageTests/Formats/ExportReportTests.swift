@@ -46,6 +46,15 @@ struct ExportReportTests {
             == [.montageOnly(.crop), .montageOnly(.cropSoftness), .montageOnly(.opacity), .montageOnly(.blendMode), .montageOnly(.audioFades)])
     }
 
+    @Test func speedRamps() {
+        let change: (inout Clip) -> Void = { $0.speedCurve = SpeedCurve.Preset.speedUp.curve }
+        #expect(issues(of: change, as: .fcpxml).isEmpty)
+        #expect(issues(of: change, as: .xmeml).isEmpty)
+        #expect(issues(of: change, as: .edl) == [.steadySpeed])
+        #expect(issues(of: change, as: .otio) == [.montageOnly(.speedRamp)])
+        for format in Self.formats { #expect(issues(of: { $0.isReversed = true }, as: format).isEmpty) }
+    }
+
     @Test func effectsAndMasks() {
         let mosaic = Effect(.mosaic(Mosaic())).kind.reportName, reverb = Effect(.reverb(Reverb())).kind.reportName
         var pixelate = Mosaic()

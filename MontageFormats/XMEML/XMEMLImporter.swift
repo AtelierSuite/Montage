@@ -315,6 +315,16 @@ struct XMEMLImporter {
         }
     }
 
+    /// A time remap's graph, of the media's frame at each frame of the clip.
+    private static func speedGraph(in effect: MarkupElement, rate: CMTime) -> TimeMap? {
+        let graph = effect.children("parameter").first { $0.child("parameterid")?.text.lowercased() == "graphdict" }
+        return TimeMap((graph?.children("keyframe") ?? []).compactMap { keyframe in
+            guard let when = keyframe.child("when").flatMap({ Double($0.text) }),
+                  let value = keyframe.child("value").flatMap({ Double($0.text) }) else { return nil }
+            return .init(time: when * rate.seconds, media: value * rate.seconds)
+        })
+    }
+
     /// Final Cut 7 writes clip settings as effects: those Montage keeps as
     /// settings are read into them, effects that map onto Montage's become
     /// those, and anything else is kept turned off.
@@ -356,8 +366,9 @@ struct XMEMLImporter {
             case "timeremap":
                 // A constant speed, in percent. The clip's in and out are in
                 // its frames at that speed: its media's, scaled by it.
-                // Played backwards, or along a speed graph, at a speed of 100.
-                guard clip.speed.isNormal, mediaItem.kind != .image else { continue }
+                // Backwards, they're counted from the media's end; along a
+                // speed graph, they're where to read it.
+                guard clip.speed.isNormal, !clip.needsTimeMap, mediaItem.kind != .image else { continue }
                 let isReversed = parameters.contains {
                     $0.child("parameterid")?.text.lowercased() == "reverse" && $0.child("value")?.text.uppercased() == "TRUE"
                 }
@@ -367,6 +378,16 @@ struct XMEMLImporter {
                 if !isReversed, !isVariable, let speed, !speed.isAnimated, let constant = ClipSpeed.imported(rate: speed.value / 100) {
                     clip.sourceRange.start = constant.mediaDuration(ofTimeline: clip.sourceRange.start)
                     clip.play(at: constant)
+                } else if let map = Self.speedGraph(in: effect, rate: clipRate),
+                          map.apply(to: &clip, from: clip.sourceRange.start.seconds, lasting: clip.duration.seconds,
+                                    hasPicture: isVideo && mediaItem.kind == .video) {
+                    break
+                } else if isReversed, !isVariable, mediaItem.metadata.duration > .zero,
+                          let constant = ClipSpeed.imported(rate: abs(speed?.value ?? 100) / 100, allowsNormal: true) {
+                    let into = constant.mediaDuration(ofTimeline: clip.sourceRange.start)
+                    clip.play(at: constant)
+                    clip.isReversed = true
+                    clip.sourceRange.start = max(.zero, mediaItem.metadata.duration - into - clip.sourceRange.duration)
                 } else {
                     report.add(.speedChange, clipName: clipName, time: clip.timelineStart)
                 }

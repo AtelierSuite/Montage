@@ -38,7 +38,7 @@ public struct ExportReport: Equatable, Sendable {
     /// Something of a project's that a format may have no place for.
     public enum Element: Equatable, Sendable {
         case shape, text, emptyText
-        case transform, crop, cropSoftness, fit, opacity, blendMode, volume, audioFades, pitch
+        case transform, crop, cropSoftness, fit, opacity, blendMode, volume, audioFades, pitch, speedRamp
         case effect(name: String)
         case mask(effect: String)
         case transition(name: String)
@@ -64,13 +64,15 @@ public struct ExportReport: Equatable, Sendable {
         case fadesAsKeyframes
         /// A picture stretched to the frame, written fitted in it.
         case stretchedToFit
+        /// A clip whose speed changes through it, written at a steady one.
+        case steadySpeed
         case missingMedia(file: String)
 
         public var category: Category {
             switch self {
             case .leftOut, .extraTrack, .disabledTrack: .leftOut
             case .montageOnly: .montageOnly
-            case .flattened, .easing, .shownAsDissolve, .fadesAsKeyframes, .stretchedToFit: .changed
+            case .flattened, .easing, .shownAsDissolve, .fadesAsKeyframes, .stretchedToFit, .steadySpeed: .changed
             case .missingMedia: .missingMedia
             }
         }
@@ -96,6 +98,8 @@ public struct ExportReport: Equatable, Sendable {
                 String(localized: "Interchange.Export.FadesAsKeyframes", bundle: #bundle)
             case .stretchedToFit:
                 String(localized: "Interchange.Export.StretchedToFit", bundle: #bundle)
+            case .steadySpeed:
+                String(localized: "Interchange.Export.SteadySpeed", bundle: #bundle)
             case .missingMedia(let file):
                 String(format: String(localized: "Interchange.Export.MissingMedia", bundle: #bundle), file)
             }
@@ -138,6 +142,7 @@ extension ExportReport.Element {
         case .volume: String(localized: "Interchange.Element.Volume", bundle: #bundle)
         case .audioFades: String(localized: "Interchange.Element.AudioFades", bundle: #bundle)
         case .pitch: String(localized: "Interchange.Element.Pitch", bundle: #bundle)
+        case .speedRamp: String(localized: "Interchange.Element.SpeedRamp", bundle: #bundle)
         case .captions: String(localized: "Interchange.Element.Captions", bundle: #bundle)
         case .captionStyle: String(localized: "Interchange.Element.CaptionStyle", bundle: #bundle)
         case .effect(let name), .transition(let name): name
