@@ -23,6 +23,7 @@ struct FCPXMLExporter {
     let mediaResolver: MediaResolver
 
     private var frameDuration: CMTime { project.settings.frameDuration }
+    static let hlgColorSpace = "9-18-9 (Rec. 2020 HLG)"
 
     func document() -> Data {
         var resources = Resources()
@@ -30,6 +31,7 @@ struct FCPXMLExporter {
             ("frameDuration", InterchangeTime.string(frameDuration)),
             ("width", Self.integer(project.settings.renderSize.width)),
             ("height", Self.integer(project.settings.renderSize.height)),
+            ("colorSpace", project.settings.colorSpace.isHDR ? Self.hlgColorSpace : nil),
         ])
         let duration = conform(max(project.duration, project.captions.captions.last?.timelineRange.end ?? .zero))
 
@@ -590,6 +592,7 @@ struct FCPXMLExporter {
                     ("frameDuration", item.kind == .image ? nil : InterchangeTime.string(metadata.nominalFrameRate > 0
                         ? FCPXMLExporter.frameDuration(forRate: metadata.nominalFrameRate) : settings.frameDuration)),
                     ("width", FCPXMLExporter.integer(size.width)), ("height", FCPXMLExporter.integer(size.height)),
+                    ("colorSpace", metadata.isHDR ? FCPXMLExporter.hlgColorSpace : nil),
                 ])
             }
             let id = nextID()

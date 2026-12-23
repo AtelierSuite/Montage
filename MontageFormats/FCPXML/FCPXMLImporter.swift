@@ -68,6 +68,7 @@ struct FCPXMLImporter {
             if let frameDuration = InterchangeTime.parse(format["frameDuration"]), frameDuration > .zero {
                 settings.frameDuration = frameDuration
             }
+            if Self.isHDR(format) { settings.colorSpace = .hlg }
         }
 
         // The spine's first element starts at the sequence's timecode, which
@@ -940,6 +941,7 @@ struct FCPXMLImporter {
             if let frameDuration = time(format["frameDuration"]), frameDuration > .zero {
                 metadata.nominalFrameRate = 1 / frameDuration.seconds
             }
+            metadata.isHDR = !isImage && Self.isHDR(format)
         }
         if hasAudio && !isImage {
             metadata.audioChannelCount = asset["audioChannels"].flatMap(Int.init) ?? 2
@@ -947,6 +949,13 @@ struct FCPXMLImporter {
         }
         let name = asset["name"] ?? url?.lastPathComponent ?? "Media"
         return media.item(key: asset["id"] ?? name, reference: reference, name: name, kind: kind, metadata: metadata)
+    }
+
+    /// Whether a format's colours are Rec. 2020 with HLG or PQ, by the codes
+    /// its colour space starts with: primaries, transfer function, matrix.
+    static func isHDR(_ format: MarkupElement) -> Bool {
+        guard let codes = format["colorSpace"]?.prefix(while: { $0 != " " }).split(separator: "-"), codes.count == 3 else { return false }
+        return ["16", "18"].contains(codes[1])
     }
 
     /// "48000", or "48k" as sequences write it.

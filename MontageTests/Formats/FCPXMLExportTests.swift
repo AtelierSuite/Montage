@@ -189,6 +189,16 @@ struct FCPXMLExportTests {
         #expect(!clip.preservesPitch)
     }
 
+    @Test func roundTripsHDR() throws {
+        var hdr = video("IMG_1805.MOV")
+        hdr.metadata.isHDR = true
+        let clip = Clip(mediaID: hdr.id, sourceRange: CMTimeRange(start: .zero, duration: seconds(3)))
+        let project = Project(settings: ProjectSettings(colorSpace: .hlg), media: [hdr], tracks: [Track(kind: .video, clips: [clip])])
+        let imported = try ProjectInterchange.read(export(project)).project
+        #expect(imported.settings.colorSpace == .hlg)
+        #expect(imported.media.first?.metadata.isHDR == true)
+    }
+
     @Test func writesAStorylineWithConnectedClips() throws {
         let root = try MarkupElement.parse(export(sampleProject()))
         #expect(root["version"] == "1.11")
