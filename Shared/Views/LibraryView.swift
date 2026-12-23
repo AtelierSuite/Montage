@@ -29,6 +29,7 @@ struct LibraryView: View {
     @State private var pickedPhotos: [PhotosPickerItem] = []
     #if os(iOS)
     @State private var isShowingFiles = false
+    @AppStorage(MediaImporter.referencesFilesInPlaceKey) private var referencesFilesInPlace = false
     /// Whether taps add items to the selection and take them out, to act
     /// on or drag several at once.
     @State private var isSelectingMultiple = false
@@ -94,6 +95,8 @@ struct LibraryView: View {
             ) { result in
                 if case .success(let urls) = result { importer.importFiles(urls) }
             }
+            // Files dragged in from Files, and media from other apps.
+            .onDrop(of: MediaImporter.importableTypes, isTargeted: nil) { importer.importDropped($0) }
             #else
             // Files dragged in from the Finder.
             .dropDestination(for: URL.self) { urls, _ in
@@ -410,6 +413,11 @@ struct LibraryView: View {
             Button("Library.Import.Photos", systemImage: "photo.on.rectangle") { isShowingPhotos = true }
             #if os(iOS)
             Button("Library.Import.Files", systemImage: "folder") { isShowingFiles = true }
+            Section {
+                Toggle("Library.Import.InPlace", isOn: $referencesFilesInPlace)
+            } footer: {
+                Text("Library.Import.InPlace.Footer")
+            }
             #else
             Button("Library.Import.Files", systemImage: "folder", action: showOpenPanel)
             #endif
