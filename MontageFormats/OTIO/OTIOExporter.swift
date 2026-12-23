@@ -23,6 +23,9 @@ struct OTIOExporter {
     let project: Project
     let name: String
     let mediaResolver: MediaResolver
+    /// Where each media item's file is in the bundle the timeline goes in,
+    /// for one that does.
+    var bundledPaths: [MediaItem.ID: String]?
 
     private var frameDuration: CMTime { project.settings.frameDuration }
 
@@ -43,7 +46,8 @@ struct OTIOExporter {
             let sounding = track.clips.filter(playsOwnSound)
             guard !sounding.isEmpty else { continue }
             audioCount += 1
-            children.append(trackJSON(sounding.map { ($0, true) }, kind: .audio, name: "A\(audioCount)", isEnabled: !track.isMuted))
+            children.append(trackJSON(sounding.map { ($0, true) }, kind: .audio, name: "A\(audioCount)", isEnabled: !track.isMuted,
+                                      transitions: project.placedTransitions(on: track)))
         }
 
         let markers: [OTIOJSON] = project.markers.map { marker in
@@ -107,7 +111,7 @@ struct OTIOExporter {
 
     private func transitionJSON(_ transition: PlacedTransition) -> OTIOJSON {
         let type = transition.kind == .crossDissolve ? "SMPTE_Dissolve" : "Custom_Transition"
-        return .schema("Transition.1", [
+        return OTIOJSON.schema("Transition.1", [
             ("metadata", .object([])), ("name", .string(TransitionStyle(transition.transition).name)), ("transition_type", .string(type)),
             ("in_offset", OTIOTime.json(transition.beforeCut, frameDuration: frameDuration)),
             ("out_offset", OTIOTime.json(transition.afterCut, frameDuration: frameDuration)),
@@ -203,6 +207,9 @@ struct OTIOExporter {
     }
 
     private func url(for item: MediaItem) -> String? {
+        if let bundledPaths {
+            return bundledPaths[item.id].map { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? $0 }
+        }
         if let url = mediaResolver.url(for: item) { return url.absoluteString }
         if case .package(let path) = item.location {
             return path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path

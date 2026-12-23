@@ -1,4 +1,5 @@
 import Foundation
+import MontageEngine
 import UniformTypeIdentifiers
 
 extension UTType {
@@ -112,6 +113,43 @@ extension ProjectInterchange {
             gathered.report.items[index].issue = .missingMedia(file: url.path + file.dropFirst(prefix.count))
         }
         return gathered
+    }
+
+    /// Writes the project to `url` as an OpenTimelineIO bundle, `.otioz`: its
+    /// timeline, and a copy of each file its clips use. Media whose file
+    /// isn't found is left out, as the report for `.otio` says.
+    @concurrent
+    public static func writeOTIOBundle(for project: Project, named name: String, mediaResolver: MediaResolver, to url: URL) async throws {
+        let used = Set(project.tracks.flatMap(\.clips).compactMap(\.mediaID))
+        var files: [(source: URL, path: String)] = []
+        var paths: [MediaItem.ID: String] = [:]
+        var taken: Set<String> = []
+        for item in project.media where used.contains(item.id) {
+            guard let source = mediaResolver.url(for: item), source.isFileURL,
+                  FileManager.default.isReadableFile(atPath: source.path) else { continue }
+            let file = (item.name as NSString).lastPathComponent
+            let base = (file as NSString).deletingPathExtension
+            let ending = (file as NSString).pathExtension.isEmpty ? source.pathExtension : (file as NSString).pathExtension
+            var candidate = ending.isEmpty ? base : "\(base).\(ending)"
+            var number = 2
+            while !taken.insert(candidate.lowercased()).inserted {
+                candidate = ending.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ending)"
+                number += 1
+            }
+            paths[item.id] = "media/\(candidate)"
+            files.append((source, "media/\(candidate)"))
+        }
+        let timeline = OTIOExporter(project: project, name: name, mediaResolver: mediaResolver, bundledPaths: paths).document()
+        do {
+            let archive = try ZipWriter(url: url)
+            try archive.add(Data("1.0.0".utf8), at: "version.txt")
+            try archive.add(timeline, at: OTIOBundle.timelineFileName)
+            for file in files { try archive.add(contentsOf: file.source, at: file.path) }
+            try archive.finish()
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
     }
 
     /// Opens the bundle and reads its timeline, coordinated, so one in cloud
