@@ -18,6 +18,8 @@ struct TimelineCanvas: View {
     var selected: Set<Clip.ID> = []
     var selectedTransition: ClipTransition.ID?
     var hovered: Clip.ID?
+    /// The clips whose fades can be dragged.
+    var fadeHandles: Set<Clip.ID> = []
     var markers: [Marker] = []
     var selectedMarker: Marker.ID?
     var markedIn: CMTime?
@@ -39,9 +41,9 @@ struct TimelineCanvas: View {
     @Environment(\.displayScale) private var displayScale
 
     #if os(macOS)
-    static let handleWidth = 8.0
+    nonisolated static let handleWidth = 8.0
     #else
-    static let handleWidth = 14.0
+    nonisolated static let handleWidth = 14.0
     #endif
 
     var body: some View {
@@ -209,8 +211,12 @@ struct TimelineCanvas: View {
             // Kept in sight at the leading edge when the clip's start is
             // scrolled away.
             var labelX = max(rect.minX, visible.lowerBound) + 6
-            // Clear of a selected clip's start handle.
+            // Clear of a selected clip's start handle, and of its fade's.
             if selected.contains(clip.id) { labelX = max(labelX, rect.minX + min(Self.handleWidth, rect.width / 3) + 4) }
+            if fadeHandles.contains(clip.id), let handle = layout.fadeHandle(of: clip, edge: .start, inRow: row),
+               abs(handle.x - labelX) < 40 {
+                labelX = max(labelX, handle.x + TimelineLayout.fadeHandleSize / 2 + 4)
+            }
             layer.addFilter(.shadow(color: .black.opacity(0.6), radius: 1.5))
             // A video whose sound has been detached says so.
             if clip.isAudioDetached {
@@ -241,6 +247,18 @@ struct TimelineCanvas: View {
         context.stroke(shape, with: .color(color), lineWidth: 1)
         if selected.contains(clip.id) {
             drawSelection(rect, in: &context)
+        }
+        if fadeHandles.contains(clip.id) { drawFadeHandles(of: clip, row: row, in: &context) }
+    }
+
+    /// A dot at the end of each fade, to drag it by.
+    private func drawFadeHandles(of clip: Clip, row: Int, in context: inout GraphicsContext) {
+        for edge in [ClipEdge.start, .end] {
+            guard let point = layout.fadeHandle(of: clip, edge: edge, inRow: row) else { continue }
+            let size = TimelineLayout.fadeHandleSize
+            let dot = Path(ellipseIn: CGRect(x: point.x - size / 2, y: point.y - size / 2, width: size, height: size))
+            context.fill(dot, with: .color(.white))
+            context.stroke(dot, with: .color(.black.opacity(0.6)), lineWidth: 1)
         }
     }
 

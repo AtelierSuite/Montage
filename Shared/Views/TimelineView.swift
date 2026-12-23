@@ -19,7 +19,8 @@ import SwiftUI
 ///   crosses, adding them to the selection with `selectsMultiple`, Command
 ///   or Shift.
 /// - The handles at the ends of selected clips, and of the clip under the
-///   pointer on a Mac, trim them, in the editor's trim style.
+///   pointer on a Mac, trim them, in the editor's trim style, and the dots
+///   along the top of those with sound drag how long it fades in and out.
 /// - Right-clicking a clip, or long-pressing one on iOS and letting go
 ///   without moving it, brings up its menu.
 /// - Pinching zooms about where the pinch is.
@@ -332,7 +333,7 @@ struct TimelineView: View {
             TimelineCanvas(
                 layout: layout, origin: origin, media: mediaByID, frames: editor.playback.frames,
                 selected: editor.timeline.selectedClipIDs, selectedTransition: editor.timeline.selectedTransitionID,
-                hovered: hoveredClipID,
+                hovered: hoveredClipID, fadeHandles: fadeHandleClips(layout),
                 markers: editor.project.markers, selectedMarker: editor.timeline.selectedMarkerID,
                 markedIn: editor.timeline.markedIn, markedOut: editor.timeline.markedOut,
                 snapTime: drag?.snap?.point.time, syncOffsets: syncOffsets, thumbnails: thumbnails, stripFrames: stripFrames, waveforms: waveforms,
@@ -354,6 +355,7 @@ struct TimelineView: View {
                 .offset(x: scrollOffset)
                 .allowsHitTesting(false)
             trimHandles(layout, visible: origin...(origin + canvasWidth))
+            fadeHandles(layout, visible: origin...(origin + canvasWidth))
             TimelineKeyframes(layout: layout, space: Self.space)
             if let rect = marquee?.rect.intersection(CGRect(x: 0, y: 0, width: width, height: height)), !rect.isNull {
                 MarqueeRectangle(rect: rect)
@@ -659,6 +661,54 @@ struct TimelineView: View {
                             drag = TimelineDrag.trim(
                                 id, edge: edge, at: lanePoint(value.startLocation), layout: layout, editor: editor
                             )
+                        }
+                        dragged(to: value.location)
+                    }
+                    .onEnded { _ in endDrag() }
+            )
+            .accessibilityHidden(true)
+    }
+
+    // MARK: - Fading
+
+    /// The clips with sound whose fades can be dragged: the selected ones,
+    /// and the one under the pointer.
+    private func fadeHandleClips(_ layout: TimelineLayout) -> Set<Clip.ID> {
+        let offered = editor.timeline.selectedClipIDs.union(hoveredClipID.map { [$0] } ?? [])
+        guard !offered.isEmpty else { return [] }
+        return Set(layout.rows.compactMap(\.track).filter { !$0.isLocked }.flatMap { track in
+            track.clips.filter { offered.contains($0.id) && AudioEffectsSection.hasSound($0, on: track, in: editor.project) }.map(\.id)
+        })
+    }
+
+    private func fadeHandles(_ layout: TimelineLayout, visible: ClosedRange<Double>) -> some View {
+        let offered = fadeHandleClips(layout)
+        return ForEach(layout.clips(in: visible).filter { offered.contains($0.clip.id) }, id: \.clip.id) { clip, row in
+            ForEach([ClipEdge.start, .end], id: \.self) { edge in
+                if let point = layout.fadeHandle(of: clip, edge: edge, inRow: row) {
+                    fadeHandle(clip, edge: edge, at: point, layout: layout)
+                }
+            }
+        }
+    }
+
+    private func fadeHandle(_ clip: Clip, edge: ClipEdge, at point: CGPoint, layout: TimelineLayout) -> some View {
+        let size = TimelineLayout.fadeHandleSize * 2
+        return Color.clear
+            .frame(width: size, height: size)
+            .contentShape(.rect)
+            #if os(macOS)
+            .pointerStyle(.frameResize(position: edge == .start ? .leading : .trailing, directions: [.inward, .outward]))
+            #endif
+            .offset(x: point.x - size / 2, y: point.y - TimelineLayout.fadeHandleSize / 2 - 2)
+            .gesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.viewportSpace))
+                    .updating($isDragGestureActive) { _, isActive, _ in isActive = true }
+                    .onChanged { value in
+                        if drag == nil {
+                            focus()
+                            if !editor.timeline.selectedClipIDs.contains(clip.id) { editor.select(clip.id) }
+                            drag = TimelineDrag.fade(clip, edge: edge, at: lanePoint(value.startLocation), layout: layout, editor: editor)
                         }
                         dragged(to: value.location)
                     }

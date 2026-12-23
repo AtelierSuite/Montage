@@ -88,6 +88,24 @@ struct TimelineLayout {
 
     static let minimumTransitionWidth = 14.0
 
+    #if os(macOS)
+    static let fadeHandleSize = 8.0
+    #else
+    static let fadeHandleSize = 12.0
+    #endif
+
+    /// The middle of the handle that drags a clip's fade in or out: where
+    /// the fade ends, at the top of the clip, clear of its trim handle. Nil
+    /// if the clip is too short for one at each end.
+    func fadeHandle(of clip: Clip, edge: ClipEdge, inRow index: Int) -> CGPoint? {
+        let rect = rect(of: clip, inRow: index)
+        let margin = TimelineCanvas.handleWidth + Self.fadeHandleSize
+        guard rect.width >= margin * 2 + Self.fadeHandleSize else { return nil }
+        let fade = x(edge == .start ? clip.audioFadeIn : clip.audioFadeOut)
+        let distance = min(max(fade, margin), rect.width - margin)
+        return CGPoint(x: edge == .start ? rect.minX + distance : rect.maxX - distance, y: rect.minY + Self.fadeHandleSize / 2 + 2)
+    }
+
     // MARK: - Hit testing
 
     /// The transition at a point, and the row it's in. Transitions are over
