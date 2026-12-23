@@ -2,13 +2,15 @@ import CoreMedia
 import MontageEngine
 import SwiftUI
 
-/// The project's frame size, from presets or typed in, and its frame rate.
+/// The project's frame size, from presets or typed in, its frame rate and its
+/// colours.
 struct ProjectSettingsView: View {
     @Environment(ProjectEditor.self) private var editor
     @Environment(\.dismiss) private var dismiss
     @State private var width = 1920
     @State private var height = 1080
     @State private var frameDuration = CMTime(value: 1, timescale: 30)
+    @State private var colorSpace = ProjectColorSpace.rec709
     /// Called once done, where the sheet isn't dismissed by SwiftUI.
     var onDone: (() -> Void)?
 
@@ -65,6 +67,13 @@ struct ProjectSettingsView: View {
                 } footer: {
                     Text("ProjectSettings.Footer")
                 }
+                Section {
+                    Picker("ProjectSettings.ColorSpace", selection: $colorSpace) {
+                        ForEach(ProjectColorSpace.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                } footer: {
+                    Text("ProjectSettings.ColorSpace.Footer")
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("ProjectSettings.Title")
@@ -77,7 +86,9 @@ struct ProjectSettingsView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("ProjectSettings.Apply") {
-                        editor.changeSettings(ProjectSettings(renderSize: CGSize(width: width, height: height), frameDuration: frameDuration))
+                        editor.changeSettings(ProjectSettings(
+                            renderSize: CGSize(width: width, height: height), frameDuration: frameDuration, colorSpace: colorSpace
+                        ))
                         close()
                     }
                     .disabled(!isValid)
@@ -90,9 +101,10 @@ struct ProjectSettingsView: View {
             height = Int(settings.renderSize.height)
             frameDuration = ProjectSettings.frameRates.first { $0.frameDuration == settings.frameDuration }?.frameDuration
                 ?? ProjectSettings.frameDuration(nearestRate: settings.frameRate)
+            colorSpace = settings.colorSpace
         }
         #if os(macOS)
-        .frame(minWidth: 380, minHeight: 360)
+        .frame(minWidth: 380, minHeight: 460)
         #endif
     }
 

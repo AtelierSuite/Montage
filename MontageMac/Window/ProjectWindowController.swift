@@ -166,10 +166,10 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
 
     // MARK: - Settings
 
-    /// File > Project Settings: the frame size and rate, in a sheet.
+    /// File > Project Settings: the frame size, rate and colours, in a sheet.
     @objc func showProjectSettings(_ sender: Any?) {
         guard let window, window.attachedSheet == nil else { return }
-        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 500), styleMask: [.titled], backing: .buffered, defer: true)
         sheet.contentViewController = NSHostingController(rootView: ProjectSettingsView { [weak window, weak sheet] in
             if let sheet { window?.endSheet(sheet) }
         }.environment(editor))

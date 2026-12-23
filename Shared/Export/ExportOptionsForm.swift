@@ -31,6 +31,12 @@ struct ExportOptionsForm: View {
         Picker("Export.Codec", selection: $settings.codec) {
             ForEach(settings.format.videoCodecs, id: \.self) { Text(verbatim: $0.title).tag($0) }
         }
+        if projectSettings.colorSpace.isHDR, settings.format.videoCodecs.contains(.hevc) {
+            Toggle(isOn: $settings.isHDR) {
+                Text("Export.HDR")
+                Text("Export.HDR.Detail")
+            }
+        }
         Picker("Export.Resolution", selection: $settings.resolution) {
             ForEach(ExportResolution.options(for: projectSettings.renderSize), id: \.self) {
                 Text(verbatim: $0.title(for: projectSettings.renderSize)).tag($0)

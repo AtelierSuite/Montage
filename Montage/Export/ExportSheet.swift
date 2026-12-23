@@ -37,7 +37,7 @@ struct ExportSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Page] = []
     @State private var kind = ExportSheet.lastKind
-    @State private var settings = ExportSheet.lastSettings
+    @State private var settings: ExportSettings
     @State private var destination = Destination.files
     @State private var rangeOnly = false
     @State private var timelineFormat = ExportSheet.lastTimelineFormat
@@ -51,6 +51,12 @@ struct ExportSheet: View {
     /// What a video export would leave out, asked about before it starts.
     @State private var videoOmission: String?
     @State private var isCheckingExport = false
+
+    init(editor: ProjectEditor, title: String) {
+        self.editor = editor
+        self.title = title
+        _settings = State(initialValue: Self.lastSettings.starting(for: editor.project.settings))
+    }
 
     private var queue: ExportQueue { ExportCenter.queue }
 

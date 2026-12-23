@@ -13,7 +13,7 @@ enum ExportSavePanel {
     private static var lastSettings = ExportSettings()
 
     static func begin(for window: NSWindow, editor: ProjectEditor, title: String) {
-        let model = Model(settings: lastSettings)
+        let model = Model(settings: lastSettings.starting(for: editor.project.settings))
         let formats = ExportFormat.allCases.filter { ExportCenter.queue.exporter.supports($0) }
         if !formats.contains(model.settings.format) { model.settings.format = .mp4 }
 
@@ -53,7 +53,7 @@ enum ExportSavePanel {
     /// library, while the user is here to answer.
     static func beginForPhotos(for window: NSWindow, editor: ProjectEditor, title: String) {
         guard window.attachedSheet == nil else { return }
-        let model = Model(settings: lastSettings)
+        let model = Model(settings: lastSettings.starting(for: editor.project.settings))
         let formats = ExportFormat.allCases.filter { $0.canSaveToPhotos && ExportCenter.queue.exporter.supports($0) }
         if !formats.contains(model.settings.format) { model.settings.format = .mp4 }
         let markedRange = editor.markedRange
