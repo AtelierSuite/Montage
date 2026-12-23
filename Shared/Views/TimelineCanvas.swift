@@ -235,6 +235,11 @@ struct TimelineCanvas: View {
                 layer.draw(symbol, at: CGPoint(x: labelX, y: rect.minY + 3), anchor: .topLeading)
                 labelX += symbol.measure(in: rect.size).width + 4
             }
+            for name in clip.retimingSymbols {
+                let symbol = layer.resolve(Text(Image(systemName: name)).font(.caption2).foregroundStyle(.white))
+                layer.draw(symbol, at: CGPoint(x: labelX, y: rect.minY + 3), anchor: .topLeading)
+                labelX += symbol.measure(in: rect.size).width + 4
+            }
             // Slipped out of sync, by how many frames.
             if let offset = syncOffsets[clip.id] {
                 let frames = Int64((offset.seconds / self.frames.frameDuration.seconds).rounded())
@@ -351,20 +356,33 @@ struct TimelineCanvas: View {
         visible: ClosedRange<Double>, onPicture: Bool
     ) {
         let band = onPicture ? CGRect(x: rect.minX, y: rect.maxY - 14, width: rect.width, height: 14) : rect.insetBy(dx: 0, dy: 3)
-        let start = max(rect.minX, visible.lowerBound)
+        let left = max(rect.minX, visible.lowerBound)
         let end = min(rect.maxX, visible.upperBound)
-        guard end > start else { return }
+        guard end > left else { return }
         // A bar for each point in sight, each the loudest of the media it
         // covers, so nothing is lost however far out the timeline is zoomed.
-        let first = start.rounded(.down)
+        let first = left.rounded(.down)
         let count = Int((end - first).rounded(.up))
-        let rate = clip.speed.rate
-        let source = CMTimeRange(
-            start: clip.sourceRange.start + CMTime(seconds: layout.seconds(atX: first - rect.minX) * rate, preferredTimescale: 6000),
-            duration: CMTime(seconds: layout.seconds(atX: Double(count)) * rate, preferredTimescale: 6000)
-        )
+        let start = first - rect.minX
+        let heights: [Float]
+        if clip.speedCurve == nil {
+            let rate = clip.speed.rate
+            let from = layout.seconds(atX: start) * rate, length = layout.seconds(atX: Double(count)) * rate
+            let source = clip.sourceRange
+            let range = CMTimeRange(
+                start: CMTime(seconds: clip.isReversed ? source.end.seconds - from - length : source.start.seconds + from, preferredTimescale: 6000),
+                duration: CMTime(seconds: length, preferredTimescale: 6000)
+            )
+            let forwards = peaks.peaks(in: range, count: count)
+            heights = clip.isReversed ? forwards.reversed() : forwards
+        } else {
+            let times = (0...count).map {
+                clip.sourceTime(clip.timelineStart + CMTime(seconds: layout.seconds(atX: start + Double($0)), preferredTimescale: 6000))
+            }
+            heights = zip(times, times.dropFirst()).map { peaks.peaks(in: CMTimeRange(start: min($0, $1), end: max($0, $1)), count: 1)[0] }
+        }
         var bars = Path()
-        for (index, peak) in peaks.peaks(in: source, count: count).enumerated() {
+        for (index, peak) in heights.enumerated() {
             let height = Double(peak) * band.height
             let x = first + Double(index)
             bars.addRect(CGRect(x: x, y: onPicture ? band.maxY - height : band.midY - height / 2, width: 1, height: max(height, 0.5)))
@@ -511,5 +529,13 @@ struct TimelineCanvas: View {
             line.addLine(to: CGPoint(x: x, y: bottom))
             context.stroke(line, with: .color(.yellow), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
         }
+    }
+}
+
+private extension Clip {
+    /// Signs of a clip that doesn't play its media steadily forwards.
+    var retimingSymbols: [String] {
+        if freezeTime != nil { return ["snowflake"] }
+        return (isReversed ? ["backward.fill"] : []) + (speedCurve != nil ? ["point.topleft.down.to.point.bottomright.curvepath"] : [])
     }
 }

@@ -65,7 +65,8 @@ extension Project {
     }
 
     /// Holds the frame of a clip at a time for `duration`: the clip is cut
-    /// there and what follows on its track moves along to make room. With
+    /// there and what follows on its track moves along to make room, and so
+    /// does what follows on the tracks of the clips linked to it. With
     /// `syncingTracks`, every other unlocked track is moved along too.
     /// Returns the freeze frame's ID.
     @discardableResult
@@ -94,9 +95,11 @@ extension Project {
         if syncingTracks {
             insertTime(duration, at: time)
         } else {
-            splitClip(id, at: time)
-            guard let index = tracks.firstIndex(where: { $0.id == trackID }) else { return nil }
-            shiftClips(onTrackAt: index, from: time, by: duration)
+            let linked = includingLinked([id])
+            for index in tracks.indices where !tracks[index].isLocked && tracks[index].clips.contains(where: { linked.contains($0.id) }) {
+                for clip in tracks[index].clips { splitClip(clip.id, at: time) }
+                shiftClips(onTrackAt: index, from: time, by: duration)
+            }
         }
         guard let index = tracks.firstIndex(where: { $0.id == trackID }) else { return nil }
         tracks[index].insert(frozen)

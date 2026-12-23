@@ -91,6 +91,33 @@ extension ProjectEditor {
         perform(String(localized: "Action.Split")) { $0.splitClips(ids, at: time) }
     }
 
+    /// How long a freeze frame is when it's added; it can be trimmed after.
+    private static let freezeFrameDuration = CMTime(value: 2, timescale: 1)
+
+    /// The clip a freeze frame is taken from: a selected one under the
+    /// playhead, or else the one in front there.
+    private func clipToFreeze(selecting selection: Set<Clip.ID>) -> Clip.ID? {
+        let time = playheadFrame
+        let under = project.tracks.flatMap(\.clips).map(\.id).filter { project.canFreezeFrame(ofClip: $0, at: time) }
+        return under.last(where: selection.contains) ?? under.last
+    }
+
+    var canAddFreezeFrame: Bool { canAddFreezeFrame(selecting: selectedClipIDs) }
+
+    func canAddFreezeFrame(selecting selection: Set<Clip.ID>) -> Bool { clipToFreeze(selecting: selection) != nil }
+
+    /// Holds the frame under the playhead, moving what follows along.
+    func addFreezeFrame() {
+        guard let id = clipToFreeze(selecting: selectedClipIDs) else { return }
+        let time = playheadFrame
+        let syncsTracks = timeline.syncsTracks
+        var added: Clip.ID?
+        perform(String(localized: "Action.AddFreezeFrame")) {
+            added = $0.addFreezeFrame(ofClip: id, at: time, lasting: Self.freezeFrameDuration, syncingTracks: syncsTracks)
+        }
+        if let added { select(added) }
+    }
+
     // MARK: - Deleting
 
     var canDelete: Bool {

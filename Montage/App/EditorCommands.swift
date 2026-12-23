@@ -87,6 +87,9 @@ struct EditorCommands: Commands {
         Button("Edit.Split") { editor?.splitAtPlayhead() }
             .keyboardShortcut("b", modifiers: .command)
             .disabled(!(editor?.canSplit ?? false))
+        Button("Edit.AddFreezeFrame") { editor?.addFreezeFrame() }
+            .keyboardShortcut("f", modifiers: .option)
+            .disabled(!(editor?.canAddFreezeFrame ?? false))
         Button("Edit.AddCrossDissolve") { editor?.addCrossDissolve() }
             .keyboardShortcut("t", modifiers: .command)
             .disabled(!(editor?.canAddTransition ?? false))

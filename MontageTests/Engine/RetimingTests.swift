@@ -89,6 +89,16 @@ struct RetimingModelTests {
         #expect(!project.canChangeSpeed(of: still) && !project.canDetachAudio(from: still))
     }
 
+    @Test func aFreezeFrameKeepsLinkedSoundInStep() throws {
+        var (project, id) = project()
+        let sound = Clip(mediaID: item.id, sourceRange: CMTimeRange(start: seconds(2), duration: seconds(4)))
+        project.tracks.append(Track(kind: .audio, clips: [sound]))
+        project.linkClips([id, sound.id])
+        project.addFreezeFrame(ofClip: id, at: seconds(1), lasting: seconds(2))
+        #expect(project.tracks[1].clips.map(\.timelineStart) == [.zero, seconds(3)])
+        #expect(project.tracks[0].clips.map(\.timelineStart) == [.zero, seconds(1), seconds(3)])
+    }
+
     @Test func aFreezeFrameKeepsTheLookOfItsMoment() throws {
         var (project, id) = project {
             $0.opacity = Animatable(1, keyframes: [Keyframe(time: .zero, value: 0), Keyframe(time: seconds(2), value: 1)])

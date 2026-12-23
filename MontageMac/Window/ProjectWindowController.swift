@@ -195,6 +195,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     /// Edit > Select All, when no text takes it first: every clip.
     override func selectAll(_ sender: Any?) { editor.selectAllClips() }
     @objc func splitClips(_ sender: Any?) { editor.splitAtPlayhead() }
+    @objc func addFreezeFrame(_ sender: Any?) { editor.addFreezeFrame() }
     @objc func detachAudio(_ sender: Any?) { editor.detachAudio() }
     @objc func addMarker(_ sender: Any?) { editor.addMarkerAtPlayhead() }
     @objc func deleteMarkedRange(_ sender: Any?) { editor.deleteMarkedRange(ripple: false) }
@@ -229,7 +230,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     /// What the menus can't do while words are typed in the preview: the
     /// keys would edit the timeline or move the playhead from under them.
     private static let unavailableWhileTyping: Set<Selector> = [
-        #selector(splitClips(_:)), #selector(detachAudio(_:)), #selector(rippleDelete(_:)), #selector(delete(_:)),
+        #selector(splitClips(_:)), #selector(addFreezeFrame(_:)), #selector(detachAudio(_:)), #selector(rippleDelete(_:)), #selector(delete(_:)),
         #selector(addMarker(_:)), #selector(goToPreviousKeyframe(_:)), #selector(goToNextKeyframe(_:)),
         #selector(goToPreviousMarker(_:)), #selector(goToNextMarker(_:)), #selector(copy(_:)), #selector(cut(_:)),
         #selector(paste(_:)), #selector(duplicateClips(_:)), #selector(pasteAttributes(_:)),
@@ -249,6 +250,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         case #selector(paste(_:)): return editor.canPaste
         case #selector(pasteAttributes(_:)): return editor.canPasteAttributes
         case #selector(splitClips(_:)): return editor.canSplit
+        case #selector(addFreezeFrame(_:)): return editor.canAddFreezeFrame
         case #selector(detachAudio(_:)): return editor.canDetachAudio
         case #selector(addMarker(_:)): return editor.playback.hasContent
         case #selector(insertCaption(_:)): return editor.canAddCaption
