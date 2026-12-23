@@ -4,12 +4,15 @@ import UIKit
 
 /// The focused project's editor, and what its window shows, for the menu
 /// bar's commands.
-struct EditorCommandContext {
+struct EditorCommandContext: Equatable {
     let editor: ProjectEditor
     let importMedia: () -> Void
     let importProject: () -> Void
     let export: () -> Void
     let showSettings: () -> Void
+
+    /// By editor alone, or the menus and the editor's view update each other for ever.
+    static func == (a: Self, b: Self) -> Bool { a.editor === b.editor }
 }
 
 extension FocusedValues {
