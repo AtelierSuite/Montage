@@ -24,6 +24,8 @@ public struct RenderSource: @unchecked Sendable {
     public var frameDuration: CMTime
     /// The part to export. Nil exports the whole asset.
     public var timeRange: CMTimeRange?
+    /// The captions to write as a track of their own, if any.
+    public var subtitles: [Caption] = []
 
     public init(
         asset: AVAsset, videoComposition: AVVideoComposition? = nil, audioMix: AVAudioMix? = nil,
@@ -71,9 +73,12 @@ public struct RenderContext: Sendable {
     /// that carries on in the background may lose the GPU where the device or
     /// the app can't keep it; the composition should then render on the CPU.
     public var allowsGPU: Bool
+    /// What the export does with the project's captions.
+    public var captions: ExportCaptions
 
-    public init(allowsGPU: Bool = true) {
+    public init(allowsGPU: Bool = true, captions: ExportCaptions = .burnedIn) {
         self.allowsGPU = allowsGPU
+        self.captions = captions
     }
 }
 

@@ -31,10 +31,12 @@ public struct Project: Equatable, Sendable {
     /// The transitions at cuts between clips, in no particular order (see
     /// `placedTransitions(on:)` for where they play).
     public var transitions: [ClipTransition]
+    /// The words shown over the picture.
+    public var captions: CaptionTrack
 
     public init(
         settings: ProjectSettings = ProjectSettings(), media: [MediaItem] = [], bins: [MediaBin] = [], tracks: [Track] = [],
-        markers: [Marker] = [], transitions: [ClipTransition] = []
+        markers: [Marker] = [], transitions: [ClipTransition] = [], captions: CaptionTrack = CaptionTrack()
     ) {
         formatVersion = Self.currentFormatVersion
         self.settings = settings
@@ -43,6 +45,7 @@ public struct Project: Equatable, Sendable {
         self.tracks = tracks
         self.markers = markers
         self.transitions = transitions
+        self.captions = captions
     }
 
     /// How long the project runs: to the end of its last clip.
@@ -74,7 +77,7 @@ public struct Project: Equatable, Sendable {
 
 extension Project: Codable {
     private enum CodingKeys: String, CodingKey {
-        case formatVersion, settings, media, bins, tracks, markers, transitions
+        case formatVersion, settings, media, bins, tracks, markers, transitions, captions
     }
 
     // Everything but the version is optional to read, so a project saved
@@ -88,6 +91,7 @@ extension Project: Codable {
         tracks = try container.decodeIfPresent([Track].self, forKey: .tracks) ?? []
         markers = try container.decodeIfPresent([Marker].self, forKey: .markers) ?? []
         transitions = try container.decodeIfPresent([ClipTransition].self, forKey: .transitions) ?? []
+        captions = try container.decodeIfPresent(CaptionTrack.self, forKey: .captions) ?? CaptionTrack()
         markStillImageClips()
     }
 
@@ -113,6 +117,7 @@ extension Project: Codable {
         try container.encode(tracks, forKey: .tracks)
         try container.encode(markers, forKey: .markers)
         try container.encode(transitions, forKey: .transitions)
+        if captions != CaptionTrack() { try container.encode(captions, forKey: .captions) }
     }
 }
 

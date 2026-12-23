@@ -87,13 +87,20 @@ final class VideoCompositor: NSObject, AVVideoCompositing {
         // The clips as they are now; one that's gone since the build is drawn
         // as it was until the rebuild that drops it is swapped in.
         let layers = instruction.layers
-        let clips = instruction.snapshot.read { project in
-            layers.map { project.clip(id: $0.clip.id)?.clip }
+        let time = request.compositionTime
+        let (clips, caption) = instruction.snapshot.read { project in
+            (layers.map { project.clip(id: $0.clip.id)?.clip }, project.captions.shownClip(at: time))
         }
         let renderSize = instruction.renderSize
         let outputScale = renderSize.width > 0 ? outputSize.width / renderSize.width : 1
-        let time = request.compositionTime
-        let frameLayers = zip(layers, clips).compactMap { layer, clip -> FrameComposer.Layer? in
+        func drawn(_ clip: Clip, as layer: CompositorLayer) -> FrameComposer.Layer? {
+            let clipTime = layer.clip.localTime(time)
+            let scale = LayerArtwork.drawingScale(outputScale: outputScale, layerScale: clip.transform.scale.value(at: clipTime))
+            guard let drawn = LayerArtwork.shared.picture(of: clip.content, at: clipTime, renderSize: renderSize, scale: scale)
+            else { return nil }
+            return FrameComposer.Layer(image: CIImage(cgImage: drawn.image), layer: layer, clip: clip, drawnScale: drawn.scale)
+        }
+        var frameLayers = zip(layers, clips).compactMap { layer, clip -> FrameComposer.Layer? in
             let clip = clip ?? layer.clip
             switch layer.source {
             case .track(let trackID):
@@ -103,18 +110,12 @@ final class VideoCompositor: NSObject, AVVideoCompositing {
                 guard let image = still.picture(for: outputSize) else { return nil }
                 return FrameComposer.Layer(image: image, layer: layer, clip: clip)
             case .drawn:
-                let clipTime = layer.clip.localTime(time)
-                let scale = LayerArtwork.drawingScale(
-                    outputScale: outputScale, layerScale: clip.transform.scale.value(at: clipTime)
-                )
-                guard let drawn = LayerArtwork.shared.picture(
-                    of: clip.content, at: clipTime, renderSize: renderSize, scale: scale
-                ) else { return nil }
-                return FrameComposer.Layer(
-                    image: CIImage(cgImage: drawn.image), layer: layer, clip: clip, drawnScale: drawn.scale
-                )
+                return drawn(clip, as: layer)
             }
         }
+        if let caption, let layer = drawn(caption, as: CompositorLayer(
+            source: .drawn, clip: caption, naturalSize: renderSize, preferredTransform: .identity
+        )) { frameLayers.append(layer) }
         let image = FrameComposer.compose(
             frameLayers, at: request.compositionTime, renderSize: instruction.renderSize, outputSize: outputSize
         )

@@ -35,6 +35,9 @@ public enum ExportFormat: String, CaseIterable, Codable, Hashable, Sendable {
 
     /// Photos takes MP4, but not AVI.
     public var canSaveToPhotos: Bool { self == .mp4 }
+
+    /// Only an MP4 can carry captions as a track of their own.
+    public var captionChoices: [ExportCaptions] { self == .mp4 ? ExportCaptions.allCases : [.burnedIn, .none] }
 }
 
 /// How the video is compressed.
@@ -145,19 +148,33 @@ public enum ExportQuality: String, CaseIterable, Codable, Hashable, Sendable {
     }
 }
 
+/// What an export does with the project's captions.
+public enum ExportCaptions: String, CaseIterable, Codable, Hashable, Sendable {
+    /// Drawn into the picture.
+    case burnedIn
+    /// Written as a subtitle track the player can turn on and off.
+    case track
+    case none
+}
+
 /// Everything the user chooses about an export.
 public struct ExportSettings: Hashable, Codable, Sendable {
     public var format: ExportFormat {
-        didSet { if !format.videoCodecs.contains(codec) { codec = format.videoCodecs[0] } }
+        didSet {
+            if !format.videoCodecs.contains(codec) { codec = format.videoCodecs[0] }
+            if !format.captionChoices.contains(captions) { captions = .burnedIn }
+        }
     }
     public var codec: ExportVideoCodec
     public var resolution: ExportResolution
     public var frameRate: ExportFrameRate
     public var quality: ExportQuality
+    public var captions: ExportCaptions
 
     public init(
         format: ExportFormat = .mp4, codec: ExportVideoCodec? = nil, resolution: ExportResolution = .project,
-        frameRate: ExportFrameRate = .project, quality: ExportQuality = .high
+        frameRate: ExportFrameRate = .project, quality: ExportQuality = .high,
+        captions: ExportCaptions = .burnedIn
     ) {
         self.format = format
         let codec = codec ?? format.videoCodecs[0]
@@ -165,6 +182,7 @@ public struct ExportSettings: Hashable, Codable, Sendable {
         self.resolution = resolution
         self.frameRate = frameRate
         self.quality = quality
+        self.captions = format.captionChoices.contains(captions) ? captions : .burnedIn
     }
 
     // MARK: - Derived
