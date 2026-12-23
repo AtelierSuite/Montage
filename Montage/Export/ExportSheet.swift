@@ -160,7 +160,7 @@ struct ExportSheet: View {
             ExportOptionsForm(
                 settings: $settings, formats: formats,
                 projectSettings: editor.project.settings, duration: editor.project.duration,
-                markedRange: editor.markedRange, rangeOnly: $rangeOnly
+                hasCaptions: !editor.project.captions.isEmpty, markedRange: editor.markedRange, rangeOnly: $rangeOnly
             )
         } footer: {
             if editor.markedRange != nil { Text("Export.MarkedRange.NotKept") }

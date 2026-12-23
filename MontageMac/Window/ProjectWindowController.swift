@@ -1,5 +1,6 @@
 import AppKit
 import MontageEngine
+import MontageFormats
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -138,6 +139,17 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         }
     }
 
+    // MARK: - Captions
+
+    @objc func insertCaption(_ sender: Any?) { editor.addCaption() }
+    @objc func importCaptions(_ sender: Any?) { editor.timeline.captionFileRequest = .read }
+    /// File > Export Captions: the menu item's tag is the file kind's place.
+    @objc func exportCaptions(_ sender: Any?) {
+        let files = CaptionFile.allCases
+        let index = (sender as? NSMenuItem)?.tag ?? 0
+        editor.timeline.captionFileRequest = .write(files.indices.contains(index) ? files[index] : .srt)
+    }
+
     // MARK: - Exporting
 
     /// File > Export, and the toolbar's Export button.
@@ -239,6 +251,8 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         case #selector(splitClips(_:)): return editor.canSplit
         case #selector(detachAudio(_:)): return editor.canDetachAudio
         case #selector(addMarker(_:)): return editor.playback.hasContent
+        case #selector(insertCaption(_:)): return editor.canAddCaption
+        case #selector(exportCaptions(_:)): return !editor.project.captions.isEmpty
         case #selector(deleteMarkedRange(_:)), #selector(rippleDeleteMarkedRange(_:)), #selector(playMarkedRange(_:)),
              #selector(loopMarkedRange(_:)), #selector(clearMarkedRange(_:)):
             return editor.markedRange != nil

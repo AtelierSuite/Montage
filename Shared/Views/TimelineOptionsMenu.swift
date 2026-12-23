@@ -33,6 +33,7 @@ struct TimelineOptionsMenu<Label: View>: View {
                 Button("Edit.AddCrossDissolve", systemImage: "square.split.diagonal") { editor.addCrossDissolve() }
                     .disabled(!editor.canAddTransition)
                 Button("Edit.SelectAll", systemImage: "checklist") { editor.selectAllClips() }
+                Menu("Timeline.Captions", systemImage: "captions.bubble") { CaptionMenuItems() }
             }
             Section {
                 Button("Edit.Paste", systemImage: "doc.on.clipboard") { editor.paste() }

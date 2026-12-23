@@ -111,6 +111,10 @@ struct EditorCommands: Commands {
         Button("Marker.Next") { editor?.goToNextMarker() }
             .keyboardShortcut("'", modifiers: .control)
             .disabled(editor?.project.markers.isEmpty ?? true)
+        if let editor {
+            Divider()
+            Menu("Timeline.Captions") { CaptionMenuItems().environment(editor) }
+        }
     }
 
     @ViewBuilder

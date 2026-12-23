@@ -11,6 +11,8 @@ struct ExportOptionsForm: View {
     var formats: [ExportFormat] = ExportFormat.allCases
     let projectSettings: ProjectSettings
     let duration: CMTime
+    /// Whether the project has captions to choose what to do with.
+    var hasCaptions = false
     /// The range marked with I and O, if one is, with whether to export only it.
     var markedRange: CMTimeRange?
     var rangeOnly: Binding<Bool>?
@@ -42,6 +44,11 @@ struct ExportOptionsForm: View {
         Picker("Export.Quality", selection: $settings.quality) {
             ForEach(ExportQuality.allCases, id: \.self) { Text(verbatim: $0.title).tag($0) }
         }
+        if hasCaptions {
+            Picker("Timeline.Captions", selection: $settings.captions) {
+                ForEach(settings.format.captionChoices, id: \.self) { Text($0.title).tag($0) }
+            }
+        }
         LabeledContent("Export.EstimatedSize") {
             Text(verbatim: estimate)
                 .monospacedDigit()
@@ -55,5 +62,15 @@ struct ExportOptionsForm: View {
         )
         let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
         return String(format: String(localized: "Export.EstimatedSize.Value"), size)
+    }
+}
+
+extension ExportCaptions {
+    var title: LocalizedStringKey {
+        switch self {
+        case .burnedIn: "Export.Captions.BurnedIn"
+        case .track: "Export.Captions.Track"
+        case .none: "Export.Captions.None"
+        }
     }
 }

@@ -138,6 +138,7 @@ struct TimelineView: View {
             viewport = CGSize(width: max(0, size.width - headerWidth), height: size.height)
         }
         .simultaneousGesture(pinching)
+        .captionFiles(editor: editor)
         .background(.background.secondary)
         .alert("Timeline.Track.NameTitle", isPresented: isNamingTrack) {
             TextField("Timeline.Track.Name", text: $trackName)
@@ -180,6 +181,11 @@ struct TimelineView: View {
                 .padding(.leading, 8)
                 .frame(width: headerWidth, height: TimelineLayout.rulerHeight, alignment: .leading)
             Divider()
+            if layout.captionHeight > 0 {
+                TimelineCaptionHeader()
+                    .frame(width: headerWidth, height: layout.captionHeight - 1, alignment: .leading)
+                Divider()
+            }
             ForEach(layout.rows) { row in
                 header(row)
                     .frame(width: headerWidth, height: TimelineLayout.trackHeight - 1, alignment: .leading)
@@ -354,6 +360,23 @@ struct TimelineView: View {
                 .frame(width: max(viewport.width, 1), height: TimelineLayout.rulerHeight)
                 .offset(x: scrollOffset)
                 .allowsHitTesting(false)
+            if layout.captionHeight > 0 {
+                TimelineCaptionLane(
+                    layout: layout, visible: origin...(origin + canvasWidth), space: Self.viewportSpace, dragActivity: $isDragGestureActive
+                ) { caption, edge, start, location in
+                    if drag == nil {
+                        focus()
+                        editor.selectCaption(caption.id)
+                        drag = TimelineDrag.caption(caption, edge: edge, at: lanePoint(start), layout: layout, editor: editor)
+                        #if os(iOS)
+                        if edge == nil { pickUps += 1 }
+                        #endif
+                    }
+                    dragged(to: location)
+                } onDragEnd: {
+                    endDrag()
+                }
+            }
             trimHandles(layout, visible: origin...(origin + canvasWidth))
             fadeHandles(layout, visible: origin...(origin + canvasWidth))
             TimelineKeyframes(layout: layout, space: Self.space)
@@ -1117,7 +1140,7 @@ private struct PlayheadFollower: View {
 /// A long press, then a drag from where it was pressed, reporting where the
 /// press began and where the touch is now, in the named coordinate space.
 /// It ends however the touch does, cancelled included.
-private struct LongPressDragGesture: UIGestureRecognizerRepresentable {
+struct LongPressDragGesture: UIGestureRecognizerRepresentable {
     let space: String
     let changed: (_ start: CGPoint, _ location: CGPoint) -> Void
     /// Where the press began, and whether the touch moved away from there.

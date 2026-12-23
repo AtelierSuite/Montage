@@ -14,6 +14,8 @@ struct InspectorView: View {
             TransitionInspector(transition: transition)
         } else if let marker = editor.selectedMarker {
             MarkerInspector(marker: marker)
+        } else if let caption = editor.selectedCaption {
+            CaptionInspector(caption: caption)
         } else {
             empty
         }

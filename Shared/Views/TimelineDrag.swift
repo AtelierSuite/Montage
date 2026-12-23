@@ -24,6 +24,8 @@ struct TimelineDrag {
         /// the timeline is `range`, and its fades began `length` long, and
         /// the other `other`.
         case fade(Clip.ID, ClipEdge, range: CMTimeRange, length: CMTime, other: CMTime)
+        /// A caption being moved, or an edge of it trimmed, that began at `range`.
+        case caption(Caption.ID, ClipEdge?, range: CMTimeRange)
     }
 
     let action: Action
@@ -102,6 +104,15 @@ struct TimelineDrag {
         )
     }
 
+    /// Starts moving a caption, or trimming one edge of it.
+    static func caption(_ caption: Caption, edge: ClipEdge?, at point: CGPoint, layout: TimelineLayout, editor: ProjectEditor) -> TimelineDrag {
+        editor.beginGesture(String(localized: edge == nil ? "Action.MoveCaption" : "Action.TrimCaption"))
+        return TimelineDrag(
+            action: .caption(caption.id, edge, range: caption.timelineRange), start: point, layout: layout,
+            frames: editor.playback.frames, snapper: TimelineSnapper(project: editor.project, playhead: editor.playback.currentTime)
+        )
+    }
+
     private init(action: Action, start: CGPoint, layout: TimelineLayout, frames: FrameTime, snapper: TimelineSnapper) {
         self.action = action
         self.start = start
@@ -160,6 +171,27 @@ struct TimelineDrag {
             editor.updateGesture { project in
                 project.updateClip(id) { if edge == .start { $0.audioFadeIn = changed } else { $0.audioFadeOut = changed } }
             }
+
+        case let .caption(id, edge, range):
+            var offset = frames.rounded(seconds: layout.seconds(atX: point.x - start.x))
+            var changed: CMTimeRange
+            switch edge {
+            case nil:
+                changed = CMTimeRange(start: range.start + offset, duration: range.duration)
+                snap = isSnapping ? snapper.snap(changed, tolerance: tolerance) : nil
+                if let snap { offset = offset + snap.adjustment }
+                changed.start = max(.zero, range.start + offset)
+            case .start:
+                snap = isSnapping ? snapper.snap(range.start + offset, tolerance: tolerance) : nil
+                let time = max(.zero, snap?.point.time ?? range.start + offset)
+                changed = CMTimeRange(start: min(time, range.end - frames.frameDuration), end: range.end)
+            case .end:
+                snap = isSnapping ? snapper.snap(range.end + offset, tolerance: tolerance) : nil
+                let time = snap?.point.time ?? range.end + offset
+                changed = CMTimeRange(start: range.start, end: max(time, range.start + frames.frameDuration))
+            }
+            let minimum = frames.frameDuration, final = changed
+            editor.updateGesture { $0.captions.setRange(final, of: id, minimum: minimum) }
         }
     }
 }

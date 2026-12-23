@@ -1,5 +1,6 @@
 import AppKit
 import MontageEngine
+import MontageFormats
 
 /// The menu bar, built in code so every item is in one place alongside the
 /// action it sends. Items send their actions up the responder chain.
@@ -75,6 +76,15 @@ enum MainMenu {
         }
         menu.addItem(submenu(timeline))
         menu.addItem(.separator())
+        menu.addItem(item(String(localized: "Mac.Menu.ImportCaptions"), #selector(ProjectWindowController.importCaptions(_:))))
+        let captions = NSMenu(title: String(localized: "Mac.Menu.ExportCaptions"))
+        for (index, file) in CaptionFile.allCases.enumerated() {
+            let entry = item(file.title, #selector(ProjectWindowController.exportCaptions(_:)))
+            entry.tag = index
+            captions.addItem(entry)
+        }
+        menu.addItem(submenu(captions))
+        menu.addItem(.separator())
         menu.addItem(item(String(localized: "Mac.Menu.ProjectSettings"), #selector(ProjectWindowController.showProjectSettings(_:)),
                           "j", [.command]))
         return menu
@@ -139,6 +149,8 @@ enum MainMenu {
         }
         menu.addItem(submenu(shapes))
         menu.addItem(item(String(localized: "Mac.Menu.InsertImage"), #selector(ProjectWindowController.insertImageLayer(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item(String(localized: "Mac.Menu.InsertCaption"), #selector(ProjectWindowController.insertCaption(_:))))
         return menu
     }
 

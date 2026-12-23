@@ -27,7 +27,7 @@ enum ExportSavePanel {
 
         let accessory = NSHostingView(rootView: Accessory(
             model: model, formats: formats, projectSettings: editor.project.settings, duration: editor.project.duration,
-            markedRange: editor.markedRange
+            hasCaptions: !editor.project.captions.isEmpty, markedRange: editor.markedRange
         ) { [weak panel] format in
             guard let panel else { return }
             panel.allowedContentTypes = [format.contentType]
@@ -60,6 +60,7 @@ enum ExportSavePanel {
         let sheet = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
         sheet.contentViewController = NSHostingController(rootView: PhotosSheet(options: Accessory(
             model: model, formats: formats, projectSettings: editor.project.settings, duration: editor.project.duration,
+            hasCaptions: !editor.project.captions.isEmpty,
             markedRange: markedRange
         ) { _ in }) { [weak window, weak sheet] isExporting in
             guard let window, let sheet else { return }
@@ -153,13 +154,14 @@ enum ExportSavePanel {
         let formats: [ExportFormat]
         let projectSettings: ProjectSettings
         let duration: CMTime
+        let hasCaptions: Bool
         let markedRange: CMTimeRange?
         let formatChanged: (ExportFormat) -> Void
 
         var body: some View {
             Form {
                 ExportOptionsForm(
-                    settings: $model.settings, formats: formats, projectSettings: projectSettings, duration: duration,
+                    settings: $model.settings, formats: formats, projectSettings: projectSettings, duration: duration, hasCaptions: hasCaptions,
                     markedRange: markedRange, rangeOnly: $model.rangeOnly
                 )
             }
