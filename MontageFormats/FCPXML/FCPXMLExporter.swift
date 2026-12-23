@@ -201,8 +201,7 @@ struct FCPXMLExporter {
 
     /// Whether a clip has nothing FCPXML can hold: a shape, or text with no
     /// words, which Final Cut would fill with its title's own. These go out
-    /// as gaps, and are listed by `ProjectInterchange.clipsLeftOutOfFCPXML`
-    /// for the export to report.
+    /// as gaps, and are reported by `ExportAudit`.
     static func isLeftOut(_ clip: Clip) -> Bool {
         switch clip.content {
         case .shape: true
@@ -261,7 +260,7 @@ struct FCPXMLExporter {
         if !isImage && !clip.speed.isNormal {
             // A constant speed, as Final Cut writes one: from the clip's
             // local time, which runs with the timeline, to its media's.
-            children.append(MarkupElement("timeMap", children: [
+            children.append(MarkupElement("timeMap", [("preservesPitch", clip.preservesPitch ? nil : "0")], children: [
                 MarkupElement("timept", [("time", InterchangeTime.string(start)), ("value", InterchangeTime.string(start)),
                                          ("interp", "linear")]),
                 MarkupElement("timept", [("time", InterchangeTime.string(start + range.duration)),
@@ -270,6 +269,7 @@ struct FCPXMLExporter {
             ]))
         }
         if !isAudioTrack && item.kind != .audio && sourceEnable != "audio" {
+            if let crop = cropElement(clip.crop, of: item, local: local) { children.append(crop) }
             if clip.fit == .fill { children.append(MarkupElement("adjust-conform", [("type", "fill")])) }
             let stretch = clip.fit == .stretch ? stretchFactors(of: item) : nil
             if let transform = transformElement(clip.transform, stretch: stretch, local: local) { children.append(transform) }
@@ -278,12 +278,25 @@ struct FCPXMLExporter {
         if !isImage && sourceEnable != "video" && isMuted {
             children.append(MarkupElement("adjust-volume", [("amount", Self.decibels(0))]))
         } else if !isImage && sourceEnable != "video" {
-            let gain = clip.effects.lazy.filter(\.isEnabled).compactMap { effect -> Double? in
-                if case .gain(let gain) = effect.kind { gain.decibels.value } else { nil }
-            }.reduce(0, +)
-            if clip.volume.isAnimated || clip.volume.value != 1 || gain != 0 {
-                children.append(MarkupElement("adjust-volume", [("amount", Self.decibels(clip.volume.value, plus: gain))],
-                                              children: param("amount", clip.volume, local: local) { Self.decibels($0, plus: gain) }))
+            let gains = clip.effects.filter(\.isEnabled).compactMap { effect -> Animatable<Double>? in
+                if case .gain(let gain) = effect.kind { gain.decibels } else { nil }
+            }
+            // One changing gain can be the level's keyframes, where the volume holds still.
+            let moving = clip.volume.isAnimated ? nil : gains.firstIndex(where: \.isAnimated)
+            let gain = gains.enumerated().filter { $0.offset != moving }.reduce(0) { $0 + $1.element.value(at: .zero) }
+            let fades = fadeElements(of: clip)
+            if clip.volume.isAnimated || clip.volume.value != 1 || gain != 0 || moving != nil || !fades.isEmpty {
+                var level = if let moving {
+                    param("amount", gains[moving], local: local) { Self.decibels(clip.volume.value, plus: gain + $0) }
+                } else {
+                    param("amount", clip.volume, local: local) { Self.decibels($0, plus: gain) }
+                }
+                if !fades.isEmpty {
+                    if level.isEmpty { level = [MarkupElement("param", [("name", "amount")])] }
+                    level[0].children = fades + level[0].children
+                }
+                children.append(MarkupElement("adjust-volume", [("amount", Self.decibels(clip.volume.value, plus: gain + (moving.map { gains[$0].value(at: .zero) } ?? 0)))],
+                                              children: level))
             }
             if let pan = clip.effects.lazy.filter(\.isEnabled).compactMap({ effect -> Pan? in
                 if case .pan(let pan) = effect.kind { pan } else { nil }
@@ -334,6 +347,30 @@ struct FCPXMLExporter {
         return MarkupElement("adjust-blend", [
             ("amount", Self.decimal(clip.opacity.value)), ("mode", clip.blendMode == .normal ? nil : clip.blendMode.rawValue),
         ], children: param("amount", clip.opacity, local: local) { Self.decimal($0) })
+    }
+
+    /// The clip's fades, straight ramps as Montage's are, kept within it.
+    private func fadeElements(of clip: Clip) -> [MarkupElement] {
+        let fadeIn = min(max(clip.audioFadeIn, .zero), clip.duration)
+        let fadeOut = min(max(clip.audioFadeOut, .zero), clip.duration - fadeIn)
+        return [("fadeIn", fadeIn), ("fadeOut", fadeOut)].filter { $0.1 > .zero }.map { name, duration in
+            MarkupElement(name, [("type", "linear"), ("duration", InterchangeTime.string(duration))])
+        }
+    }
+
+    /// The clip's crop as Final Cut's trim, each edge in hundredths of the
+    /// picture's height; nil if nothing's cut away.
+    private func cropElement(_ crop: ClipCrop, of item: MediaItem, local: @escaping (CMTime) -> CMTime) -> MarkupElement? {
+        let edges = [("left", crop.left), ("top", crop.top), ("right", crop.right), ("bottom", crop.bottom)]
+        guard edges.contains(where: { $0.1.isAnimated || $0.1.value != 0 }) else { return nil }
+        let aspect = item.metadata.aspectRatio(or: project.settings.renderSize)
+        func written(_ name: String) -> (Double) -> String {
+            { Self.decimal(min(max($0, 0), 1) * 100 * (name == "left" || name == "right" ? aspect : 1)) }
+        }
+        return MarkupElement("adjust-crop", [("mode", "trim")], children: [
+            MarkupElement("trim-rect", edges.map { ($0.0, written($0.0)($0.1.value)) },
+                          children: edges.flatMap { param($0.0, $0.1, local: local, written($0.0)) }),
+        ])
     }
 
     /// How much more a stretched picture is scaled across and down than one
@@ -584,6 +621,15 @@ struct FCPXMLExporter {
     static func decibels(_ linear: Double, plus gain: Double = 0) -> String {
         let decibels = linear > 0 ? 20 * log10(linear) + gain : -96
         return "\(decimal(max(-96, decibels)))dB"
+    }
+}
+
+extension MediaMetadata {
+    /// The picture's width over its height, or the frame's where the
+    /// picture's size isn't known.
+    func aspectRatio(or frame: CGSize) -> Double {
+        let size = presentationSize.width > 0 && presentationSize.height > 0 ? presentationSize : frame
+        return size.height > 0 ? size.width / size.height : 16 / 9
     }
 }
 

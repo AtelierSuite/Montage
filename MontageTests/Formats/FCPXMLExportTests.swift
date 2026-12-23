@@ -157,7 +157,6 @@ struct FCPXMLExportTests {
                 Effect(.mosaic(pixellate)),
             ]
         }
-        #expect(ProjectInterchange.maskedEffectsInFCPXML(in: project).count == 3)
         let imported = try ProjectInterchange.read(export(project))
         let effects = imported.project.tracks[0].clips[0].effects
         #expect(effects.map(\.mask) == [face, box, face, nil])
@@ -171,12 +170,23 @@ struct FCPXMLExportTests {
                 sourceLocation: sourceLocation)
     }
 
-    @Test func listsCroppedClipsFinalCutWontShow() {
+    @Test func roundTripsCropsFadesAndPitch() throws {
         var project = sampleProject()
-        #expect(ProjectInterchange.croppedClipsInFCPXML(in: project).isEmpty)
         let clipID = project.tracks[0].clips[0].id
-        project.updateClip(clipID) { $0.crop = ClipCrop(left: 0.2) }
-        #expect(ProjectInterchange.croppedClipsInFCPXML(in: project) == [clipID])
+        project.updateClip(clipID) {
+            $0.crop = ClipCrop(left: 0.2, bottom: 0.1)
+            $0.crop.right = Animatable(0, keyframes: [Keyframe(time: seconds(0), value: 0), Keyframe(time: seconds(1), value: 0.5)])
+            $0.audioFadeIn = seconds(1, 2)
+            $0.audioFadeOut = seconds(1, 4)
+            $0.preservesPitch = false
+            $0.speed = ClipSpeed(media: 2, timeline: 1)!
+        }
+        let clip = try #require(try ProjectInterchange.read(export(project)).project.tracks[0].clips.first)
+        #expect(abs(clip.crop.left.value - 0.2) < 1e-6 && abs(clip.crop.bottom.value - 0.1) < 1e-6 && clip.crop.top.value == 0)
+        #expect(clip.crop.right.keyframes.map(\.time) == [.zero, seconds(1)])
+        #expect(abs((clip.crop.right.keyframes.last?.value ?? 0) - 0.5) < 1e-6)
+        #expect(clip.audioFadeIn == seconds(1, 2) && clip.audioFadeOut == seconds(1, 4))
+        #expect(!clip.preservesPitch)
     }
 
     @Test func writesAStorylineWithConnectedClips() throws {

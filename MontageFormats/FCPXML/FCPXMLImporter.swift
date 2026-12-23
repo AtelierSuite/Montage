@@ -438,6 +438,7 @@ struct FCPXMLImporter {
             clip = Clip(content: item.content, sourceRange: CMTimeRange(start: timing.contentStart - assetStart, duration: timing.contentDuration),
                         timelineStart: timing.timelineStart)
             clip.speed = timing.speed
+            clip.preservesPitch = element.child("timeMap")?["preservesPitch"] != "0"
         }
         let isAudio = item.kind == .audio || component == .audio
         if !isAudio && component == .video && item.metadata.hasAudio { clip.isAudioDetached = true }
@@ -560,6 +561,12 @@ struct FCPXMLImporter {
                 if let volume = animatable(adjustment["amount"], adjustment.param("amount"), toClip, Self.decibels) {
                     clip.volume = volume.mapped { Self.linearGain(decibels: $0) }
                 }
+                if let level = adjustment.param("amount") {
+                    if let fadeIn = time(level.child("fadeIn")?["duration"]) { clip.audioFadeIn = min(max(fadeIn, .zero), clip.duration) }
+                    if let fadeOut = time(level.child("fadeOut")?["duration"]) {
+                        clip.audioFadeOut = min(max(fadeOut, .zero), clip.duration - clip.audioFadeIn)
+                    }
+                }
             case "adjust-panner":
                 if let amount = animatable(adjustment["amount"], adjustment.param("amount"), toClip, Self.number),
                    amount.isAnimated || amount.value != 0 {
@@ -597,6 +604,18 @@ struct FCPXMLImporter {
                 // Applied with the transform; on its own, it scales.
                 if element.child("adjust-transform") == nil {
                     clip.transform.scale = Animatable(conformScale(adjustment, item: item, clipName: clipName, clip: &clip))
+                }
+            case "adjust-crop" where isVideo && adjustment["mode"] == "trim":
+                guard let rect = adjustment.child("trim-rect") else { continue }
+                // Each edge in hundredths of the picture's height.
+                let across = (item?.metadata ?? MediaMetadata()).aspectRatio(or: settings.renderSize)
+                let edges: [(String, WritableKeyPath<ClipCrop, Animatable<Double>>, Double)] = [
+                    ("left", \.left, across), ("right", \.right, across), ("top", \.top, 1), ("bottom", \.bottom, 1),
+                ]
+                for (name, edge, span) in edges {
+                    guard let value = animatable(rect[name], rect.param(name), toClip, Self.number),
+                          value.isAnimated || value.value != 0 else { continue }
+                    clip.crop[keyPath: edge] = value.mapped { min(max($0 / 100 / span, 0), 1) }
                 }
             case "adjust-crop" where isVideo:
                 let rects = adjustment.children.filter { $0.name.hasSuffix("-rect") }
