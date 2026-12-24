@@ -11,6 +11,7 @@ final class SettingsWindowController: NSWindowController {
         tabs.canPropagateSelectedChildViewControllerTitle = true
         tabs.transitionOptions = [.allowUserInteraction]
         tabs.addPane(String(localized: "Settings.MCP"), symbol: "cpu", MCPSettingsPane(server: .shared))
+        tabs.addPane(String(localized: "Settings.Attributions"), symbol: "doc.text", AttributionsSettingsPane())
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
         window.toolbarStyle = .preference

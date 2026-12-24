@@ -31,3 +31,7 @@ xcodebuild -project Montage.xcodeproj -scheme 'Montage for Mac' -destination 'pl
 ```sh
 xcodebuild -project Montage.xcodeproj -scheme 'Montage for Mac' -destination 'platform=macOS,arch=arm64' test
 ```
+
+## Dependencies
+
+The Mac app links the [MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk); the iOS app has no packages. Every package the Mac app ships is listed in Settings > Attributions, with its licence in `MontageMac/Settings/Licenses/`.
