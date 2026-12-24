@@ -39,9 +39,10 @@ struct AppTools {
         }
     }
 
-    /// Undo steps otherwise last as long as the event being handled, which calls arriving together would share.
+    /// Undo steps end with the event that made them, and a call comes with none: left open, a step would swallow the next change.
     private static func asOneUndoStep(in document: ProjectDocument, _ change: () -> Void) {
-        guard let manager = document.undoManager, manager.groupsByEvent else { return change() }
+        guard let manager = document.undoManager else { return change() }
+        while manager.groupingLevel > 0 { manager.endUndoGrouping() }
         manager.groupsByEvent = false
         manager.beginUndoGrouping()
         change()
