@@ -46,6 +46,13 @@ struct FilePathTests {
         }
     }
 
+    @Test func tellsWhatIsInsideAPackage() {
+        #expect(FilePath.isInsidePackage("/a/Film.montage/Media/In.mov", extension: "montage"))
+        #expect(FilePath.isInsidePackage("/a/Film.MONTAGE/New.montage", extension: "montage"))
+        #expect(!FilePath.isInsidePackage("/a/Film.montage", extension: "montage"))
+        #expect(!FilePath.isInsidePackage("/a/montage/In.mov", extension: "montage"))
+    }
+
     @Test func takesOnlyFullPaths() throws {
         #expect(try FilePath.expanded("/a/b") == "/a/b")
         #expect(try FilePath.expanded("~/b").hasSuffix("/b"))

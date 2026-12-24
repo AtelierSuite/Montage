@@ -258,6 +258,10 @@ struct AppTools {
         let isNamed = given.pathExtension.lowercased() == fileExtension
         let location = try folders.locate(isNamed ? path : given.appendingPathExtension(fileExtension) ?? path)
         let url = location.url
+        let projectExtension = UTType.montageProject.preferredFilenameExtension ?? "montage"
+        guard !FilePath.isInsidePackage(url.path(percentEncoded: false), extension: projectExtension) else {
+            throw ToolError("\(url.path(percentEncoded: false)) is inside a Montage project. Choose a folder outside it.")
+        }
         var isDirectory: ObjCBool = false
         let folder = url.deletingLastPathComponent().path(percentEncoded: false)
         guard FileManager.default.fileExists(atPath: folder, isDirectory: &isDirectory), isDirectory.boolValue else {
@@ -267,8 +271,16 @@ struct AppTools {
             guard overwriting, !isDirectory.boolValue else {
                 throw ToolError("There's already something at \(url.path(percentEncoded: false)). Choose another name.")
             }
+            guard !Self.mediaFiles.contains(where: { $0.isSameFile(as: url) }) else {
+                throw ToolError("\(url.path(percentEncoded: false)) is media a project uses, so it can't be replaced. Choose another name.")
+            }
         }
         return location
+    }
+
+    /// The files of the media in the open projects and in those being exported.
+    private static var mediaFiles: [URL] {
+        documents.flatMap { $0.editor.project.mediaFiles(resolver: $0.editor.mediaResolver) } + ExportHolds.shared.mediaFiles
     }
 
     private static func save(_ document: ProjectDocument, to location: MCPFolders.Location) async throws {
@@ -415,7 +427,7 @@ struct AppTools {
         let path = arguments["path"].string ?? ""
         let destination = try newFile(at: path, extension: format.fileExtension, overwriting: overwrites).url
         let makeSource = editor.makeRenderSource(range: range)
-        let leftOut = await editor.exportOmissionMessage(range: range)
+        try Task.checkCancellation()
         let job = ExportCenter.queue.enqueue(
             title: destination.deletingPathExtension().lastPathComponent, settings: settings,
             delivery: .deliver { file in
@@ -425,7 +437,9 @@ struct AppTools {
                 try await ExportSavePanel.moveFile(at: file, to: destination.url)
             }, makeSource: makeSource
         )
+        ExportHolds.shared.tie(ExportHolds.shared.begin(document, access: document.folderAccess), to: job)
         ExportsWindowController.shared.window?.orderFront(nil)
+        let leftOut = await editor.exportOmissionMessage(range: range)
         var result = Self.summary(of: job).merging(["path": .string(destination.path(percentEncoded: false))])
         if let leftOut { result = result.merging(["warning": .string(leftOut)]) }
         return result

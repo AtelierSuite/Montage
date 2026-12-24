@@ -29,6 +29,11 @@ enum FilePath {
         return end.map { String(path[..<$0]) } ?? (path.isEmpty ? "" : "/")
     }
 
+    /// Whether a resolved path is for something in a package with this extension, rather than the package itself.
+    static func isInsidePackage(_ path: String, extension fileExtension: String) -> Bool {
+        URL(filePath: path).pathComponents.dropLast().contains { ($0 as NSString).pathExtension.lowercased() == fileExtension.lowercased() }
+    }
+
     /// Whether a resolved path is a folder or something in it.
     static func isInside(_ path: String, folder: String) -> Bool {
         guard let folder = real(folder) else { return false }

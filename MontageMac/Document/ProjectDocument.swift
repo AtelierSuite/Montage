@@ -19,7 +19,11 @@ final class ProjectDocument: NSDocument {
     /// Brings files into the project, staged in `media` until it's saved.
     private(set) lazy var importer = MediaImporter(store: media, editor: editor)
     /// Reaches the folder an agent opened or saved the project in, for later saves.
-    var folderAccess: MCPFolders.Access?
+    var folderAccess: MCPFolders.Access? {
+        didSet {
+            if let folderAccess { ExportHolds.shared.add(folderAccess, forDocument: id) }
+        }
+    }
 
     override init() {
         let cache = PackageCache()

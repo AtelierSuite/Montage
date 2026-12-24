@@ -153,14 +153,14 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
 
     /// File > Export, and the toolbar's Export button.
     @objc func exportMovie(_ sender: Any?) {
-        guard let window, editor.canExport else { return }
-        ExportSavePanel.begin(for: window, editor: editor, title: documentTitle)
+        guard let window, let document = document as? ProjectDocument, editor.canExport else { return }
+        ExportSavePanel.begin(for: window, document: document, title: documentTitle)
     }
 
     /// File > Export to Photos.
     @objc func exportToPhotos(_ sender: Any?) {
-        guard let window, editor.canExport else { return }
-        ExportSavePanel.beginForPhotos(for: window, editor: editor, title: documentTitle)
+        guard let window, let document = document as? ProjectDocument, editor.canExport else { return }
+        ExportSavePanel.beginForPhotos(for: window, document: document, title: documentTitle)
     }
 
     // MARK: - Settings
