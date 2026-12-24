@@ -65,6 +65,8 @@ struct EditToolTests {
         #expect(fixture.project.tracks.count == 1)
         try run("add_clips", ["clips": [.object(clip)]], on: &fixture.project)
         #expect(fixture.project.tracks.count == 2)
+        #expect(fixture.project.tracks[1].kind == .video)
+        #expect(fixture.project.tracks[1].clips.map { [$0.timelineRange.start.seconds, $0.timelineRange.duration.seconds] } == [[2, 1]])
         #expect(spans(fixture.project) == [[0, 5]])
     }
 

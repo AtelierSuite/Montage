@@ -32,4 +32,12 @@ struct SchemaTests {
         #expect(json == ["a": 1, "b": true, "c": 0.5, "d": .null, "e": [1]])
         #expect(json.text == #"{"a":1,"b":true,"c":0.5,"d":null,"e":[1]}"#)
     }
+
+    @Test func refusesNumbersNoIntegerCanHold() {
+        for number in [Double.nan, .infinity, 1e300, -1e300, 9.3e18] {
+            #expect(throws: ToolError.self) { try Schema.check(["name": "x", "count": .number(number)], against: schema) }
+            #expect(JSON.number(number).int == nil)
+        }
+        #expect(JSON.number(.nan).text == "null")
+    }
 }
