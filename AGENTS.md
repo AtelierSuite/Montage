@@ -14,7 +14,7 @@
 - `Shared/`: code and resources compiled into both apps, such as the editor's SwiftUI views, the app icon and strings.
 - `MontageEngine/`: framework for the project model and the rendering engine (composition, playback, effects, export).
 - `MontageFormats/`: framework for file support: reading and writing project packages, and interchange formats.
-- `MontageMCP/`: the Mac app's MCP server, which lets AI agents edit open projects: the protocol, and the tools that edit a `Project`. Compiled into the Mac app and the tests. Tools that need the app itself are in `MontageMac/MCP/`.
+- `MontageMCP/`: the Mac app's MCP server, which lets AI agents edit open projects: a loopback HTTP listener in front of the MCP Swift SDK, and the tools that edit a `Project`. Compiled into the Mac app and the tests. Tools that need the app itself are in `MontageMac/MCP/`.
 - `MontageTests/`: unit tests for both frameworks and `MontageMCP/`.
 
 ## Building

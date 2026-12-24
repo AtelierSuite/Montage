@@ -18,6 +18,8 @@
 		94813061A7FC220A23A6E252 /* MontageEngine.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = C7BAF4385E6CE727BB2557BE /* MontageEngine.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		E84C538DE435F4E1CCF31D8C /* MontageEngine.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C7BAF4385E6CE727BB2557BE /* MontageEngine.framework */; };
 		F68B674DE4AF13914CFC60E5 /* MontageEngine.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C7BAF4385E6CE727BB2557BE /* MontageEngine.framework */; };
+		A4E1C93B7D5F4826B0C8E1F2 /* MCP in Frameworks */ = {isa = PBXBuildFile; productRef = C6B2F0D81A934E57A3D4B7E9 /* MCP */; };
+		B5F2DA4C8E604937C1D9F203 /* MCP in Frameworks */ = {isa = PBXBuildFile; productRef = D7C301E92BA45F68B4E5C8FA /* MCP */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -219,6 +221,7 @@
 			files = (
 				1216EF074EE5B5BE8C12191D /* MontageEngine.framework in Frameworks */,
 				179BDE5C70CF0DA164FE2CFF /* MontageFormats.framework in Frameworks */,
+				A4E1C93B7D5F4826B0C8E1F2 /* MCP in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -228,6 +231,7 @@
 			files = (
 				E84C538DE435F4E1CCF31D8C /* MontageEngine.framework in Frameworks */,
 				2E57A2E4759C173D4CC41A81 /* MontageFormats.framework in Frameworks */,
+				B5F2DA4C8E604937C1D9F203 /* MCP in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -353,6 +357,7 @@
 			);
 			name = MontageTests;
 			packageProductDependencies = (
+				D7C301E92BA45F68B4E5C8FA /* MCP */,
 			);
 			productName = MontageTests;
 			productReference = 6C33AE2D621CE62BBCFCC0F4 /* MontageTests.xctest */;
@@ -406,6 +411,7 @@
 			);
 			name = "Montage for Mac";
 			packageProductDependencies = (
+				C6B2F0D81A934E57A3D4B7E9 /* MCP */,
 			);
 			productName = "Montage for Mac";
 			productReference = AB15DD0DAECB675B2262CAF4 /* Montage.app */;
@@ -453,6 +459,9 @@
 			);
 			mainGroup = 518DA81DB9B99529C0C0AEBE;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				E8D412FA3CB56079C5F6D90B /* XCRemoteSwiftPackageReference "swift-sdk" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 547D009064F7C3F13BEF3460 /* Products */;
 			projectDirPath = "";
@@ -1128,6 +1137,30 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		E8D412FA3CB56079C5F6D90B /* XCRemoteSwiftPackageReference "swift-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/modelcontextprotocol/swift-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C6B2F0D81A934E57A3D4B7E9 /* MCP */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E8D412FA3CB56079C5F6D90B /* XCRemoteSwiftPackageReference "swift-sdk" */;
+			productName = MCP;
+		};
+		D7C301E92BA45F68B4E5C8FA /* MCP */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E8D412FA3CB56079C5F6D90B /* XCRemoteSwiftPackageReference "swift-sdk" */;
+			productName = MCP;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
 }

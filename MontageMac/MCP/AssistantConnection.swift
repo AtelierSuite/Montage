@@ -1,5 +1,4 @@
 import AppKit
-import Network
 import Security
 
 /// Lets AI assistants on this Mac edit the open projects over MCP. Off until turned on from the Tools menu.
@@ -14,18 +13,10 @@ final class AssistantConnection: NSObject, NSMenuItemValidation, NSMenuDelegate 
     private let folders = AssistantFolders()
     private let foldersMenu = NSMenu(title: String(localized: "Assistants.Folders"))
     private var token = MCPToken.load() ?? MCPToken.make()
-    private var server: HTTPServer?
+    private var server: LoopbackHTTPListener?
     private var isStarting = false
 
     private var url: String { "http://127.0.0.1:\(Self.port)\(MCPService.path)" }
-
-    private var service: MCPService {
-        MCPService(
-            name: "Montage", version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
-            instructions: Self.instructions, token: token, tools: AppTools(folders: folders).all,
-            isReadOnly: { UserDefaults.standard.bool(forKey: Self.readOnlyKey) }
-        )
-    }
 
     // MARK: - Running
 
@@ -39,39 +30,21 @@ final class AssistantConnection: NSObject, NSMenuItemValidation, NSMenuDelegate 
         guard server == nil, !isStarting else { return }
         isStarting = true
         defer { isStarting = false }
-        let server = try HTTPServer(port: Self.port) { [weak self] request in
+        let service = try await MCPService(
+            name: "Montage", version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "",
+            instructions: Self.instructions, port: Self.port, tools: AppTools(folders: folders).all,
+            token: { [weak self] in await self?.token ?? "" }, isReadOnly: { UserDefaults.standard.bool(forKey: Self.readOnlyKey) }
+        )
+        let server = try LoopbackHTTPListener(port: Self.port) { [weak self] _ in
+            Task { @MainActor in self?.server = nil }
+        } handler: { request in
             // Kept from napping while it works, as it's usually behind the assistant's own app.
             let activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "MCP")
             defer { ProcessInfo.processInfo.endActivity(activity) }
-            return await self?.service.respond(to: request) ?? HTTPResponse(status: 404)
+            return await service.respond(to: request)
         }
-        let (states, continuation) = AsyncStream.makeStream(of: NWListener.State.self)
-        server.start { state in
-            continuation.yield(state)
-            if case .cancelled = state { continuation.finish() }
-        }
-        for await state in states {
-            if case .ready = state { break }
-            if let error = Self.failure(in: state) {
-                server.stop()
-                throw error
-            }
-        }
+        try await server.start()
         self.server = server
-        Task { [weak self] in
-            for await state in states where Self.failure(in: state) != nil {
-                server.stop()
-                if self?.server === server { self?.server = nil }
-                return
-            }
-        }
-    }
-
-    private nonisolated static func failure(in state: NWListener.State) -> NWError? {
-        switch state {
-        case .failed(let error), .waiting(let error): error
-        default: nil
-        }
     }
 
     // MARK: - Menu
@@ -125,8 +98,8 @@ final class AssistantConnection: NSObject, NSMenuItemValidation, NSMenuDelegate 
     @objc private func toggle(_ sender: Any?) {
         if let server {
             UserDefaults.standard.set(false, forKey: Self.enabledKey)
-            server.stop()
             self.server = nil
+            Task { await server.stop() }
             return
         }
         guard confirm("Assistants.Allow.Title", "Assistants.Allow.Message", button: "Assistants.Allow.Confirm") else { return }
