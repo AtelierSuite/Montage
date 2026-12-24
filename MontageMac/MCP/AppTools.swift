@@ -14,7 +14,15 @@ struct AppTools {
     ]
 
     var all: [Tool] {
-        projectTools + viewTools + EditTool.all.map(tool(for:)) + exportTools
+        (projectTools + viewTools + EditTool.all.map(tool(for:)) + exportTools).map { tool in
+            guard tool.definition.access != .read else { return tool }
+            return Tool(definition: tool.definition) { arguments in
+                guard await NSApp.modalWindow == nil else {
+                    throw ToolError("Montage has a dialog open. Ask the user to close it, then try again.")
+                }
+                return try await tool.run(arguments)
+            }
+        }
     }
 
     private func tool(
@@ -25,29 +33,17 @@ struct AppTools {
 
     private func tool(for edit: EditTool) -> Tool {
         tool(edit.definition.adding(Self.project)) { arguments in
-            let document = try Self.document(arguments)
+            let document = try Self.editableDocument(arguments)
             let editor = document.editor
-            editor.endPendingChanges()
             var project = editor.project
             let result = try edit.apply(arguments, &project)
             if project != editor.project {
-                Self.asOneUndoStep(in: document) {
+                document.asOneUndoStep {
                     editor.perform(String(localized: String.LocalizationValue(edit.actionName))) { $0 = project }
                 }
             }
             return result
         }
-    }
-
-    /// Undo steps end with the event that made them, and a call comes with none: left open, a step would swallow the next change.
-    private static func asOneUndoStep(in document: ProjectDocument, _ change: () -> Void) {
-        guard let manager = document.undoManager else { return change() }
-        while manager.groupingLevel > 0 { manager.endUndoGrouping() }
-        manager.groupsByEvent = false
-        manager.beginUndoGrouping()
-        change()
-        manager.endUndoGrouping()
-        manager.groupsByEvent = true
     }
 
     // MARK: - Projects
@@ -69,6 +65,13 @@ struct AppTools {
         guard let found = UUID.find(id, in: documents.map(\.id)), let document = documents.first(where: { $0.id == found }) else {
             throw ToolError("Project \(id) isn't open. list_projects shows those that are.")
         }
+        return document
+    }
+
+    private static func editableDocument(_ arguments: JSON) throws -> ProjectDocument {
+        let document = try document(arguments)
+        try document.checkFreeToEdit()
+        document.endUserChanges()
         return document
     }
 
@@ -139,8 +142,7 @@ struct AppTools {
                 "save_project", "Save Project", .edit, "Save a project, or save an unsaved one for the first time.",
                 Schema.object(["path": Schema.string("Where to save a project that hasn't been saved before, in an allowed folder")])
             ).adding(Self.project)) { arguments in
-                let document = try Self.document(arguments)
-                document.editor.endPendingChanges()
+                let document = try Self.editableDocument(arguments)
                 if let url = document.fileURL {
                     guard arguments["path"].isNull else {
                         throw ToolError("The project is already saved, at \(url.path(percentEncoded: false)). Leave out path to save it there.")
@@ -173,6 +175,7 @@ struct AppTools {
                 Schema.object(["paths": Schema.array(Schema.string(), "The files' full paths", minimum: 1, maximum: 200)], required: ["paths"])
             ).adding(Self.project)) { arguments in
                 let document = try Self.document(arguments)
+                try document.checkFreeToEdit()
                 let locations = try folders.locate(arguments["paths"].strings)
                 defer { withExtendedLifetime(locations) {} }
                 let (items, failures) = try await document.importer.prepareFiles(locations.map(\.url))
@@ -180,15 +183,16 @@ struct AppTools {
                     throw ToolError("Nothing was imported. " + failures.map { "\($0.name): \($0.message)" }.joined(separator: " "))
                 }
                 do {
-                    // The files may have taken a while, and the agent gone, or the project closed, meanwhile.
+                    // The files may have taken a while, and the user carried on, or the agent gone, meanwhile.
                     try Task.checkCancellation()
                     guard Self.documents.contains(document) else { throw ToolError("The project has been closed.") }
+                    try document.checkFreeToEdit()
                 } catch {
                     document.importer.discard(items)
                     throw error
                 }
-                document.editor.endPendingChanges()
-                Self.asOneUndoStep(in: document) { document.editor.addMedia(items) }
+                document.endUserChanges()
+                document.asOneUndoStep { document.editor.addMedia(items) }
                 var result: JSON = ["media": .array(items.map { document.editor.project.summary(of: $0) })]
                 if !failures.isEmpty {
                     result = result.merging(["failed": .array(failures.map { ["name": .string($0.name), "reason": .string($0.message)] })])
@@ -227,13 +231,20 @@ struct AppTools {
     }
 
     private static func step(back: Bool, _ arguments: JSON) throws -> JSON {
-        let document = try document(arguments)
-        document.editor.endPendingChanges()
+        let document = try editableDocument(arguments)
         guard let manager = document.undoManager, back ? manager.canUndo : manager.canRedo else {
             throw ToolError(back ? "There's nothing to undo." : "There's nothing to redo.")
         }
         let name = back ? manager.undoActionName : manager.redoActionName
-        if back { manager.undo() } else { manager.redo() }
+        if back {
+            // Undo ends the step an event left open, but not one within it.
+            while manager.groupingLevel > 1 { manager.endUndoGrouping() }
+            manager.undo()
+        } else {
+            manager.redo()
+            // Only now: closed before it, a step left open would clear what there is to redo.
+            while manager.groupingLevel > 0 { manager.endUndoGrouping() }
+        }
         return [back ? "undone" : "redone": .string(name), "duration": JSON(seconds: document.editor.project.duration.seconds)]
     }
 
@@ -374,7 +385,7 @@ struct AppTools {
     }
 
     private func export(_ arguments: JSON) async throws -> JSON {
-        let document = try Self.document(arguments)
+        let document = try Self.editableDocument(arguments)
         let editor = document.editor
         guard editor.canExport else { throw ToolError("The timeline is empty.") }
         let format = arguments["format"].string.flatMap(ExportFormat.init(rawValue:)) ?? .mp4

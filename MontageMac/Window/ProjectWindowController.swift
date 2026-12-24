@@ -68,6 +68,8 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         (document as? ProjectDocument)?.name ?? String(localized: "Export.Untitled")
     }
 
+    var libraryView: NSView? { splitViewController.splitViewItems.first?.viewController.view }
+
     /// A SwiftUI view as a pane of the window, sized by the split view
     /// rather than sizing the window to itself.
     private func hosting(_ view: some View) -> NSViewController {

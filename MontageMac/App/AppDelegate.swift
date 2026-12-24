@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Ahead of the first window: the document controller has to exist
         // before anything asks for `NSDocumentController.shared`.
         _ = DocumentController.shared
+        _ = TypingMonitor.shared
         MCPServerManager.shared.startIfEnabled()
         #if DEBUG
         if let stage = ScreenshotStage.requested {
