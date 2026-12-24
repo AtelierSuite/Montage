@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// Every tool agents have: those that edit a project, and those that need the app, for its windows, files and exports.
 @MainActor
 struct AppTools {
-    let folders: AssistantFolders
+    let folders: MCPFolders
 
     private static let project: [String: JSON] = [
         "project_id": Schema.string("The project's ID, from list_projects. Left out, the frontmost project"),
@@ -108,7 +108,7 @@ struct AppTools {
                     "path": Schema.string("Where to save it, in an allowed folder. Left out, it's kept unsaved"),
                 ]) { $1 })
             )) { arguments in
-                let destination = try arguments["path"].string.map { try projectURL(for: $0) }
+                let destination = try arguments["path"].string.map { try projectFile(at: $0) }
                 guard let document = try NSDocumentController.shared.openUntitledDocumentAndDisplay(true) as? ProjectDocument else {
                     throw ToolError("The project couldn't be made.")
                 }
@@ -121,10 +121,17 @@ struct AppTools {
                 "open_project", "Open Project", .edit, "Open a .montage project from an allowed folder.",
                 Schema.object(["path": Schema.string("The project's full path")], required: ["path"])
             )) { arguments in
-                let url = try folders.url(for: arguments["path"].string ?? "")
+                let location = try folders.locate(arguments["path"].string ?? "")
+                defer { withExtendedLifetime(location) {} }
+                let url = location.url
                 guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { throw ToolError("There's nothing at \(url.path(percentEncoded: false)).") }
-                let (document, _) = try await NSDocumentController.shared.openDocument(withContentsOf: url, display: true)
-                guard let document = document as? ProjectDocument else { throw ToolError("That isn't a Montage project.") }
+                if let open = Self.documents.first(where: { $0.fileURL?.isSameFile(as: url) == true }) {
+                    open.showWindows()
+                    return Self.summary(of: open)
+                }
+                let (opened, wasOpen) = try await NSDocumentController.shared.openDocument(withContentsOf: url, display: true)
+                guard let document = opened as? ProjectDocument else { throw ToolError("That isn't a Montage project.") }
+                if !wasOpen { document.folderAccess = location.access }
                 return Self.summary(of: document)
             },
 
@@ -143,7 +150,7 @@ struct AppTools {
                     guard let path = arguments["path"].string else {
                         throw ToolError("The project hasn't been saved before, so it needs a path in an allowed folder.")
                     }
-                    try await Self.save(document, to: projectURL(for: path))
+                    try await Self.save(document, to: projectFile(at: path))
                 }
                 return Self.summary(of: document)
             },
@@ -155,23 +162,9 @@ struct AppTools {
                 guard let path = arguments["path"].string else {
                     return ["allowed_folders": .array(folders.folders.map { .string($0.path) })]
                 }
-                let url = try folders.url(for: path)
-                let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .fileSizeKey]
-                let files = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles)
-                    .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-                let entries = files.prefix(500).map { file -> JSON in
-                    var entry: [String: JSON] = ["name": .string(file.lastPathComponent)]
-                    let values = try? file.resourceValues(forKeys: keys)
-                    if values?.isDirectory == true, values?.isPackage != true {
-                        entry["folder"] = true
-                    } else if let size = values?.fileSize {
-                        entry["bytes"] = .number(Double(size))
-                    }
-                    return .object(entry)
-                }
-                var result: [String: JSON] = ["entries": .array(entries)]
-                if files.count > entries.count { result["not_listed"] = .number(Double(files.count - entries.count)) }
-                return .object(result)
+                let location = try folders.locate(path)
+                defer { withExtendedLifetime(location) {} }
+                return try await Self.contents(of: location.url)
             },
 
             tool(ToolDefinition(
@@ -180,8 +173,9 @@ struct AppTools {
                 Schema.object(["paths": Schema.array(Schema.string(), "The files' full paths", minimum: 1, maximum: 200)], required: ["paths"])
             ).adding(Self.project)) { arguments in
                 let document = try Self.document(arguments)
-                let urls = try arguments["paths"].strings.map { try folders.url(for: $0) }
-                let (items, failures) = try await document.importer.prepareFiles(urls)
+                let locations = try folders.locate(arguments["paths"].strings)
+                defer { withExtendedLifetime(locations) {} }
+                let (items, failures) = try await document.importer.prepareFiles(locations.map(\.url))
                 guard !items.isEmpty else {
                     throw ToolError("Nothing was imported. " + failures.map { "\($0.name): \($0.message)" }.joined(separator: " "))
                 }
@@ -212,6 +206,26 @@ struct AppTools {
         ]
     }
 
+    @concurrent
+    private nonisolated static func contents(of url: URL) async throws -> JSON {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .fileSizeKey]
+        let files = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles)
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        let entries = files.prefix(500).map { file -> JSON in
+            var entry: [String: JSON] = ["name": .string(file.lastPathComponent)]
+            let values = try? file.resourceValues(forKeys: keys)
+            if values?.isDirectory == true, values?.isPackage != true {
+                entry["folder"] = true
+            } else if let size = values?.fileSize {
+                entry["bytes"] = .number(Double(size))
+            }
+            return .object(entry)
+        }
+        var result: [String: JSON] = ["entries": .array(entries)]
+        if files.count > entries.count { result["not_listed"] = .number(Double(files.count - entries.count)) }
+        return .object(result)
+    }
+
     private static func step(back: Bool, _ arguments: JSON) throws -> JSON {
         let document = try document(arguments)
         document.editor.endPendingChanges()
@@ -223,13 +237,16 @@ struct AppTools {
         return [back ? "undone" : "redone": .string(name), "duration": JSON(seconds: document.editor.project.duration.seconds)]
     }
 
-    private func projectURL(for path: String) throws -> URL {
+    private func projectFile(at path: String) throws -> MCPFolders.Location {
         try newFile(at: path, extension: UTType.montageProject.preferredFilenameExtension ?? "montage", overwriting: false)
     }
 
-    private func newFile(at path: String, extension fileExtension: String, overwriting: Bool) throws -> URL {
-        var url = try folders.url(for: path)
-        if url.pathExtension.lowercased() != fileExtension { url.appendPathExtension(fileExtension) }
+    private func newFile(at path: String, extension fileExtension: String, overwriting: Bool) throws -> MCPFolders.Location {
+        // Before it's looked for, as what's there under the whole name may be a symlink.
+        let given = path as NSString
+        let isNamed = given.pathExtension.lowercased() == fileExtension
+        let location = try folders.locate(isNamed ? path : given.appendingPathExtension(fileExtension) ?? path)
+        let url = location.url
         var isDirectory: ObjCBool = false
         let folder = url.deletingLastPathComponent().path(percentEncoded: false)
         guard FileManager.default.fileExists(atPath: folder, isDirectory: &isDirectory), isDirectory.boolValue else {
@@ -240,11 +257,12 @@ struct AppTools {
                 throw ToolError("There's already something at \(url.path(percentEncoded: false)). Choose another name.")
             }
         }
-        return url
+        return location
     }
 
-    private static func save(_ document: ProjectDocument, to url: URL) async throws {
-        try await document.save(to: url, ofType: UTType.montageProject.identifier, for: .saveAsOperation)
+    private static func save(_ document: ProjectDocument, to location: MCPFolders.Location) async throws {
+        try await document.save(to: location.url, ofType: UTType.montageProject.identifier, for: .saveAsOperation)
+        document.folderAccess = location.access
     }
 
     // MARK: - Looking
@@ -260,14 +278,16 @@ struct AppTools {
                     "times": Schema.array(Schema.number(nil, 0...360_000), "Seconds on the timeline", minimum: 1, maximum: 12), "size": Self.frameSize,
                 ], required: ["times"])
             ).adding(Self.project)) { arguments in
-                let (makeSource, times) = try await MainActor.run {
-                    let editor = try Self.document(arguments).editor
+                let (makeSource, times, access) = try await MainActor.run {
+                    let document = try Self.document(arguments)
+                    let editor = document.editor
                     let project = editor.project
                     guard editor.canExport else { throw ToolError("The timeline is empty.") }
                     let last = max(project.duration - project.settings.frameDuration, .zero)
                     let times = (arguments["times"].array ?? []).compactMap(\.double).map { min(project.frames.snapped(CMTime(mediaSeconds: $0)), last) }
-                    return (editor.makeRenderSource(), times)
+                    return (editor.makeRenderSource(), times, document.folderAccess)
                 }
+                defer { withExtendedLifetime((makeSource, access)) {} }
                 let source = try await makeSource(RenderContext())
                 guard let frames = try await FrameImages.frames(of: source, at: times, fitting: arguments["size"].int ?? 768) else {
                     throw ToolError("The timeline only has sound.")
@@ -284,13 +304,16 @@ struct AppTools {
                     "size": Self.frameSize,
                 ], required: ["media_id"])
             ).adding(Self.project)) { arguments in
-                let (item, url) = try await MainActor.run {
-                    let editor = try Self.document(arguments).editor
+                let (item, url, resolver, access) = try await MainActor.run {
+                    let document = try Self.document(arguments)
+                    let editor = document.editor
                     let item = try editor.project.findMedia(arguments["media_id"])
                     guard item.kind != .audio else { throw ToolError("\"\(item.name)\" is sound, so there's nothing to see.") }
                     guard let url = editor.mediaResolver.url(for: item) else { throw ToolError("The file of \"\(item.name)\" is missing.") }
-                    return (item, url)
+                    return (item, url, editor.mediaResolver, document.folderAccess)
                 }
+                // The resolver keeps its own access to media outside the project, and media not saved yet.
+                defer { withExtendedLifetime((resolver, access)) {} }
                 let duration = item.metadata.duration.seconds
                 var times = (arguments["times"].array ?? []).compactMap(\.double)
                 if item.kind == .image { times = [0] } else if times.isEmpty { times = (0..<6).map { duration * (Double($0) + 0.5) / 6 } }
@@ -351,7 +374,8 @@ struct AppTools {
     }
 
     private func export(_ arguments: JSON) async throws -> JSON {
-        let editor = try Self.document(arguments).editor
+        let document = try Self.document(arguments)
+        let editor = document.editor
         guard editor.canExport else { throw ToolError("The timeline is empty.") }
         let format = arguments["format"].string.flatMap(ExportFormat.init(rawValue:)) ?? .mp4
         let codec = arguments["codec"].string.flatMap(ExportVideoCodec.init(rawValue:))
@@ -378,7 +402,7 @@ struct AppTools {
         }
         let overwrites = arguments["overwrite"].bool ?? false
         let path = arguments["path"].string ?? ""
-        let destination = try newFile(at: path, extension: format.fileExtension, overwriting: overwrites)
+        let destination = try newFile(at: path, extension: format.fileExtension, overwriting: overwrites).url
         let makeSource = editor.makeRenderSource(range: range)
         let leftOut = await editor.exportOmissionMessage(range: range)
         let job = ExportCenter.queue.enqueue(
@@ -386,7 +410,8 @@ struct AppTools {
             delivery: .deliver { file in
                 // Something may have been put there while it rendered.
                 let destination = try newFile(at: path, extension: format.fileExtension, overwriting: overwrites)
-                try await ExportSavePanel.moveFile(at: file, to: destination)
+                defer { withExtendedLifetime(destination) {} }
+                try await ExportSavePanel.moveFile(at: file, to: destination.url)
             }, makeSource: makeSource
         )
         ExportsWindowController.shared.window?.orderFront(nil)

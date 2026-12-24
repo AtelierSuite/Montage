@@ -22504,100 +22504,100 @@
         }
       }
     },
-    "Assistants.Menu" : {
+    "Mac.Menu.Settings" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AI Assistants"
+            "value" : "Settings…"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AI アシスタント"
+            "value" : "設定…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AI 助理"
+            "value" : "设置…"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AI 助理"
+            "value" : "設定…"
           }
         }
       }
     },
-    "Assistants.Allow" : {
+    "Settings.MCP" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow Assistants to Connect…"
+            "value" : "MCP"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アシスタントの接続を許可…"
+            "value" : "MCP"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允许助理连接…"
+            "value" : "MCP"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允許助理連線⋯"
+            "value" : "MCP"
           }
         }
       }
     },
-    "Assistants.Allow.Title" : {
+    "Settings.MCP.AddFolder" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow AI assistants on this Mac to use Montage?"
+            "value" : "Add Folder…"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この Mac の AI アシスタントに Montage の使用を許可しますか？"
+            "value" : "フォルダを追加…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允许这台 Mac 上的 AI 助理使用 Montage 吗？"
+            "value" : "添加文件夹…"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允許這部 Mac 上的 AI 助理使用 Montage 嗎？"
+            "value" : "加入檔案夾…"
           }
         }
       }
     },
-    "Assistants.Allow.Confirm" : {
+    "Settings.MCP.Authorize" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Allow"
+            "value" : "Authorize"
           }
         },
         "ja" : {
@@ -22609,308 +22609,192 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允许"
+            "value" : "授权"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "允許"
+            "value" : "授權"
           }
         }
       }
     },
-    "Assistants.CopyCommand" : {
+    "Settings.MCP.Configuration" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy Claude Code Setup Command"
+            "value" : "Client Config"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude Code の設定コマンドをコピー"
+            "value" : "クライアント設定"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拷贝 Claude Code 设置命令"
+            "value" : "客户端配置"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拷貝 Claude Code 設定指令"
+            "value" : "用戶端設定"
           }
         }
       }
     },
-    "Assistants.CopyConfiguration" : {
+    "Settings.MCP.Copied" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copy MCP Server Configuration"
+            "value" : "Copied"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MCP サーバの構成をコピー"
+            "value" : "コピーしました"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拷贝 MCP 服务器配置"
+            "value" : "已复制"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拷貝 MCP 伺服器設定"
+            "value" : "已拷貝"
           }
         }
       }
     },
-    "Assistants.Failed.Title" : {
+    "Settings.MCP.CopyConfig" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Montage couldn’t start listening for assistants."
+            "value" : "Copy Config"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アシスタントの接続を受け付けられませんでした。"
+            "value" : "設定をコピー"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Montage 无法开始接受助理连接。"
+            "value" : "复制配置"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Montage 無法開始接受助理連線。"
+            "value" : "拷貝設定"
           }
         }
       }
     },
-    "Assistants.Failed.Message" : {
+    "Settings.MCP.Description" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Another app may be using port %@. Quit it and try again."
+            "value" : "Allow local AI agents to view and edit projects in Montage over a loopback Streamable HTTP MCP server. Stays enabled across launches."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "別のアプリがポート %@ を使用している可能性があります。そのアプリを終了してからやり直してください。"
+            "value" : "ローカルのAIエージェントがループバックのStreamable HTTP MCPサーバ経由でMontageのプロジェクトを閲覧・編集できるようにします。再起動後も有効が維持されます。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "其他 App 可能正在使用端口 %@。请退出该 App 后重试。"
+            "value" : "允许本地 AI 代理通过回环 Streamable HTTP MCP 服务器查看和编辑 Montage 中的项目。重新启动后保持启用。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "其他 App 可能正在使用連接埠 %@。請結束該 App 後再試一次。"
+            "value" : "允許本機 AI 代理透過迴路 Streamable HTTP MCP 伺服器檢視與編輯 Montage 中的專案。重新啟動後會保持啟用。"
           }
         }
       }
     },
-    "Assistants.ResetKey" : {
+    "Settings.MCP.Enable" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reset Access Key…"
+            "value" : "Enable MCP Server"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アクセスキーをリセット…"
+            "value" : "MCPサーバを有効にする"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重置访问密钥…"
+            "value" : "启用 MCP 服务器"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重置存取密鑰⋯"
+            "value" : "啟用 MCP 伺服器"
           }
         }
       }
     },
-    "Assistants.ResetKey.Title" : {
+    "Settings.MCP.Endpoint" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reset the access key?"
+            "value" : "Endpoint"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アクセスキーをリセットしますか？"
+            "value" : "エンドポイント"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要重置访问密钥吗？"
+            "value" : "端点"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要重置存取密鑰嗎？"
+            "value" : "端點"
           }
         }
       }
     },
-    "Assistants.ResetKey.Message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Assistants you have set up will stop working until you set them up again with the new key."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "設定済みのアシスタントは、新しいキーで設定し直すまで使用できなくなります。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已设置的助理将停止工作，直到你使用新密钥重新设置。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已設定的助理將停止運作，直到你使用新密鑰重新設定。"
-          }
-        }
-      }
-    },
-    "Assistants.ResetKey.Confirm" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reset"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リセット"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重置"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重置"
-          }
-        }
-      }
-    },
-    "Assistants.Allow.Message" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Assistants you set up with the access key can see and change any project open in Montage, and use files in the folders you allow, while Montage is running. What they see may be sent to the assistant’s provider. You can undo their changes to projects.\n\nTo set one up, choose Tools > AI Assistants, then copy the setup command or configuration."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アクセスキーで設定したアシスタントは、Montage の実行中、開いているすべてのプロジェクトの閲覧と変更、および許可したフォルダ内のファイルの使用ができます。閲覧した内容はアシスタントの提供元に送信されることがあります。プロジェクトへの変更は取り消せます。\n\n設定するには、「ツール」>「AI アシスタント」から設定コマンドまたは構成をコピーしてください。"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Montage 运行时，使用访问密钥设置的助理可以查看和更改 Montage 中打开的任何项目，还可以使用你允许的文件夹中的文件。查看的内容可能会发送给助理的提供商。你可以撤销助理对项目所做的更改。\n\n若要设置，请选取“工具”>“AI 助理”，然后拷贝设置命令或配置。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Montage 執行時，使用存取密鑰設定的助理可以檢視和更改 Montage 中打開的任何專案，也可以使用你允許的檔案夾中的檔案。檢視的內容可能會傳送給助理的供應商。你可以還原助理對專案所做的更改。\n\n若要設定，請選擇「工具」>「AI 助理」，然後拷貝設定指令或設定。"
-          }
-        }
-      }
-    },
-    "Assistants.ReadOnly" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Read-Only"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "読み取り専用"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "只读"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "唯讀"
-          }
-        }
-      }
-    },
-    "Assistants.Folders" : {
+    "Settings.MCP.Folders" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -22939,176 +22823,147 @@
         }
       }
     },
-    "Assistants.Folders.Add" : {
+    "Settings.MCP.Folders.Note" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add Folder…"
+            "value" : "Open projects are always available. Add folders that agents can open projects, import media, save and export in."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "フォルダを追加…"
+            "value" : "開いているプロジェクトは常に利用できます。エージェントがプロジェクトを開く、メディアを読み込む、保存する、書き出すことができるフォルダを追加できます。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加文件夹…"
+            "value" : "已打开的项目始终可用。添加允许代理打开项目、导入媒体、存储和导出的文件夹。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "加入檔案夾⋯"
+            "value" : "已打開的專案一律可供使用。加入允許代理打開專案、輸入媒體、儲存和輸出的檔案夾。"
           }
         }
       }
     },
-    "Assistants.Folders.Remove" : {
+    "Settings.MCP.PortInUse" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stop Allowing"
+            "value" : "Port %@ is in use by another app. Quit that app, then turn the MCP server off and on again."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "許可を取り消す"
+            "value" : "ポート%@は別のアプリが使用しています。そのアプリを終了してから、MCPサーバをオフにしてもう一度オンにしてください。"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "停止允许"
+            "value" : "其他 App 正在使用端口 %@。请退出该 App，然后关闭并重新打开 MCP 服务器。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "停止允許"
+            "value" : "其他 App 正在使用連接埠 %@。請結束該 App，然後將 MCP 伺服器關閉再重新開啟。"
           }
         }
       }
     },
-    "Assistants.Folders.Message" : {
+    "Settings.MCP.ReadOnly" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Assistants can open projects, import media, save and export in the folders you choose."
+            "value" : "Read-Only Mode"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アシスタントは、選択したフォルダ内でプロジェクトを開く、メディアを読み込む、保存する、書き出すことができます。"
+            "value" : "読み取り専用モード"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "助理可以在你选取的文件夹中打开项目、导入媒体、存储和导出。"
+            "value" : "只读模式"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "助理可以在你選擇的檔案夾中打開專案、輸入媒體、儲存和輸出。"
+            "value" : "唯讀模式"
           }
         }
       }
     },
-    "Assistants.Folders.Failed" : {
+    "Settings.MCP.RegenerateToken" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The folder couldn’t be added."
+            "value" : "Regenerate Token"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "フォルダを追加できませんでした。"
+            "value" : "トークンを再生成"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法添加文件夹。"
+            "value" : "重新生成令牌"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法加入檔案夾。"
+            "value" : "重新產生權杖"
           }
         }
       }
     },
-    "Mac.Menu.Tools" : {
+    "Settings.MCP.RemoveFolder" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tools"
+            "value" : "Remove %@"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ツール"
+            "value" : "%@を削除"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工具"
+            "value" : "移除 %@"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工具"
-          }
-        }
-      }
-    },
-    "Common.Cancel" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancel"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "キャンセル"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消"
+            "value" : "移除 %@"
           }
         }
       }

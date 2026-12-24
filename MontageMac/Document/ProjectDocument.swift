@@ -18,6 +18,8 @@ final class ProjectDocument: NSDocument {
     let cache: PackageCache
     /// Brings files into the project, staged in `media` until it's saved.
     private(set) lazy var importer = MediaImporter(store: media, editor: editor)
+    /// Reaches the folder an agent opened or saved the project in, for later saves.
+    var folderAccess: MCPFolders.Access?
 
     override init() {
         let cache = PackageCache()
@@ -64,6 +66,7 @@ final class ProjectDocument: NSDocument {
     override func close() {
         editor.close()
         super.close()
+        folderAccess = nil
     }
 
     // MARK: - Reading and writing
@@ -92,7 +95,11 @@ final class ProjectDocument: NSDocument {
         // there too.
         let snapshot = SaveSnapshot(project: editor.project, existingURL: fileURL ?? autosavedContentsFileURL)
         saveSnapshot.withLock { $0 = snapshot }
-        super.save(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
+        // The document may close, and let go of its folder, before it's written.
+        let access = folderAccess
+        super.save(to: url, ofType: typeName, for: saveOperation) { error in
+            withExtendedLifetime(access) { completionHandler(error) }
+        }
     }
 
     override func canAsynchronouslyWrite(

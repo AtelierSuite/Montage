@@ -13,7 +13,6 @@ enum MainMenu {
         menu.addItem(submenu(editMenu()))
         menu.addItem(submenu(insertMenu()))
         menu.addItem(submenu(viewMenu()))
-        menu.addItem(submenu(toolsMenu()))
         let window = windowMenu()
         menu.addItem(submenu(window))
         NSApp.windowsMenu = window
@@ -30,6 +29,8 @@ enum MainMenu {
         let menu = NSMenu(title: name)
         menu.addItem(item(String(format: String(localized: "Mac.Menu.About"), name),
                           #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item(String(localized: "Mac.Menu.Settings"), #selector(AppDelegate.showSettings(_:)), ","))
         menu.addItem(.separator())
         let services = NSMenu(title: String(localized: "Mac.Menu.Services"))
         NSApp.servicesMenu = services
@@ -183,12 +184,6 @@ enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Mac.Menu.EnterFullScreen"), #selector(NSWindow.toggleFullScreen(_:)),
                           "f", [.command, .control]))
-        return menu
-    }
-
-    private static func toolsMenu() -> NSMenu {
-        let menu = NSMenu(title: String(localized: "Mac.Menu.Tools"))
-        menu.addItem(submenu(AssistantConnection.menu()))
         return menu
     }
 
