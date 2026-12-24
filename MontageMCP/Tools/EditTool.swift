@@ -120,7 +120,7 @@ extension RGBAColor {
 
     var hex: String {
         "#" + (alpha < 1 ? [red, green, blue, alpha] : [red, green, blue]).map {
-            let digits = String(Int((min(max($0, 0), 1) * 255).rounded()), radix: 16, uppercase: true)
+            let digits = String(Int(($0.isFinite ? min(max($0, 0), 1) * 255 : 0).rounded()), radix: 16, uppercase: true)
             return digits.count == 1 ? "0" + digits : digits
         }.joined()
     }
