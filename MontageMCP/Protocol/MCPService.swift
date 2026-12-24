@@ -141,7 +141,7 @@ struct MCPService: Sendable {
         do {
             try Schema.check(arguments, against: tool.definition.input)
             if tool.definition.access != .read, await isReadOnly() {
-                throw ToolError("The server is read-only. The user can change that in \(name)'s settings, under MCP.")
+                throw ToolError("The server is read-only. The user can change that in \(name) with Tools > AI Assistants > Read-Only.")
             }
             return ["content": .array(try await tool.run(arguments).map(\.json))]
         } catch {

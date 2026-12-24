@@ -1,18 +1,16 @@
 import Foundation
-import Observation
 
-/// The folders the user lets agents open, import, save and export in.
+/// The folders the user lets assistants open, import, save and export in.
 @MainActor
-@Observable
-final class MCPFolders {
-    struct Folder: Identifiable, Equatable {
+final class AssistantFolders {
+    struct Folder {
         var url: URL
         var bookmark: Data
 
-        var id: String { url.path(percentEncoded: false) }
+        var path: String { url.path(percentEncoded: false) }
     }
 
-    private static let defaultsKey = "MCP.Folders"
+    private static let defaultsKey = "AssistantConnection.Folders"
 
     private(set) var folders: [Folder] = []
 
@@ -34,8 +32,8 @@ final class MCPFolders {
         save()
     }
 
-    func remove(_ folder: Folder) {
-        folders.removeAll { $0.id == folder.id }
+    func remove(_ path: String) {
+        folders.removeAll { $0.path == path }
         save()
     }
 
@@ -54,11 +52,11 @@ final class MCPFolders {
             ? given.resolvingSymlinksInPath()
             : given.deletingLastPathComponent().resolvingSymlinksInPath().appending(path: given.lastPathComponent)
         guard folders.contains(where: { url.pathComponents.starts(with: $0.url.resolvingSymlinksInPath().pathComponents) }) else {
-            let allowed = folders.map(\.id).joined(separator: ", ")
+            let allowed = folders.map(\.path).joined(separator: ", ")
             throw ToolError(
                 "\(path) isn't in a folder the user has allowed. "
                     + (allowed.isEmpty ? "None are allowed yet." : "Allowed: \(allowed).")
-                    + " The user can add folders in Montage's settings, under MCP."
+                    + " The user can add folders in Montage with Tools > AI Assistants > Allowed Folders."
             )
         }
         return url

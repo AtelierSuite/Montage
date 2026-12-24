@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// Every tool agents have: those that edit a project, and those that need the app, for its windows, files and exports.
 @MainActor
 struct AppTools {
-    let folders: MCPFolders
+    let folders: AssistantFolders
 
     private static let project: [String: JSON] = [
         "project_id": Schema.string("The project's ID, from list_projects. Left out, the frontmost project"),
@@ -153,7 +153,7 @@ struct AppTools {
                 Schema.object(["path": Schema.string("A folder's full path. Left out, the allowed folders are listed")])
             )) { arguments in
                 guard let path = arguments["path"].string else {
-                    return ["allowed_folders": .array(folders.folders.map { .string($0.id) })]
+                    return ["allowed_folders": .array(folders.folders.map { .string($0.path) })]
                 }
                 let url = try folders.url(for: path)
                 let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .fileSizeKey]
