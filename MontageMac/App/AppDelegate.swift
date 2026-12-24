@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Ahead of the first window: the document controller has to exist
         // before anything asks for `NSDocumentController.shared`.
         _ = DocumentController.shared
+        MCPServer.shared.startIfEnabled()
         #if DEBUG
         if let stage = ScreenshotStage.requested {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { ScreenshotStage.stage(stage) }
@@ -37,6 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { false }
+
+    /// Montage > Settings.
+    @objc func showSettings(_ sender: Any?) {
+        SettingsWindowController.shared.showWindow(sender)
+    }
 
     // MARK: - Exports
 
