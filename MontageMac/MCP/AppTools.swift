@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 @MainActor
 struct AppTools {
     let folders: MCPFolders
+    private static let saves = PathReservations()
 
     private static let project: [String: JSON] = [
         "project_id": Schema.string("The project's ID, from list_projects. Left out, the frontmost project"),
@@ -116,7 +117,19 @@ struct AppTools {
                     throw ToolError("The project couldn't be made.")
                 }
                 document.editor.amend { $0.changeSettings(EditTool.settings(arguments, changing: $0.settings)) }
-                if let destination { try await Self.save(document, to: destination) }
+                if let destination {
+                    let made = document.editor.project
+                    do {
+                        try await Self.save(document, to: destination)
+                    } catch {
+                        // Unless the user has started on it.
+                        if document.editor.project == made {
+                            document.updateChangeCount(.changeCleared)
+                            document.close()
+                        }
+                        throw error
+                    }
+                }
                 return Self.summary(of: document).merging(["settings": document.editor.project.settings.json])
             },
 
@@ -284,7 +297,9 @@ struct AppTools {
     }
 
     private static func save(_ document: ProjectDocument, to location: MCPFolders.Location) async throws {
-        try await document.save(to: location.url, ofType: UTType.montageProject.identifier, for: .saveAsOperation)
+        try await saves.reserving(location.url.path(percentEncoded: false)) {
+            try await document.save(to: location.url, ofType: UTType.montageProject.identifier, for: .saveAsOperation)
+        }
         document.folderAccess = location.access
     }
 

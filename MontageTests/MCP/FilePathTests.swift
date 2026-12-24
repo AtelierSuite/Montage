@@ -53,6 +53,16 @@ struct FilePathTests {
         #expect(!FilePath.isInsidePackage("/a/montage/In.mov", extension: "montage"))
     }
 
+    @MainActor @Test func reservesAPathForOneSaveAtATime() async throws {
+        let saves = PathReservations()
+        try await saves.reserving("/a/Café.montage") {
+            await #expect(throws: ToolError.self) { try await saves.reserving("/A/Cafe\u{301}.montage") {} }
+            try await saves.reserving("/a/Other.montage") {}
+        }
+        await #expect(throws: CancellationError.self) { try await saves.reserving("/a/Café.montage") { throw CancellationError() } }
+        try await saves.reserving("/a/Café.montage") {}
+    }
+
     @Test func takesOnlyFullPaths() throws {
         #expect(try FilePath.expanded("/a/b") == "/a/b")
         #expect(try FilePath.expanded("~/b").hasSuffix("/b"))
