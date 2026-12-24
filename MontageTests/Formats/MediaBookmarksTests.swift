@@ -27,6 +27,26 @@ struct MediaBookmarksTests {
         #expect(store.bookmarks.takeRefreshedBookmarks().isEmpty)
     }
 
+    @Test func tellsWhereAFileNoLongerFoundWas() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "Clip.mov")
+        try Data("not really a movie".utf8).write(to: file)
+        let bookmark = try MediaBookmarks.bookmark(for: file)
+        try FileManager.default.removeItem(at: file)
+
+        let project = Project(media: [
+            MediaItem(name: "Clip.mov", kind: .video, location: .bookmark(bookmark), metadata: MediaMetadata()),
+            MediaItem(name: "Lost.mov", kind: .video, location: .package(path: "Media/Lost.mov"), metadata: MediaMetadata()),
+        ])
+        #expect(PackageMediaStore().resolver.url(for: project.media[0]) == nil)
+        // Something there again, as the path of nothing keeps its symlinks.
+        try Data("another movie".utf8).write(to: file)
+        let files = project.mediaFiles(resolver: .none)
+        #expect(files.count == 1)
+        #expect(samePath(files.first, file))
+    }
+
     @Test func followsAMovedFileAndRefreshesItsBookmark() throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
