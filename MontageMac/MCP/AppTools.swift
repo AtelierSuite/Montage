@@ -181,9 +181,17 @@ struct AppTools {
             ).adding(Self.project)) { arguments in
                 let document = try Self.document(arguments)
                 let urls = try arguments["paths"].strings.map { try folders.url(for: $0) }
-                let (items, failures) = await document.importer.prepareFiles(urls)
+                let (items, failures) = try await document.importer.prepareFiles(urls)
                 guard !items.isEmpty else {
                     throw ToolError("Nothing was imported. " + failures.map { "\($0.name): \($0.message)" }.joined(separator: " "))
+                }
+                do {
+                    // The files may have taken a while, and the agent gone, or the project closed, meanwhile.
+                    try Task.checkCancellation()
+                    guard Self.documents.contains(document) else { throw ToolError("The project has been closed.") }
+                } catch {
+                    document.importer.discard(items)
+                    throw error
                 }
                 document.editor.endPendingChanges()
                 Self.asOneUndoStep(in: document) { document.editor.addMedia(items) }

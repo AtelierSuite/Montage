@@ -37,7 +37,10 @@ enum FrameImages {
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         var images: [Data] = []
-        for time in times { images.append(try jpeg(await generator.image(at: time).image)) }
+        for time in times {
+            try Task.checkCancellation()
+            images.append(try jpeg(await generator.image(at: time).image))
+        }
         return images
     }
 

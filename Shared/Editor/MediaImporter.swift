@@ -98,10 +98,11 @@ final class MediaImporter {
 
     /// Stages files for whoever's waiting for them, without adding them to
     /// the library, and returns rather than lists those that can't be read.
-    func prepareFiles(_ files: [URL]) async -> (items: [MediaItem], failures: [Failure]) {
+    /// Cancelled, it throws, and keeps none of them.
+    func prepareFiles(_ files: [URL]) async throws -> (items: [MediaItem], failures: [Failure]) {
         var items: [MediaItem] = []
         var failures: [Failure] = []
-        for url in files {
+        for url in files where !Task.isCancelled {
             let taken = (editor?.project.packageMediaPaths ?? []).union(items.compactMap {
                 if case .package(let path) = $0.location { path } else { nil }
             })
@@ -112,7 +113,16 @@ final class MediaImporter {
                 failures.append(Failure(name: url.lastPathComponent, message: Self.message(for: error)))
             }
         }
+        if Task.isCancelled {
+            discard(items)
+            throw CancellationError()
+        }
         return (items, failures)
+    }
+
+    /// Throws away the staged files of items that won't be added after all.
+    func discard(_ items: [MediaItem]) {
+        for case .package(let path) in items.map(\.location) { store.discardStaged(path) }
     }
 
     /// Imports files the user chose: copied into the project, or left where
