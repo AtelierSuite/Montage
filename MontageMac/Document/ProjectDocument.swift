@@ -6,6 +6,8 @@ import Synchronization
 /// A project open on the Mac: the project package it was read from.
 @MainActor
 final class ProjectDocument: NSDocument {
+    /// Tells the project apart from the others open, for as long as it is.
+    let id = UUID()
     /// The project as its window edits it. Its undo steps go to the
     /// document's undo manager, which is how the document knows it changed.
     let editor: ProjectEditor
@@ -37,6 +39,12 @@ final class ProjectDocument: NSDocument {
             cache.packageURL = fileURL
         }
     }
+
+    /// The project's name: what exports are named after, and what an import
+    /// report is titled without a better one. Taken from the file's name
+    /// rather than the document's display name, which has the extension
+    /// when Finder shows every extension.
+    var name: String { fileURL?.deletingPathExtension().lastPathComponent ?? displayName }
 
     override class var autosavesInPlace: Bool { true }
 

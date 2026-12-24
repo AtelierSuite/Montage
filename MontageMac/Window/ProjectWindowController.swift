@@ -63,13 +63,9 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// The project's name: what exports are named after, and what an import
-    /// report is titled without a better one. Taken from the file's name
-    /// rather than the document's display name, which has the extension
-    /// when Finder shows every extension.
+    /// The project's name, for exports and import reports.
     var documentTitle: String {
-        guard let document = document as? NSDocument else { return String(localized: "Export.Untitled") }
-        return document.fileURL?.deletingPathExtension().lastPathComponent ?? document.displayName
+        (document as? ProjectDocument)?.name ?? String(localized: "Export.Untitled")
     }
 
     /// A SwiftUI view as a pane of the window, sized by the split view
