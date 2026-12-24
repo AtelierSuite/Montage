@@ -4,12 +4,15 @@ import UIKit
 
 /// The focused project's editor, and what its window shows, for the menu
 /// bar's commands.
-struct EditorCommandContext {
+struct EditorCommandContext: Equatable {
     let editor: ProjectEditor
     let importMedia: () -> Void
     let importProject: () -> Void
     let export: () -> Void
     let showSettings: () -> Void
+
+    /// By editor alone, or the menus and the editor's view update each other for ever.
+    static func == (a: Self, b: Self) -> Bool { a.editor === b.editor }
 }
 
 extension FocusedValues {
@@ -87,6 +90,9 @@ struct EditorCommands: Commands {
         Button("Edit.Split") { editor?.splitAtPlayhead() }
             .keyboardShortcut("b", modifiers: .command)
             .disabled(!(editor?.canSplit ?? false))
+        Button("Edit.AddFreezeFrame") { editor?.addFreezeFrame() }
+            .keyboardShortcut("f", modifiers: .option)
+            .disabled(!(editor?.canAddFreezeFrame ?? false))
         Button("Edit.AddCrossDissolve") { editor?.addCrossDissolve() }
             .keyboardShortcut("t", modifiers: .command)
             .disabled(!(editor?.canAddTransition ?? false))
@@ -111,6 +117,10 @@ struct EditorCommands: Commands {
         Button("Marker.Next") { editor?.goToNextMarker() }
             .keyboardShortcut("'", modifiers: .control)
             .disabled(editor?.project.markers.isEmpty ?? true)
+        if let editor {
+            Divider()
+            Menu("Timeline.Captions") { CaptionMenuItems().environment(editor) }
+        }
     }
 
     @ViewBuilder

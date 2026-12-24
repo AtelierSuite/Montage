@@ -139,8 +139,8 @@ private struct MediaDropIndicator: View {
             }
             Rectangle()
                 .fill(.tint)
-                .frame(width: 2, height: layout.height - TimelineLayout.rulerHeight)
-                .offset(x: layout.x(preview.time) - 1, y: TimelineLayout.rulerHeight)
+                .frame(width: 2, height: layout.height - layout.tracksTop)
+                .offset(x: layout.x(preview.time) - 1, y: layout.tracksTop)
         }
     }
 
@@ -161,7 +161,7 @@ private struct MediaDropIndicator: View {
         // A new video track goes above the others, and a new audio track
         // below.
         let barHeight = 4.0
-        let y = placement.kind == .video ? TimelineLayout.rulerHeight : layout.height - barHeight
+        let y = placement.kind == .video ? layout.tracksTop : layout.height - barHeight
         return CGRect(x: x, y: y, width: width, height: barHeight)
     }
 }

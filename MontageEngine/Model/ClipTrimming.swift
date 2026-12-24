@@ -35,14 +35,19 @@ extension Clip {
     /// Moves every keyframe of the clip's parameters and its effects' to a
     /// new time. Not its content's: only media changes speed, and media's
     /// content has no keyframes.
-    mutating func retimeKeyframes(_ retime: (CMTime) -> CMTime) {
+    mutating func retimeKeyframes(_ retime: @escaping (CMTime) -> CMTime) {
+        changeKeyframes(.retime(retime))
+    }
+
+    /// Changes every keyframe of the clip's parameters and its effects'.
+    mutating func changeKeyframes(_ retime: KeyframeChange) {
         volume = volume.retimed(retime)
         opacity = opacity.retimed(retime)
         transform.position = transform.position.retimed(retime)
         transform.scale = transform.scale.retimed(retime)
         transform.rotation = transform.rotation.retimed(retime)
-        crop.retimeKeyframes(retime)
-        for index in effects.indices { effects[index].retimeKeyframes(retime) }
+        crop.changeKeyframes(retime)
+        for index in effects.indices { effects[index].changeKeyframes(retime) }
         // The scale and position put back when Ken Burns comes off are on
         // the clip's time too, so they move with it.
         if var kenBurns {
@@ -60,7 +65,9 @@ extension Clip {
         let delta = time - timelineStart
         let end = timelineRange.end
         // A still has no time of its own to take from, so it only gets longer.
-        let sourceStart = isStill ? sourceRange.start : sourceRange.start + speed.mediaDuration(ofTimeline: delta)
+        // Backwards, the start of the clip is the end of its media.
+        let keepsSourceStart = isStill || isReversed
+        let sourceStart = keepsSourceStart ? sourceRange.start : sourceRange.start + speed.mediaDuration(ofTimeline: delta)
         sourceRange = CMTimeRange(start: sourceStart, duration: speed.mediaDuration(ofTimeline: end - time))
         timelineStart = time
         // A still's keyframes stay put too, or the part of it after a split
@@ -70,8 +77,60 @@ extension Clip {
 
     /// Moves the clip's end to a time on the timeline, keeping its start.
     mutating func moveEnd(to time: CMTime) {
-        sourceRange = CMTimeRange(start: sourceRange.start, duration: speed.mediaDuration(ofTimeline: time - timelineStart))
+        let duration = speed.mediaDuration(ofTimeline: time - timelineStart)
+        sourceRange = CMTimeRange(start: isReversed ? sourceRange.end - duration : sourceRange.start, duration: duration)
     }
+
+    /// The part of the clip before a time inside it, and the part after,
+    /// which show the same frames as the clip did. The part after keeps the
+    /// clip's ID; the caller gives one of them its own.
+    public func cut(at time: CMTime, isStill: Bool) -> (before: Clip, after: Clip) {
+        var (before, after) = (self, self)
+        guard let speedCurve, !isStill else {
+            before.moveEnd(to: time)
+            after.moveStart(to: time, isStill: isStill)
+            return (before, after)
+        }
+        let (length, rest) = (localTime(time), timelineRange.end - time)
+        let position = length.seconds / duration.seconds
+        let played = sourceRange.duration.seconds * speedCurve.mediaFraction(at: position)
+        // Speeds of a few digits, never too fast, so the parts' lengths work
+        // out exactly and stay inside the media.
+        func speed(_ media: Double, over timeline: CMTime) -> ClipSpeed {
+            ClipSpeed(media: max(Int64(media / timeline.seconds * 10_000), 1), timeline: 10_000) ?? .normal
+        }
+        before.speed = speed(played, over: length)
+        let playedBefore = before.speed.mediaDuration(ofTimeline: length)
+        after.speed = speed((sourceRange.duration - playedBefore).seconds, over: rest)
+        let playedAfter = after.speed.mediaDuration(ofTimeline: rest)
+        before.speedCurve = speedCurve.part(from: 0, to: position)
+        before.sourceRange = CMTimeRange(start: isReversed ? sourceRange.end - playedBefore : sourceRange.start, duration: playedBefore)
+        after.speedCurve = speedCurve.part(from: position, to: 1)
+        after.sourceRange = CMTimeRange(
+            start: isReversed ? sourceRange.end - playedBefore - playedAfter : sourceRange.start + playedBefore, duration: playedAfter
+        )
+        after.timelineStart = time
+        after.shiftKeyframes(by: .zero - length)
+        return (before, after)
+    }
+
+    /// How much more of `media`, a length of the clip's media, there is
+    /// before the clip's start as it plays, and after its end, on the
+    /// timeline.
+    func room(inMediaLasting media: CMTime) -> (before: CMTime, after: CMTime) {
+        let (first, last) = (sourceRange.start, media - sourceRange.end)
+        return (
+            speed.timelineDuration(ofMedia: isReversed ? last : first), speed.timelineDuration(ofMedia: isReversed ? first : last)
+        )
+    }
+}
+
+/// What happens to a clip's keyframes when its timing changes.
+enum KeyframeChange {
+    /// Each moves to a new time.
+    case retime((CMTime) -> CMTime)
+    /// They go, leaving the values they give at a time.
+    case hold(CMTime)
 }
 
 extension Effect {
@@ -79,13 +138,12 @@ extension Effect {
     /// along by `offset`.
     mutating func shiftKeyframes(by offset: CMTime) {
         guard offset != .zero else { return }
-        retimeKeyframes { $0 + offset }
+        changeKeyframes(.retime { $0 + offset })
     }
 
-    /// Moves every keyframe of the effect's parameters, and its mask's, to
-    /// a new time.
-    mutating func retimeKeyframes(_ retime: (CMTime) -> CMTime) {
-        mask?.retimeKeyframes(retime)
+    /// Changes every keyframe of the effect's parameters, and its mask's.
+    mutating func changeKeyframes(_ retime: KeyframeChange) {
+        mask?.changeKeyframes(retime)
         switch kind {
         case .colorCorrection(var correction):
             correction.exposure = correction.exposure.retimed(retime)
@@ -137,10 +195,10 @@ extension Effect {
 extension Mask {
     /// Moves every keyframe of the mask's parameters along by `offset`.
     mutating func shiftKeyframes(by offset: CMTime) {
-        retimeKeyframes { $0 + offset }
+        changeKeyframes(.retime { $0 + offset })
     }
 
-    mutating func retimeKeyframes(_ retime: (CMTime) -> CMTime) {
+    mutating func changeKeyframes(_ retime: KeyframeChange) {
         center = center.retimed(retime)
         size = size.retimed(retime)
         rotation = rotation.retimed(retime)
@@ -158,12 +216,17 @@ extension Animatable {
         return Animatable(value, keyframes: keyframes)
     }
 
-    /// The same parameter with every keyframe moved to a new time.
-    func retimed(_ retime: (CMTime) -> CMTime) -> Animatable {
+    /// The same parameter with every keyframe changed.
+    func retimed(_ change: KeyframeChange) -> Animatable {
         guard isAnimated else { return self }
-        var keyframes = self.keyframes
-        for index in keyframes.indices { keyframes[index].time = retime(keyframes[index].time) }
-        return Animatable(value, keyframes: keyframes)
+        switch change {
+        case .retime(let retime):
+            var keyframes = self.keyframes
+            for index in keyframes.indices { keyframes[index].time = retime(keyframes[index].time) }
+            return Animatable(value, keyframes: keyframes)
+        case .hold(let time):
+            return Animatable(value(at: time))
+        }
     }
 }
 
@@ -196,10 +259,10 @@ extension Project {
         return nil
     }
 
-    /// Whether a clip has no time of its own (a still image, text or a
-    /// shape), so it can be made as long as it's wanted.
-    func isStill(_ clip: Clip) -> Bool {
-        !clip.content.hasSourceTime || mediaItem(id: clip.mediaID)?.kind == .image
+    /// Whether a clip has no time of its own (a still image, text, a shape
+    /// or a freeze frame), so it can be made as long as it's wanted.
+    public func isStill(_ clip: Clip) -> Bool {
+        !clip.content.hasSourceTime || clip.freezeTime != nil || mediaItem(id: clip.mediaID)?.kind == .image
     }
 
     /// How long a clip's media runs, which it can't be trimmed past. Nil for
@@ -212,14 +275,14 @@ extension Project {
 
     /// The latest a clip's end can be moved to before it runs out of media.
     private func latestEnd(of clip: Clip) -> CMTime? {
-        mediaDuration(of: clip).map { frames.floor(clip.timelineStart + clip.speed.timelineDuration(ofMedia: $0 - clip.sourceRange.start)) }
+        mediaDuration(of: clip).map { frames.floor(clip.timelineRange.end + clip.room(inMediaLasting: $0).after) }
     }
 
     /// The earliest a clip's start can be moved to before it runs out of
     /// media, or the timeline's start.
     private func earliestStart(of clip: Clip) -> CMTime {
-        guard mediaDuration(of: clip) != nil else { return .zero }
-        return frames.ceiling(max(.zero, clip.timelineStart - clip.speed.timelineDuration(ofMedia: clip.sourceRange.start)))
+        guard let media = mediaDuration(of: clip) else { return .zero }
+        return frames.ceiling(max(.zero, clip.timelineStart - clip.room(inMediaLasting: media).before))
     }
 
     /// The clips either side of one on its track.
@@ -271,7 +334,7 @@ extension Project {
             // The clip stays where it starts; taking `delta` more or less of
             // its media off the front moves what follows it the other way.
             var delta = min(time - clip.timelineStart, clip.duration - minimum)
-            if !isStill { delta = max(delta, .zero - frames.floor(clip.speed.timelineDuration(ofMedia: clip.sourceRange.start))) }
+            if !isStill { delta = max(delta, .zero - frames.floor(clip.room(inMediaLasting: mediaDuration(of: clip) ?? clip.sourceRange.end).before)) }
             let oldEnd = clip.timelineRange.end
             tracks[trackIndex].update(id) { clip in
                 clip.moveStart(to: clip.timelineStart + delta, isStill: isStill)
@@ -338,10 +401,9 @@ extension Project {
         let time = frames.nearest(time)
         let minimum = minimumClipDuration
         guard time >= clip.timelineStart + minimum, time <= clip.timelineRange.end - minimum else { return nil }
-        var after = clip
+        var (before, after) = clip.cut(at: time, isStill: isStill(clip))
         after.id = UUID()
-        after.moveStart(to: time, isStill: isStill(clip))
-        tracks[trackIndex].update(id) { $0.moveEnd(to: time) }
+        tracks[trackIndex].update(id) { $0 = before }
         tracks[trackIndex].insert(after)
         // The part that ends where the clip did leads into what follows.
         moveOutgoingTransition(from: id, to: after.id)

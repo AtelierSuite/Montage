@@ -144,7 +144,7 @@ public final class PlaybackController {
 
     /// Whether a change could change the composition. Conservative: anything
     /// but how clips' pictures look (their transform, opacity, blend mode,
-    /// fit, effects, and the look of text and shapes), which the compositor
+    /// fit, effects, and the look of text and shapes) or the captions, which the compositor
     /// reads from the snapshot, and their volume, rebuilds. The
     /// audio taps read the snapshot too, volume included, and only need building again when a
     /// clip's audio effects change shape: one is added, removed or moved, or
@@ -155,6 +155,7 @@ public final class PlaybackController {
     nonisolated static func needsRebuild(from old: Project, to new: Project) -> Bool {
         func structure(_ project: Project) -> Project {
             var project = project
+            project.captions = CaptionTrack()
             for index in project.tracks.indices {
                 project.tracks[index].updateEach {
                     $0.effects = []

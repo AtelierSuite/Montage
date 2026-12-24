@@ -4,7 +4,7 @@ import MontageEngine
 /// What a clip's menu on the timeline offers, the same on a Mac and on iOS.
 struct ClipMenuAction: Identifiable {
     enum ID {
-        case split, detachAudio, addCrossDissolve, link, copy, cut, duplicate, revealInLibrary, delete, rippleDelete
+        case split, freezeFrame, detachAudio, addCrossDissolve, link, copy, cut, duplicate, revealInLibrary, delete, rippleDelete
     }
 
     let id: ID
@@ -33,6 +33,9 @@ extension ProjectEditor {
                 ClipMenuAction(id: .split, title: String(localized: "Edit.Split"), systemImage: "scissors",
                                isEnabled: canSplit(selecting: targets),
                                perform: { [weak self] in self?.act(on: id) { $0.splitAtPlayhead() } }),
+                ClipMenuAction(id: .freezeFrame, title: String(localized: "Edit.AddFreezeFrame"), systemImage: "snowflake",
+                               isEnabled: canAddFreezeFrame(selecting: targets),
+                               perform: { [weak self] in self?.act(on: id) { $0.addFreezeFrame() } }),
                 ClipMenuAction(id: .detachAudio, title: String(localized: "Edit.DetachAudio"), systemImage: "waveform",
                                isEnabled: canDetachAudio(selecting: targets),
                                perform: { [weak self] in self?.act(on: id) { $0.detachAudio() } }),

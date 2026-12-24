@@ -23,16 +23,30 @@ final class TimelineState {
             if !selectedClipIDs.isEmpty {
                 selectedTransitionID = nil
                 selectedMarkerID = nil
+                selectedCaptionID = nil
             }
         }
     }
     /// The transition selected on the timeline, for the inspector and
     /// Delete to act on. Selecting clips lets go of it.
     var selectedTransitionID: ClipTransition.ID? {
-        didSet { if selectedTransitionID != nil { selectedMarkerID = nil } }
+        didSet {
+            if selectedTransitionID != nil {
+                selectedMarkerID = nil
+                selectedCaptionID = nil
+            }
+        }
     }
     /// The marker selected in the ruler, for the inspector and Delete.
-    var selectedMarkerID: Marker.ID?
+    var selectedMarkerID: Marker.ID? {
+        didSet { if selectedMarkerID != nil { selectedCaptionID = nil } }
+    }
+    /// The caption selected in the lane under the ruler, for the inspector
+    /// and Delete.
+    var selectedCaptionID: Caption.ID?
+    /// Captions asked for to be read from a file or written to one, which
+    /// the timeline puts up the panel for.
+    var captionFileRequest: CaptionFileRequest?
     /// Whether tapping a clip adds it to the selection, or takes it out,
     /// rather than selecting it alone. A modifier key does the same on a Mac.
     var selectsMultiple = false

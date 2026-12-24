@@ -46,10 +46,10 @@ extension Project {
     public func syncOffset(of id: Clip.ID) -> CMTime? {
         guard let clip = location(of: id)?.clip, let mediaID = clip.mediaID else { return nil }
         func anchor(_ clip: Clip) -> CMTime {
-            clip.timelineStart - clip.speed.timelineDuration(ofMedia: clip.sourceRange.start)
+            clip.timelineStart - clip.speed.timelineDuration(ofMedia: clip.isReversed ? .zero - clip.sourceRange.end : clip.sourceRange.start)
         }
         let partner = linkedClips(of: id).first { $0.mediaID == mediaID }
-        guard let partner else { return nil }
+        guard let partner, partner.isReversed == clip.isReversed, clip.freezeTime == nil, partner.freezeTime == nil else { return nil }
         let offset = anchor(clip) - anchor(partner)
         return offset == .zero ? nil : offset
     }

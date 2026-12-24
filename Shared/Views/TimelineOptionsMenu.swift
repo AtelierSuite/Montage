@@ -30,9 +30,12 @@ struct TimelineOptionsMenu<Label: View>: View {
                     .disabled(!editor.canDelete)
                 Button("Edit.AddMarker", systemImage: "bookmark") { editor.addMarkerAtPlayhead() }
                     .disabled(!editor.playback.hasContent)
+                Button("Edit.AddFreezeFrame", systemImage: "snowflake") { editor.addFreezeFrame() }
+                    .disabled(!editor.canAddFreezeFrame)
                 Button("Edit.AddCrossDissolve", systemImage: "square.split.diagonal") { editor.addCrossDissolve() }
                     .disabled(!editor.canAddTransition)
                 Button("Edit.SelectAll", systemImage: "checklist") { editor.selectAllClips() }
+                Menu("Timeline.Captions", systemImage: "captions.bubble") { CaptionMenuItems() }
             }
             Section {
                 Button("Edit.Paste", systemImage: "doc.on.clipboard") { editor.paste() }

@@ -53,7 +53,7 @@ struct FolderAccessTests {
         ) { asked in
             await requests.add(asked)
             try? setLocked(folder, false)
-            return asked
+            return [asked]
         }
         #expect(await requests.folders == [folder])
         #expect(gathered.report.items(in: .missingMedia).isEmpty)
@@ -70,7 +70,7 @@ struct FolderAccessTests {
             for: project(naming: [("A.mov", nil)]), into: PackageMediaStore(), searchFolders: [folder]
         ) { asked in
             await requests.add(asked)
-            return nil
+            return []
         }
         #expect(await requests.folders.count == 1)
         #expect(gathered.report.items(in: .missingMedia).count == 1)
@@ -85,8 +85,24 @@ struct FolderAccessTests {
 
         let gathered = await ProjectInterchange.gatherMedia(
             for: project(naming: [("A.mov", nil)]), into: PackageMediaStore(), searchFolders: [locked]
-        ) { _ in elsewhere }
+        ) { _ in [elsewhere] }
         #expect(gathered.report.items(in: .missingMedia).isEmpty)
+    }
+
+    /// As from OneDrive, whose folders can't be chosen on iOS.
+    @Test func takesFilesTheUserChoosesInPlaceOfAFolder() async throws {
+        let locked = try makeFolder()
+        let elsewhere = try makeFolder()
+        for name in ["a.MOV", "B.mov", "Other.mov"] {
+            try await TestMovie.write(to: elsewhere.appending(path: name), width: 64, height: 64)
+        }
+        try setLocked(locked, true)
+        defer { try? setLocked(locked, false) }
+
+        let gathered = await ProjectInterchange.gatherMedia(
+            for: project(naming: [("A.mov", nil), ("B.mov", nil), ("C.mov", nil)]), into: PackageMediaStore(), searchFolders: [locked]
+        ) { _ in ["a.MOV", "B.mov", "Other.mov"].map { elsewhere.appending(path: $0) } }
+        #expect(gathered.report.items(in: .missingMedia).map(\.clipName) == ["C.mov"])
     }
 
     @Test func doesNotAskWhenTheMediaCanBeRead() async throws {
@@ -97,7 +113,7 @@ struct FolderAccessTests {
             for: project(naming: [("A.mov", nil)]), into: PackageMediaStore(), searchFolders: [folder]
         ) { asked in
             await requests.add(asked)
-            return nil
+            return []
         }
         #expect(await requests.folders.isEmpty)
         #expect(gathered.report.items(in: .missingMedia).isEmpty)

@@ -24,6 +24,8 @@ public struct RenderSource: @unchecked Sendable {
     public var frameDuration: CMTime
     /// The part to export. Nil exports the whole asset.
     public var timeRange: CMTimeRange?
+    /// The captions to write as a track of their own, if any.
+    public var subtitles: [Caption] = []
 
     public init(
         asset: AVAsset, videoComposition: AVVideoComposition? = nil, audioMix: AVAudioMix? = nil,
@@ -71,13 +73,25 @@ public struct RenderContext: Sendable {
     /// that carries on in the background may lose the GPU where the device or
     /// the app can't keep it; the composition should then render on the CPU.
     public var allowsGPU: Bool
+    /// What the export does with the project's captions.
+    public var captions: ExportCaptions
+    /// Whether the file can keep an HDR project's range. Where it can't, the
+    /// project is rendered as Rec. 709.
+    public var allowsHDR: Bool
 
-    public init(allowsGPU: Bool = true) {
+    public init(allowsGPU: Bool = true, captions: ExportCaptions = .burnedIn, allowsHDR: Bool = false) {
         self.allowsGPU = allowsGPU
+        self.captions = captions
+        self.allowsHDR = allowsHDR
     }
 }
 
 extension RenderSource {
+    /// The colours its frames are in.
+    var colorSpace: ProjectColorSpace {
+        videoComposition?.colorTransferFunction == ProjectColorSpace.hlg.transferFunction ? .hlg : .rec709
+    }
+
     /// The time range that will be exported.
     func resolvedTimeRange() async throws -> CMTimeRange {
         let duration = try await asset.load(.duration)
@@ -95,7 +109,7 @@ extension RenderSource {
         var configuration: AVVideoComposition.Configuration
         if let videoComposition {
             configuration = AVVideoComposition.Configuration(videoComposition: videoComposition)
-            if videoComposition.customVideoCompositorClass == VideoCompositor.self {
+            if videoComposition.customVideoCompositorClass is VideoCompositor.Type {
                 configuration.renderSize = outputSize
             }
         } else {

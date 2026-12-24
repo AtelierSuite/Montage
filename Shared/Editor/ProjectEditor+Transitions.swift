@@ -79,6 +79,16 @@ extension ProjectEditor {
         }
     }
 
+    func setSelectedTransitionKind(_ kind: ClipTransition.Kind) {
+        guard let id = timeline.selectedTransitionID else { return }
+        perform(String(localized: "Action.ChangeTransition")) { $0.setKind(ofTransition: id, to: kind) }
+    }
+
+    func setSelectedTransitionDirection(_ direction: ClipTransition.Direction) {
+        guard let id = timeline.selectedTransitionID else { return }
+        perform(String(localized: "Action.ChangeTransition")) { $0.setDirection(ofTransition: id, to: direction) }
+    }
+
     func removeSelectedTransition() {
         guard let id = selectedTransition?.id else { return }
         perform(String(localized: "Action.RemoveTransition")) { $0.removeTransitions([id]) }

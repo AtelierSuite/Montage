@@ -17,14 +17,20 @@ extension ProjectEditor {
             // Mono media that's panned plays from a stereo copy, made now if
             // it hasn't been yet.
             await derivedMedia.makeAll(.stereoAudio, neededIn: project, resolver: resolver)
+            let hasReversed = await derivedMedia.makeReversedCopies(neededIn: project, resolver: resolver)
             try Task.checkCancellation()
-            var builder = CompositionBuilder.forExport(project: project, mediaResolver: resolver.findingDerivedMedia(in: derivedMedia.store))
+            guard hasReversed else { throw ExportError.reverseFailed }
+            var shown = project
+            shown.captions.isHidden = context.captions != .burnedIn
+            if !context.allowsHDR { shown.settings.colorSpace = .rec709 }
+            var builder = CompositionBuilder.forExport(project: shown, mediaResolver: resolver.findingDerivedMedia(in: derivedMedia.store))
             // On the CPU when the GPU may go, such as an iOS export kept going
             // in the background.
             builder.usesGPU = context.allowsGPU
             let built = try await builder.build()
             guard !built.isEmpty else { throw ExportError.nothingToExport }
             var source = RenderSource(built)
+            if context.captions == .track { source.subtitles = project.captions.captions }
             if let range, let full = source.timeRange {
                 source.timeRange = range.intersection(full)
             }

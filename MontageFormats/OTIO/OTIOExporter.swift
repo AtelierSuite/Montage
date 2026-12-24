@@ -12,7 +12,7 @@ import MontageEngine
 /// video clip that plays its own goes on audio tracks after Montage's, one
 /// for each video track, in step with the picture.
 ///
-/// Transitions go between the clips they join, as dissolves.
+/// Transitions go between the clips they join, named for their kind.
 ///
 /// Media is referred to by its file's URL. Text and shapes, which no other
 /// app could draw, are written as generators. Each clip's own settings
@@ -23,6 +23,9 @@ struct OTIOExporter {
     let project: Project
     let name: String
     let mediaResolver: MediaResolver
+    /// Where each media item's file is in the bundle the timeline goes in,
+    /// for one that does.
+    var bundledPaths: [MediaItem.ID: String]?
 
     private var frameDuration: CMTime { project.settings.frameDuration }
 
@@ -43,7 +46,8 @@ struct OTIOExporter {
             let sounding = track.clips.filter(playsOwnSound)
             guard !sounding.isEmpty else { continue }
             audioCount += 1
-            children.append(trackJSON(sounding.map { ($0, true) }, kind: .audio, name: "A\(audioCount)", isEnabled: !track.isMuted))
+            children.append(trackJSON(sounding.map { ($0, true) }, kind: .audio, name: "A\(audioCount)", isEnabled: !track.isMuted,
+                                      transitions: project.placedTransitions(on: track)))
         }
 
         let markers: [OTIOJSON] = project.markers.map { marker in
@@ -58,10 +62,10 @@ struct OTIOExporter {
             ("markers", .array(markers)), ("enabled", .bool(true)), ("children", .array(children)),
         ])
         let size = project.settings.renderSize
+        var saved: [(String, OTIOJSON)] = [("width", .double(size.width)), ("height", .double(size.height))]
+        if !project.captions.isEmpty, let captions = Self.saved(project.captions) { saved.append(("captions", captions)) }
         let timeline = OTIOJSON.schema("Timeline.1", [
-            ("metadata", .object([(OTIOJSON.montageKey, .object([
-                ("width", .double(size.width)), ("height", .double(size.height)),
-            ]))])),
+            ("metadata", .object([(OTIOJSON.montageKey, .object(saved))])),
             ("name", .string(name)),
             ("global_start_time", OTIOTime.json(CMTime.zero, frameDuration: frameDuration)),
             ("tracks", stack),
@@ -106,8 +110,9 @@ struct OTIOExporter {
     }
 
     private func transitionJSON(_ transition: PlacedTransition) -> OTIOJSON {
-        .schema("Transition.1", [
-            ("metadata", .object([])), ("name", .string("Cross Dissolve")), ("transition_type", .string("SMPTE_Dissolve")),
+        let type = transition.kind == .crossDissolve ? "SMPTE_Dissolve" : "Custom_Transition"
+        return OTIOJSON.schema("Transition.1", [
+            ("metadata", .object([])), ("name", .string(TransitionStyle(transition.transition).name)), ("transition_type", .string(type)),
             ("in_offset", OTIOTime.json(transition.beforeCut, frameDuration: frameDuration)),
             ("out_offset", OTIOTime.json(transition.afterCut, frameDuration: frameDuration)),
         ])
@@ -127,7 +132,7 @@ struct OTIOExporter {
         let item = project.mediaItem(id: clip.mediaID)
         let reference: OTIOJSON
         let name: String
-        var start = clip.sourceRange.start
+        var start = clip.freezeTime ?? clip.sourceRange.start
         switch clip.content {
         case .media, .image:
             name = item.map { ($0.name as NSString).deletingPathExtension } ?? "Clip"
@@ -146,7 +151,7 @@ struct OTIOExporter {
         var montage: [(String, OTIOJSON)] = []
         if isCompanion {
             montage.append(("companion", .bool(true)))
-        } else if let saved = Self.savedClip(clip) {
+        } else if let saved = Self.saved(clip) {
             montage.append(("clip", saved))
         }
         return .schema("Clip.2", [
@@ -161,20 +166,25 @@ struct OTIOExporter {
 
     /// A clip's speed, where it isn't its media's own, as OTIO has it: the
     /// clip's range is its length on the timeline, and the media plays
-    /// that many times as fast.
+    /// that many times as fast, backwards below zero.
     private static func timeWarp(_ clip: Clip) -> OTIOJSON? {
-        guard clip.content.hasSourceTime, !clip.speed.isNormal else { return nil }
+        if clip.content.hasSourceTime, clip.freezeTime != nil {
+            return .schema("FreezeFrame.1", [
+                ("metadata", .object([])), ("name", .string("")), ("effect_name", .string("FreezeFrame")), ("time_scalar", .double(0)),
+            ])
+        }
+        guard clip.content.hasSourceTime, !clip.speed.isNormal || clip.isReversed else { return nil }
         return .schema("LinearTimeWarp.1", [
             ("metadata", .object([])), ("name", .string("")), ("effect_name", .string("LinearTimeWarp")),
-            ("time_scalar", .double(clip.speed.rate)),
+            ("time_scalar", .double(clip.isReversed ? -clip.speed.rate : clip.speed.rate)),
         ])
     }
 
-    /// The clip as Montage saves it, to read back exactly.
-    private static func savedClip(_ clip: Clip) -> OTIOJSON? {
+    /// A clip, or the captions, as Montage saves them, to read back exactly.
+    private static func saved(_ value: some Encodable) -> OTIOJSON? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        guard let data = try? encoder.encode(clip), let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
+        guard let data = try? encoder.encode(value), let object = try? JSONSerialization.jsonObject(with: data) else { return nil }
         return OTIOJSON(object)
     }
 
@@ -202,6 +212,9 @@ struct OTIOExporter {
     }
 
     private func url(for item: MediaItem) -> String? {
+        if let bundledPaths {
+            return bundledPaths[item.id].map { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? $0 }
+        }
         if let url = mediaResolver.url(for: item) { return url.absoluteString }
         if case .package(let path) = item.location {
             return path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? path

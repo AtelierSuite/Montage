@@ -10,7 +10,7 @@ import MontageEngine
 /// audio track that isn't muted on the second. With no sound on the video
 /// track, the first two audio tracks take both channels. Everything else is
 /// left out, as are text and shapes, which have no file to point to:
-/// `clipsLeftOut` lists them.
+/// `ExportAudit` reports them.
 ///
 /// A dissolve is written as CMX has it: the clip before it ends where it
 /// starts, and the event into the next clip is a pair of lines, a cut to
@@ -47,6 +47,10 @@ struct EDLExporter {
 
     /// The outgoing side of a dissolve into an event.
     private struct Dissolve {
+        var style: TransitionStyle
+        /// How the event's edit is written: a wipe by its SMPTE code, or
+        /// anything else as a dissolve, with its name in the effect name.
+        var edit: String { style.wipeCode.map { String(format: "W%03d", $0.code) } ?? "D" }
         var frames: Int
         var sourceIn: Int
         var clipName: String
@@ -72,14 +76,10 @@ struct EDLExporter {
         return Layout(video: video, videoHasSound: videoHasSound, audio: audio)
     }
 
-    /// The clips an EDL can't carry: those on tracks past what it holds or
-    /// hidden or muted, and text and shapes.
-    static func clipsLeftOut(in project: Project) -> [Clip.ID] {
+    /// The tracks an EDL has room for.
+    static func placement(in project: Project) -> (kept: Set<Track.ID>, videoHasSound: Bool) {
         let layout = layout(of: project)
-        let kept = Set(([layout.video].compactMap { $0 } + layout.audio.map(\.track)).map(\.id))
-        return project.tracks.flatMap { track in
-            track.clips.filter { !kept.contains(track.id) || $0.mediaID == nil }.map(\.id)
-        }
+        return (Set(([layout.video].compactMap { $0 } + layout.audio.map(\.track)).map(\.id)), layout.videoHasSound)
     }
 
     func document() -> Data {
@@ -125,13 +125,13 @@ struct EDLExporter {
                 lines.append(line("C", "   ", dissolve.sourceIn, dissolve.sourceIn, event.recordIn, event.recordIn))
             }
             let length = event.dissolve.map { String(format: "%03d", $0.frames) } ?? "   "
-            lines.append(line(event.dissolve == nil ? "C" : "D", length, event.sourceIn,
+            lines.append(line(event.dissolve?.edit ?? "C", length, event.sourceIn,
                               event.sourceIn + event.recordOut - event.recordIn, event.recordIn, event.recordOut))
             if let speed = event.speed {
                 lines.append("M2   \(Self.padded("AX", 8)) \(String(format: "%05.1f", speed))                \(timecode(event.sourceIn))")
             }
             if let dissolve = event.dissolve {
-                lines.append("* EFFECT NAME: CROSS DISSOLVE")
+                lines.append("* EFFECT NAME: \(dissolve.style.name.uppercased())")
                 lines.append("* FROM CLIP NAME: \(dissolve.clipName)")
                 lines.append("* TO CLIP NAME: \(event.clipName)")
                 lines.append("* SOURCE FILE: \(dissolve.sourceFile)")
@@ -164,27 +164,40 @@ struct EDLExporter {
         let recordOut = rate.frames(clip.timelineRange.end - (outOf?.beforeCut ?? .zero))
         guard recordOut > recordIn else { return nil }
         // At another speed the source points still span the record's
-        // length, as CMX has them, and an M2 line gives the speed.
-        let speed = clip.content.hasSourceTime && !clip.speed.isNormal ? Double(rate.timecodeBase) * clip.speed.rate : nil
+        // length, as CMX has them, and an M2 line gives the speed: none for
+        // a freeze, and below that backwards. It has no ramps.
+        var speed: Double?
+        if clip.content.hasSourceTime, clip.freezeTime != nil {
+            speed = 0
+        } else if clip.content.hasSourceTime, clip.isReversed || !clip.speed.isNormal {
+            speed = Double(rate.timecodeBase) * clip.speed.rate * (clip.isReversed ? -1 : 1)
+        }
         var event = Event(
-            recordIn: hour + recordIn, recordOut: hour + recordOut, sourceIn: sourceFrame(of: clip, item: item, at: start),
+            recordIn: hour + recordIn, recordOut: hour + recordOut, sourceIn: sourceFrame(of: clip, item: item, from: start, to: clip.timelineRange.end - (outOf?.beforeCut ?? .zero)),
             track: track, isVideo: isVideo, clipName: Self.oneLine(item.name), sourceFile: Self.oneLine(sourceFile(for: item)),
             speed: speed
         )
         if let into, let outgoing = project.mediaItem(id: into.outgoing.mediaID) {
             event.dissolve = Dissolve(
-                frames: rate.frames(into.cut + into.afterCut) - recordIn, sourceIn: sourceFrame(of: into.outgoing, item: outgoing, at: start),
+                style: TransitionStyle(into.transition),
+                frames: rate.frames(into.cut + into.afterCut) - recordIn, sourceIn: sourceFrame(of: into.outgoing, item: outgoing, from: start, to: into.cut + into.afterCut),
                 clipName: Self.oneLine(outgoing.name), sourceFile: Self.oneLine(sourceFile(for: outgoing))
             )
         }
         return event
     }
 
-    /// The source frame a clip plays at a time on the timeline, which may
-    /// be in the handle before or after it.
-    private func sourceFrame(of clip: Clip, item: MediaItem, at time: CMTime) -> Int {
+    /// The earliest source frame a clip plays between two times on the
+    /// timeline, which may be in the handles before and after it.
+    private func sourceFrame(of clip: Clip, item: MediaItem, from start: CMTime, to end: CMTime) -> Int {
         guard clip.content.hasSourceTime else { return 0 }
-        let media = clip.sourceRange.start + clip.speed.mediaDuration(ofTimeline: time - clip.timelineStart)
+        let media = if let freezeTime = clip.freezeTime {
+            freezeTime
+        } else if clip.isReversed {
+            clip.sourceRange.end - clip.speed.mediaDuration(ofTimeline: end - clip.timelineStart)
+        } else {
+            clip.sourceRange.start + clip.speed.mediaDuration(ofTimeline: start - clip.timelineStart)
+        }
         return max(0, rate.frames(media)) + sourceStart(of: item)
     }
 

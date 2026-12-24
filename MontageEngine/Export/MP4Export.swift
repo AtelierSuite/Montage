@@ -37,6 +37,19 @@ struct MP4Export {
             audioReceiver = writer.inputReceiver(for: input)
             audioProvider = render.reader.outputProvider(for: output)
         }
+        var subtitleReceiver: AVAssetWriterInput.SampleBufferReceiver?
+        var subtitles: [CMReadySampleBuffer<CMSampleBuffer.DynamicContent>] = []
+        if source.subtitles.contains(where: { $0.timelineRange.intersection(timeRange).duration > .zero }) {
+            let format = try SubtitleTrack.formatDescription(size: outputSize)
+            let input = AVAssetWriterInput(mediaType: .subtitle, outputSettings: nil, sourceFormatHint: format)
+            guard writer.canAdd(input) else { throw ExportError.writeFailed(writer.error) }
+            subtitleReceiver = writer.inputReceiver(for: input)
+            subtitles = try SubtitleTrack.samples(of: source.subtitles, in: timeRange).map {
+                // Made here, and only ever read from now on.
+                nonisolated(unsafe) let buffer = try SubtitleTrack.sampleBuffer(for: $0, format: format)
+                return CMReadySampleBuffer(unsafeBuffer: buffer)
+            }
+        }
         let hasVideo = videoProvider != nil
         let stopper = Stopper(reader: render.reader, writer: writer)
 
@@ -86,6 +99,15 @@ struct MP4Export {
                                 if !hasVideo { progress(Self.fraction(of: timeRange, at: time)) }
                             }
                             audioReceiver.finish()
+                        } }
+                    }
+                    if let subtitleReceiver {
+                        group.addTask { [subtitles] in try await stopper.stoppingOnFailure(finishing: subtitleReceiver.finish) {
+                            for sample in subtitles {
+                                try Task.checkCancellation()
+                                try await subtitleReceiver.append(sample)
+                            }
+                            subtitleReceiver.finish()
                         } }
                     }
                     try await group.waitForAll()
@@ -161,7 +183,8 @@ struct MP4Export {
         switch settings.codec {
         case .hevc:
             codec = .hevc
-            compression[AVVideoProfileLevelKey] = kVTProfileLevel_HEVC_Main_AutoLevel as String
+            compression[AVVideoProfileLevelKey] = (source.colorSpace.isHDR
+                ? kVTProfileLevel_HEVC_Main10_AutoLevel : kVTProfileLevel_HEVC_Main_AutoLevel) as String
         default:
             codec = .h264
             compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel
@@ -170,6 +193,7 @@ struct MP4Export {
             AVVideoCodecKey: codec,
             AVVideoWidthKey: Int(size.width),
             AVVideoHeightKey: Int(size.height),
+            AVVideoColorPropertiesKey: source.colorSpace.encodingProperties,
             AVVideoCompressionPropertiesKey: compression,
         ]
     }

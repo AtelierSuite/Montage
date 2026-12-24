@@ -163,6 +163,8 @@ enum ResolveBlobWriter {
         var value: Double
         /// Curved keyframes carry 48 bytes of handles.
         var curved = false
+        var handleIn = CGPoint.zero
+        var handleOut = CGPoint.zero
     }
 
     /// A parameter of a filter: its number in field 1, its value in field 3
@@ -201,7 +203,11 @@ enum ResolveBlobWriter {
             records.append(keyframe.curved ? 0x0D : 0x0C)
             records.append(0)
             records.appendDRP(littleEndian: keyframe.value.bitPattern)
-            if keyframe.curved { records.append(Data(repeating: 0x11, count: 48)) }
+            if keyframe.curved {
+                for number in [keyframe.handleIn.x, keyframe.handleIn.y, keyframe.handleOut.x, keyframe.handleOut.y, 0, 0] {
+                    withUnsafeBytes(of: number.bitPattern.littleEndian) { records.append(contentsOf: $0) }
+                }
+            }
         }
         var data = Data()
         data.appendDRP(bigEndian: UInt32(bitPattern: -Int32(records.count)))

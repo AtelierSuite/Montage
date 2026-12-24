@@ -156,8 +156,8 @@ struct EDLImporter {
             assembler.add(entry.clip, kind: entry.kind, lane: entry.lane, name: entry.name)
         }
         for transition in transitions {
-            if let name = transition.dissolve {
-                assembler.addTransition(transition.range, lane: transition.lane, as: .crossDissolve, name: name, trackKind: transition.kind)
+            if let (name, style) = transition.style {
+                assembler.addTransition(transition.range, lane: transition.lane, as: style, name: name, trackKind: transition.kind)
             } else {
                 assembler.addTransition(transition.range, lane: transition.lane, trackKind: transition.kind)
             }
@@ -177,7 +177,7 @@ struct EDLImporter {
 
     /// The list's transitions, by lane, with the name of each that's a
     /// dissolve between two clips.
-    private var transitions: [(range: CMTimeRange, lane: Int, kind: Track.Kind, dissolve: String?)] = []
+    private var transitions: [(range: CMTimeRange, lane: Int, kind: Track.Kind, style: (name: String, style: TransitionStyle)?)] = []
 
     private func frames(_ timecode: EDLTimecode, _ event: EDLDocument.Event) -> Int {
         timecode.frameCount(at: rate, dropFrame: event.isDropFrame)
@@ -274,15 +274,21 @@ struct EDLImporter {
             case .wipe(let code): incoming.effectName ?? (code.isEmpty ? "Wipe" : "Wipe \(code)")
             default: incoming.effectName ?? "Dissolve"
             }
-            // A dissolve from one clip to another becomes one of Montage's
-            // on the picture; its sound, one from or to black, or a wipe, cuts.
-            let isDissolve = incoming.edit == .dissolve && !incoming.isBlack && outgoing?.isBlack != true
-                && (incoming.effectName == nil || ClipTransition.Kind.imported(named: name) != nil)
+            // One from one clip to another becomes one of Montage's on the
+            // picture, if it's a kind Montage has; its sound, or one from or
+            // to black, cuts.
+            var style: TransitionStyle?
+            if !incoming.isBlack, outgoing?.isBlack != true {
+                switch incoming.edit {
+                case .wipe(let code): style = TransitionStyle(named: incoming.effectName) ?? Int(code).flatMap { TransitionStyle(wipeCode: $0) }
+                default: style = TransitionStyle(named: name)
+                }
+            }
             let incomingLanes = lanes(of: incoming)
-            let dissolves = isDissolve && incomingLanes.contains { $0.kind == .video }
-            if !dissolves { report.add(.transition(name: name), clipName: incoming.clipName, time: start) }
+            if !incomingLanes.contains(where: { $0.kind == .video }) { style = nil }
+            if style == nil { report.add(.transition(name: name), clipName: incoming.clipName, time: start) }
             for lane in incomingLanes {
-                transitions.append((range, lane.lane, lane.kind, dissolves && lane.kind == .video ? name : nil))
+                transitions.append((range, lane.lane, lane.kind, lane.kind == .video ? style.map { (name, $0) } : nil))
             }
             // The outgoing material plays on through the transition; into
             // black, only to the middle of it, where the cut goes.
@@ -346,11 +352,14 @@ struct EDLImporter {
         let name = event.clipName ?? item.name
 
         let sourceLength = abs(frames(event.sourceOut, event) - frames(event.sourceIn, event))
-        // A constant speed forward, in tenths of a frame a second as M2 writes it.
+        // A constant speed, in tenths of a frame a second as M2 writes it:
+        // none for a freeze, and below that backwards.
+        let isFrozen = event.speed.map { abs($0) < 0.05 } == true && item.kind == .video
+        let isReversed = (event.speed ?? 0) < 0 && !isFrozen && item.kind != .image
         var clipSpeed = ClipSpeed.normal
-        if let speed = event.speed, abs(speed - Double(rate.timecodeBase)) > 0.05 {
-            if speed > 0, item.kind != .image,
-               let constant = ClipSpeed(media: Int64((speed * 10).rounded()), timeline: Int64(rate.timecodeBase * 10)) {
+        if let speed = event.speed, abs(speed - Double(rate.timecodeBase)) > 0.05, !isFrozen {
+            if item.kind != .image,
+               let constant = ClipSpeed(media: Int64((abs(speed) * 10).rounded()), timeline: Int64(rate.timecodeBase * 10)) {
                 clipSpeed = constant
             } else {
                 report.add(.speedChange, clipName: name, time: start)
@@ -374,6 +383,12 @@ struct EDLImporter {
                 timelineStart: start
             )
             clip.speed = clipSpeed
+            clip.isReversed = isReversed
+            if isFrozen {
+                // The sound of a freeze is silence.
+                guard lane.kind == .video else { return nil }
+                clip.freeze(at: clip.sourceRange.start)
+            }
             if lane.kind == .video, item.kind == .video, event.audioChannels.isEmpty {
                 clip.isAudioDetached = true
             }
@@ -390,8 +405,12 @@ struct EDLImporter {
         if let index = placed.lastIndex(where: { $0.kind == entry.kind && $0.lane == entry.lane }) {
             let previous = placed[index]
             if previous.mediaKey == entry.mediaKey, previous.clip.content == entry.clip.content,
-               previous.clip.speed == entry.clip.speed, previous.clip.timelineRange.end == entry.clip.timelineStart,
-               previous.clip.content.hasSourceTime ? previous.clip.sourceRange.end == entry.clip.sourceRange.start : true {
+               previous.clip.speed == entry.clip.speed, previous.clip.isReversed == entry.clip.isReversed,
+               previous.clip.freezeTime == entry.clip.freezeTime, previous.clip.timelineRange.end == entry.clip.timelineStart,
+               !previous.clip.content.hasSourceTime || entry.clip.freezeTime != nil
+                || (entry.clip.isReversed ? entry.clip.sourceRange.end == previous.clip.sourceRange.start
+                    : previous.clip.sourceRange.end == entry.clip.sourceRange.start) {
+                if entry.clip.isReversed { placed[index].clip.sourceRange.start = entry.clip.sourceRange.start }
                 placed[index].clip.sourceRange.duration = previous.clip.sourceRange.duration + entry.clip.sourceRange.duration
                 placed[index].overlap = entry.overlap
                 return
@@ -411,6 +430,9 @@ struct EDLImporter {
             }) else { continue }
             let clip = placed[index].clip
             placed[index].clip.sourceRange.duration = clip.speed.mediaDuration(ofTimeline: clip.duration + rate.time(length))
+            if clip.isReversed {
+                placed[index].clip.sourceRange.start = max(.zero, clip.sourceRange.start - clip.speed.mediaDuration(ofTimeline: rate.time(length)))
+            }
             placed[index].overlap = placed[index].overlap + rate.time(length)
         }
     }

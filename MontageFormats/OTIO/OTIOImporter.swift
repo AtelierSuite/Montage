@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 /// across as they are: video tracks in order, then audio tracks. A stack or
 /// track nested inside a track, which Montage has no place for, is flattened
 /// into the tracks around it, trimmed to its range. Transitions don't take
-/// time of their own in OTIO: a dissolve on a video track becomes one of
+/// time of their own in OTIO: a dissolve becomes one of
 /// Montage's, and leaving out any other leaves the cut it was over.
 ///
 /// As with Final Cut 7 XML, a clip's picture and sound are separate clips on
@@ -32,8 +32,8 @@ struct OTIOImporter {
     private var settings = ProjectSettings()
     private var markers: [(time: CMTime, name: String)] = []
     private var placed: [PlacedClip] = []
-    /// Dissolves over cuts on video tracks, for the assembler to make.
-    private var dissolves: [(range: CMTimeRange, lane: Int, name: String)] = []
+    /// Dissolves over cuts, for the assembler to make.
+    private var dissolves: [(range: CMTimeRange, kind: Track.Kind, lane: Int, name: String, style: TransitionStyle)] = []
     private var transitions: [ClipTransition] = []
     /// The names of the top stack's tracks, by kind and lane.
     private var laneNames: [(kind: Track.Kind, lane: Int, name: String?)] = []
@@ -146,6 +146,7 @@ struct OTIOImporter {
         for marker in markers.sorted(by: { $0.time < $1.time }) {
             project.addMarker(at: marker.time, name: marker.name)
         }
+        if let captions = Self.decoded(CaptionTrack.self, from: montage?["captions"]) { project.captions = captions }
         // Resolve and Kdenlive leave the name empty; the file's is used then.
         let name = (timeline["name"] as? String).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
         return ImportedProject(project: project, report: report, name: name, mediaSources: media.sources,
@@ -224,11 +225,11 @@ struct OTIOImporter {
                 let type = child["transition_type"] as? String
                 let name = (child["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? type ?? "Transition"
                 let cut = placement.timeline(cursor)
-                if placement.kind == .video, !placement.isDisabled,
-                   type == "SMPTE_Dissolve" || ClipTransition.Kind.imported(named: name) != nil {
+                let style = TransitionStyle(named: name) ?? (type == "SMPTE_Dissolve" ? .crossDissolve : nil)
+                if !placement.isDisabled, let style {
                     let before = OTIOTime.time(child["in_offset"]) ?? .zero
                     let after = OTIOTime.time(child["out_offset"]) ?? .zero
-                    dissolves.append((CMTimeRange(start: cut - before, end: cut + after), placement.lane, name))
+                    dissolves.append((CMTimeRange(start: cut - before, end: cut + after), placement.kind, placement.lane, name, style))
                 } else {
                     report.add(.transition(name: name), time: cut)
                 }
@@ -323,6 +324,7 @@ struct OTIOImporter {
         // the media it plays is longer or shorter.
         clip.sourceRange = CMTimeRange(start: mediaStart, duration: clip.speed.mediaDuration(ofTimeline: range.duration))
         clip.timelineStart = timelineStart
+        if clip.freezeTime != nil { clip.freeze(at: mediaStart) }
         if saved == nil {
             importEffects(of: item, to: &clip, isVideo: placement.kind == .video, clipName: clipName)
         }
@@ -342,23 +344,28 @@ struct OTIOImporter {
     /// OTIO's effects have no parameters of their own, only a name and
     /// metadata, so only those whose metadata says what they do map onto
     /// Montage's: the clip settings Resolve writes as effects, and
-    /// Kdenlive's fades. A constant speed forward becomes the clip's, other
+    /// Kdenlive's fades. A constant speed or a freeze becomes the clip's, other
     /// changes of speed are reported, and anything else is kept on the
     /// clip, turned off.
     private mutating func importEffects(of item: Object, to clip: inout Clip, isVideo: Bool, clipName: String?) {
         for effect in (item["effects"] as? [Any] ?? []).compactMap({ $0 as? Object }) {
             switch Self.schema(of: effect)?.name {
             case "LinearTimeWarp":
-                // A constant speed forward plays the media that much faster
-                // over the clip's range; backwards isn't brought in.
+                // A constant speed plays the media that much faster over
+                // the clip's range, and backwards below zero.
                 let scalar = (effect["time_scalar"] as? NSNumber)?.doubleValue ?? 1
                 guard abs(scalar - 1) > 0.000_001 else { continue }
-                if clip.content.hasSourceTime, let speed = ClipSpeed(rate: scalar) {
+                if clip.content.hasSourceTime, let speed = ClipSpeed(rate: abs(scalar)) {
                     clip.sourceRange.duration = speed.mediaDuration(ofTimeline: clip.duration)
                     clip.speed = speed
+                    clip.isReversed = scalar < 0
+                } else if clip.content.hasSourceTime, isVideo, scalar == 0 {
+                    clip.freeze(at: clip.sourceRange.start)
                 } else {
                     report.add(.speedChange, clipName: clipName, time: clip.timelineStart)
                 }
+            case "FreezeFrame" where clip.content.hasSourceTime && isVideo:
+                clip.freeze(at: clip.sourceRange.start)
             case "FreezeFrame", "TimeEffect":
                 report.add(.speedChange, clipName: clipName, time: clip.timelineStart)
             default:
@@ -497,7 +504,7 @@ struct OTIOImporter {
             }
         }
         if isMoved {
-            clip.transform.position = Self.position(
+            clip.transform.position = ResolveCurve.position(
                 pan: curves["transformationpan"] ?? Animatable(0), tilt: curves["transformationtilt"] ?? Animatable(0)
             ) { pan, tilt in CGPoint(x: 0.5 + pan, y: 0.5 - tilt) }
             picturePlacedClips.insert(clip.id)
@@ -532,14 +539,8 @@ struct OTIOImporter {
             var interpolation = Interpolation.linear
             if index + 1 < points.count {
                 let next = points[index + 1]
-                let span = next.frame - point.frame
-                let rise = next.value - point.value
-                if point.out != nil || next.in != nil, span > 0, rise != 0 {
-                    let out = point.out ?? .zero
-                    let back = next.in ?? .zero
-                    interpolation = .bezier(TimingCurve(x1: out.x / span, y1: out.y / rise,
-                                                        x2: 1 + back.x / span, y2: 1 + back.y / rise))
-                }
+                interpolation = ResolveCurve.interpolation(out: point.out, in: next.in, span: next.frame - point.frame,
+                                                           rise: next.value - point.value)
             }
             return Keyframe(time: CMTimeMultiplyByFloat64(settings.frameDuration, multiplier: point.frame),
                             value: point.value, interpolation: interpolation)
@@ -554,32 +555,6 @@ struct OTIOImporter {
         guard let pair = raw as? [Any], pair.count == 2,
               let x = (pair[0] as? NSNumber)?.doubleValue, let y = (pair[1] as? NSNumber)?.doubleValue else { return nil }
         return CGPoint(x: x, y: y)
-    }
-
-    /// Pan and tilt, each over the clip, as one position. A keyframe of
-    /// either is one of the position, the other's value there taken from
-    /// its own curve. Each stretch to the next keyframe follows the curve
-    /// of whichever of the two has keyframes at both its ends and moves
-    /// over it, pan first.
-    private static func position(
-        pan: Animatable<Double>, tilt: Animatable<Double>, point: (Double, Double) -> CGPoint
-    ) -> Animatable<CGPoint> {
-        let times = Set((pan.keyframes + tilt.keyframes).map(\.time)).sorted()
-        guard !times.isEmpty else { return Animatable(point(pan.value, tilt.value)) }
-        func interpolation(of curve: Animatable<Double>, from start: CMTime, to end: CMTime) -> Interpolation? {
-            guard let index = curve.keyframes.firstIndex(where: { $0.time == start }), index + 1 < curve.keyframes.count,
-                  curve.keyframes[index + 1].time == end, curve.keyframes[index].value != curve.keyframes[index + 1].value else {
-                return nil
-            }
-            return curve.keyframes[index].interpolation
-        }
-        let keyframes = times.indices.map { index in
-            let time = times[index]
-            let next = index + 1 < times.count ? times[index + 1] : nil
-            let shape = next.flatMap { interpolation(of: pan, from: time, to: $0) ?? interpolation(of: tilt, from: time, to: $0) }
-            return Keyframe(time: time, value: point(pan.value(at: time), tilt.value(at: time)), interpolation: shape ?? .linear)
-        }
-        return Animatable(keyframes[0].value, keyframes: keyframes)
     }
 
     // MARK: - Kdenlive
@@ -652,10 +627,13 @@ struct OTIOImporter {
 
     /// The clip as Montage saved it into the clip's metadata, if it did.
     private static func montageClip(in item: Object) -> Clip? {
-        guard let saved = ((item["metadata"] as? Object)?[OTIOJSON.montageKey] as? Object)?["clip"],
-              JSONSerialization.isValidJSONObject(saved),
+        decoded(Clip.self, from: ((item["metadata"] as? Object)?[OTIOJSON.montageKey] as? Object)?["clip"])
+    }
+
+    private static func decoded<Value: Decodable>(_ type: Value.Type, from saved: Any?) -> Value? {
+        guard let saved, JSONSerialization.isValidJSONObject(saved),
               let data = try? JSONSerialization.data(withJSONObject: saved) else { return nil }
-        return try? JSONDecoder().decode(Clip.self, from: data)
+        return try? JSONDecoder().decode(type, from: data)
     }
 
     // MARK: - Tracks
@@ -697,7 +675,7 @@ struct OTIOImporter {
             if item.isOnDisabledTrack { disabled.insert(item.clip.id) }
         }
         for dissolve in dissolves {
-            assembler.addTransition(dissolve.range, lane: dissolve.lane, as: .crossDissolve, name: dissolve.name, trackKind: .video)
+            assembler.addTransition(dissolve.range, lane: dissolve.lane, as: dissolve.style, name: dissolve.name, trackKind: dissolve.kind)
         }
         let (tracks, transitions) = assembler.timeline(report: &report)
         self.transitions = transitions

@@ -45,7 +45,8 @@ struct RenderReader {
 
         if let videoComposition, !videoTracks.isEmpty {
             let output = AVAssetReaderVideoCompositionOutput(videoTracks: videoTracks, videoSettings: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferPixelFormatTypeKey as String: source.colorSpace.isHDR
+                    ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_32BGRA,
                 kCVPixelBufferIOSurfacePropertiesKey as String: [String: any Sendable](),
             ])
             output.videoComposition = videoComposition

@@ -105,7 +105,7 @@ public enum MediaRelinker {
             var matches: [Match] = []
             for url in candidates(for: item, among: files) {
                 guard !Task.isCancelled else { break reading }
-                if probes[url] == nil { probes[url] = try? await MediaProbe.probe(url) }
+                if probes[url] == nil { probes[url] = try? await probe(url) }
                 guard let probed = probes[url] else { continue }
                 matches.append(Match(mediaID: item.id, url: url, probed: probed,
                                      differences: differences(between: item, and: probed)))
@@ -126,10 +126,22 @@ public enum MediaRelinker {
         return best.compactMap { $0 }
     }
 
+    /// Reads what a file is like, once it's on the device: a coordinated read
+    /// waits for the app it's kept in, such as OneDrive, to download it.
+    private static func probe(_ url: URL) async throws -> ProbedMedia {
+        let intent = NSFileAccessIntent.readingIntent(with: url, options: .withoutChanges)
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            NSFileCoordinator().coordinate(with: [intent], queue: OperationQueue()) { error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+            }
+        }
+        return try await MediaProbe.probe(intent.url)
+    }
+
     /// Checks one file the user picked for an item, whatever its name.
     @concurrent
     public static func check(_ url: URL, for item: MediaItem) async throws -> Match {
-        let probed = try await MediaProbe.probe(url)
+        let probed = try await probe(url)
         return Match(mediaID: item.id, url: url, probed: probed, differences: differences(between: item, and: probed))
     }
 }

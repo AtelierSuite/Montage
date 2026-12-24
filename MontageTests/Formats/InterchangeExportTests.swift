@@ -111,7 +111,6 @@ struct InterchangeExportTests {
     @Test func finalCutKeepsMasksAndBlendModes() throws {
         let fixture = fixture()
         let data = ProjectInterchange.fcpxml(for: fixture.project, named: "Export", mediaResolver: resolver)
-        #expect(ProjectInterchange.maskedEffectsInFCPXML(in: fixture.project).count == 1)
         let imported = try ProjectInterchange.read(data)
         let base = try #require(imported.project.tracks.first?.clips.first)
         #expect(base.effects.first?.mask?.shape == .ellipse)

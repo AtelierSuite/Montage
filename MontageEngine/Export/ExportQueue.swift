@@ -194,7 +194,9 @@ public final class ExportQueue {
         for observer in observers { observer.exportWillStart(job) }
         job.update(state: .rendering)
         let exporter = self.exporter
-        let context = job.renderContext
+        var context = job.renderContext
+        context.captions = job.settings.captions
+        context.allowsHDR = job.settings.isHDR
         let progress = ProgressRelay(job: job, queue: self)
         let task = Task { @MainActor in
             do {

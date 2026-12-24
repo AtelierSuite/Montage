@@ -10,10 +10,10 @@ struct AddLayerMenu<Label: View>: View {
     @Environment(MediaImporter.self) private var importer
     @ViewBuilder let label: Label
 
-    #if os(iOS)
     @State private var isShowingPhotos = false
-    @State private var isShowingFiles = false
     @State private var pickedPhotos: [PhotosPickerItem] = []
+    #if os(iOS)
+    @State private var isShowingFiles = false
     #endif
 
     var body: some View {
@@ -26,24 +26,24 @@ struct AddLayerMenu<Label: View>: View {
             } label: {
                 SwiftUI.Label("Add.Shape", systemImage: "square.on.circle")
             }
-            #if os(iOS)
             Button("Add.ImageFromPhotos", systemImage: "photo.on.rectangle") { isShowingPhotos = true }
+            #if os(iOS)
             Button("Add.ImageFromFiles", systemImage: "folder") { isShowingFiles = true }
             #else
-            Button("Add.Image", systemImage: "photo") {
+            Button("Add.ImageFromFiles", systemImage: "folder") {
                 NSApp.sendAction(Selector(("insertImageLayer:")), to: nil, from: nil)
             }
             #endif
         } label: {
             label
         }
-        #if os(iOS)
         .photosPicker(isPresented: $isShowingPhotos, selection: $pickedPhotos, matching: .images, preferredItemEncoding: .current)
         .onChange(of: pickedPhotos) { _, items in
             guard !items.isEmpty else { return }
             importer.importPhotos(items, placingAt: editor.insertionTime)
             pickedPhotos = []
         }
+        #if os(iOS)
         .fileImporter(isPresented: $isShowingFiles, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { importer.importFiles(urls, placingAt: editor.insertionTime) }
         }

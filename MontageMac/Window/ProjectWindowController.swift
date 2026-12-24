@@ -1,5 +1,6 @@
 import AppKit
 import MontageEngine
+import MontageFormats
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -138,6 +139,18 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         }
     }
 
+    // MARK: - Captions
+
+    @objc func insertCaption(_ sender: Any?) { editor.addCaption() }
+    @objc func generateCaptions(_ sender: Any?) { editor.timeline.captionFileRequest = .generate }
+    @objc func importCaptions(_ sender: Any?) { editor.timeline.captionFileRequest = .read }
+    /// File > Export Captions: the menu item's tag is the file kind's place.
+    @objc func exportCaptions(_ sender: Any?) {
+        let files = CaptionFile.allCases
+        let index = (sender as? NSMenuItem)?.tag ?? 0
+        editor.timeline.captionFileRequest = .write(files.indices.contains(index) ? files[index] : .srt)
+    }
+
     // MARK: - Exporting
 
     /// File > Export, and the toolbar's Export button.
@@ -146,12 +159,18 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         ExportSavePanel.begin(for: window, editor: editor, title: documentTitle)
     }
 
+    /// File > Export to Photos.
+    @objc func exportToPhotos(_ sender: Any?) {
+        guard let window, editor.canExport else { return }
+        ExportSavePanel.beginForPhotos(for: window, editor: editor, title: documentTitle)
+    }
+
     // MARK: - Settings
 
-    /// File > Project Settings: the frame size and rate, in a sheet.
+    /// File > Project Settings: the frame size, rate and colours, in a sheet.
     @objc func showProjectSettings(_ sender: Any?) {
         guard let window, window.attachedSheet == nil else { return }
-        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 500), styleMask: [.titled], backing: .buffered, defer: true)
         sheet.contentViewController = NSHostingController(rootView: ProjectSettingsView { [weak window, weak sheet] in
             if let sheet { window?.endSheet(sheet) }
         }.environment(editor))
@@ -177,6 +196,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     /// Edit > Select All, when no text takes it first: every clip.
     override func selectAll(_ sender: Any?) { editor.selectAllClips() }
     @objc func splitClips(_ sender: Any?) { editor.splitAtPlayhead() }
+    @objc func addFreezeFrame(_ sender: Any?) { editor.addFreezeFrame() }
     @objc func detachAudio(_ sender: Any?) { editor.detachAudio() }
     @objc func addMarker(_ sender: Any?) { editor.addMarkerAtPlayhead() }
     @objc func deleteMarkedRange(_ sender: Any?) { editor.deleteMarkedRange(ripple: false) }
@@ -211,7 +231,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     /// What the menus can't do while words are typed in the preview: the
     /// keys would edit the timeline or move the playhead from under them.
     private static let unavailableWhileTyping: Set<Selector> = [
-        #selector(splitClips(_:)), #selector(detachAudio(_:)), #selector(rippleDelete(_:)), #selector(delete(_:)),
+        #selector(splitClips(_:)), #selector(addFreezeFrame(_:)), #selector(detachAudio(_:)), #selector(rippleDelete(_:)), #selector(delete(_:)),
         #selector(addMarker(_:)), #selector(goToPreviousKeyframe(_:)), #selector(goToNextKeyframe(_:)),
         #selector(goToPreviousMarker(_:)), #selector(goToNextMarker(_:)), #selector(copy(_:)), #selector(cut(_:)),
         #selector(paste(_:)), #selector(duplicateClips(_:)), #selector(pasteAttributes(_:)),
@@ -223,7 +243,7 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         if editor.timeline.editedTextClipID != nil, let action = menuItem.action,
            Self.unavailableWhileTyping.contains(action) { return false }
         switch menuItem.action {
-        case #selector(exportMovie(_:)), #selector(exportFCPXML(_:)), #selector(exportEDL(_:)), #selector(exportOTIO(_:)):
+        case #selector(exportMovie(_:)), #selector(exportToPhotos(_:)), #selector(exportTimeline(_:)):
             return editor.canExport
         case #selector(importProject(_:)): return !projectImport.isImporting
         case #selector(delete(_:)), #selector(rippleDelete(_:)): return editor.canDelete
@@ -231,8 +251,12 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
         case #selector(paste(_:)): return editor.canPaste
         case #selector(pasteAttributes(_:)): return editor.canPasteAttributes
         case #selector(splitClips(_:)): return editor.canSplit
+        case #selector(addFreezeFrame(_:)): return editor.canAddFreezeFrame
         case #selector(detachAudio(_:)): return editor.canDetachAudio
         case #selector(addMarker(_:)): return editor.playback.hasContent
+        case #selector(insertCaption(_:)): return editor.canAddCaption
+        case #selector(generateCaptions(_:)): return editor.canExport
+        case #selector(exportCaptions(_:)): return !editor.project.captions.isEmpty
         case #selector(deleteMarkedRange(_:)), #selector(rippleDeleteMarkedRange(_:)), #selector(playMarkedRange(_:)),
              #selector(loopMarkedRange(_:)), #selector(clearMarkedRange(_:)):
             return editor.markedRange != nil

@@ -47,7 +47,12 @@ struct RelinkMediaView: View {
                         row(for: item)
                     }
                 } footer: {
-                    Text("Relink.Message")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Relink.Message")
+                        #if os(iOS)
+                        Text("Relink.FolderUnavailable")
+                        #endif
+                    }
                 }
             }
             .overlay {

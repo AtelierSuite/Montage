@@ -39,6 +39,15 @@ public struct Clip: Identifiable, Equatable, Sendable {
     /// Whether the clip's sound keeps its pitch at another speed, rather
     /// than going up or down with it.
     public var preservesPitch = true
+    /// How the speed goes up and down through the clip, around `speed`.
+    public var speedCurve: SpeedCurve?
+    /// Whether the media plays backwards, from the end of `sourceRange` to
+    /// its start.
+    public var isReversed = false
+    /// The time in the media of the one frame the clip shows all through,
+    /// silently, if it's a freeze frame. It can then be any length, as a
+    /// still can.
+    public var freezeTime: CMTime?
     /// Shared by a video clip and the sound detached from it, which are
     /// selected, moved, trimmed and deleted together until they're unlinked.
     public var linkID: UUID?
@@ -100,14 +109,29 @@ public struct Clip: Identifiable, Equatable, Sendable {
 
     /// A time on the timeline, as a time in the clip's media.
     public func sourceTime(_ timelineTime: CMTime) -> CMTime {
-        sourceRange.start + speed.mediaDuration(ofTimeline: localTime(timelineTime))
+        if let freezeTime { return freezeTime }
+        var played = speed.mediaDuration(ofTimeline: localTime(timelineTime))
+        if let speedCurve, duration > .zero {
+            played = CMTimeMultiplyByFloat64(
+                sourceRange.duration, multiplier: speedCurve.mediaFraction(at: localTime(timelineTime).seconds / duration.seconds)
+            )
+        }
+        return isReversed ? sourceRange.end - played : sourceRange.start + played
+    }
+
+    /// A time in the clip's media within the frame shown at a time on the
+    /// timeline. Backwards, a frame starts showing at its end.
+    public func shownFrameTime(_ timelineTime: CMTime) -> CMTime {
+        let time = sourceTime(timelineTime)
+        return isReversed && freezeTime == nil ? max(time - CMTime(value: 1, timescale: 120), sourceRange.start) : time
     }
 }
 
 extension Clip: Codable {
     private enum CodingKeys: String, CodingKey {
         case id, content, mediaID, sourceRange, timelineStart, volume, opacity, transform, blendMode, isAudioDetached,
-             effects, fit, kenBurns, speed, preservesPitch, linkID, audioFadeIn, audioFadeOut, crop
+             effects, fit, kenBurns, speed, preservesPitch, linkID, audioFadeIn, audioFadeOut, crop, speedCurve,
+             isReversed, freezeTime
     }
 
     public init(from decoder: Decoder) throws {
@@ -132,6 +156,9 @@ extension Clip: Codable {
         audioFadeIn = try container.contains(.audioFadeIn) ? container.decode(CMTime.self, forKey: .audioFadeIn) : .zero
         audioFadeOut = try container.contains(.audioFadeOut) ? container.decode(CMTime.self, forKey: .audioFadeOut) : .zero
         crop = try container.decodeIfPresent(ClipCrop.self, forKey: .crop) ?? ClipCrop()
+        speedCurve = try? container.decodeIfPresent(SpeedCurve.self, forKey: .speedCurve)
+        isReversed = try container.decodeIfPresent(Bool.self, forKey: .isReversed) ?? false
+        freezeTime = try container.contains(.freezeTime) ? container.decode(CMTime.self, forKey: .freezeTime) : nil
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -157,6 +184,9 @@ extension Clip: Codable {
         if audioFadeIn > .zero { try container.encode(audioFadeIn, forKey: .audioFadeIn) }
         if audioFadeOut > .zero { try container.encode(audioFadeOut, forKey: .audioFadeOut) }
         if !crop.isEmpty { try container.encode(crop, forKey: .crop) }
+        try container.encodeIfPresent(speedCurve, forKey: .speedCurve)
+        if isReversed { try container.encode(isReversed, forKey: .isReversed) }
+        if let freezeTime { try container.encode(freezeTime, forKey: .freezeTime) }
     }
 }
 

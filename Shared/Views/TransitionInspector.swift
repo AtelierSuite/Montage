@@ -16,8 +16,21 @@ struct TransitionInspector: View {
         let frame = frames.frameDuration.seconds
         Form {
             Section {
-                Text(transition.kind.title)
-                    .font(.headline)
+                if isSoundOnly {
+                    Text(ClipTransition.Kind.crossDissolve.title)
+                        .font(.headline)
+                } else {
+                    Picker("Inspector.Transition.Kind", selection: Binding { transition.kind } set: { editor.setSelectedTransitionKind($0) }) {
+                        ForEach(ClipTransition.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    if transition.kind.hasDirection {
+                        Picker("Inspector.Transition.Direction", selection: Binding {
+                            transition.direction
+                        } set: { editor.setSelectedTransitionDirection($0) }) {
+                            ForEach(ClipTransition.Direction.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                    }
+                }
             }
             Section {
                 LabeledContent("Inspector.Transition.Duration") {
@@ -41,6 +54,11 @@ struct TransitionInspector: View {
         }
         .formStyle(.grouped)
     }
+
+    /// On an audio track, a transition only crossfades.
+    private var isSoundOnly: Bool {
+        editor.project.location(of: transition.outgoing.id).map { editor.project.tracks[$0.trackIndex].kind == .audio } ?? false
+    }
 }
 
 extension ClipTransition.Kind {
@@ -48,6 +66,22 @@ extension ClipTransition.Kind {
     var title: String {
         switch self {
         case .crossDissolve: String(localized: "Transition.CrossDissolve")
+        case .fadeThroughBlack: String(localized: "Transition.FadeThroughBlack")
+        case .fadeThroughWhite: String(localized: "Transition.FadeThroughWhite")
+        case .wipe: String(localized: "Transition.Wipe")
+        case .push: String(localized: "Transition.Push")
+        case .slide: String(localized: "Transition.Slide")
+        }
+    }
+}
+
+extension ClipTransition.Direction {
+    var title: String {
+        switch self {
+        case .left: String(localized: "Transition.Direction.Left")
+        case .right: String(localized: "Transition.Direction.Right")
+        case .up: String(localized: "Transition.Direction.Up")
+        case .down: String(localized: "Transition.Direction.Down")
         }
     }
 }

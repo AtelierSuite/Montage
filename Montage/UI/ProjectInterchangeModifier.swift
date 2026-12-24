@@ -25,7 +25,9 @@ private struct ProjectInterchangeModifier: ViewModifier {
     /// The import's request for a folder its media could be in, waiting on
     /// the user.
     @State private var folderRequest: FolderRequest?
-    @State private var isPickingFolder = false
+    @State private var isPickingMedia = false
+    /// Whether media files are being picked, rather than a folder.
+    @State private var isPickingFiles = false
 
     func body(content: Content) -> some View {
         askingForFolders(content)
@@ -50,8 +52,8 @@ private struct ProjectInterchangeModifier: ViewModifier {
             }
             .sheet(isPresented: isShowingReport) {
                 if let report = projectImport?.report {
-                    ImportReportView(
-                        report: report.contents, timelineName: report.timelineName, documentName: title,
+                    InterchangeReportView(
+                        report: InterchangeReport(report.contents, timelineName: report.timelineName, documentName: title),
                         frames: FrameTime(frameDuration: editor.project.settings.frameDuration)
                     ) {
                         projectImport?.report = nil
@@ -70,20 +72,22 @@ private struct ProjectInterchangeModifier: ViewModifier {
     private func askingForFolders(_ content: Content) -> some View {
         content
             .alert("ProjectImport.FolderAccess.Title", isPresented: isAskingForFolder, presenting: folderRequest) { _ in
-                Button("ProjectImport.FolderAccess.Choose") { isPickingFolder = true }
-                Button("ProjectImport.FolderAccess.Skip", role: .cancel) { finishFolderRequest(with: nil) }
+                Button("ProjectImport.FolderAccess.Choose") { pickMedia(files: false) }
+                Button("Relink.ChooseFiles") { pickMedia(files: true) }
+                Button("ProjectImport.FolderAccess.Skip", role: .cancel) { finishFolderRequest(with: []) }
             } message: { request in
-                Text(String(format: String(localized: "ProjectImport.FolderAccess.Message"), request.folder.lastPathComponent))
+                Text(String(format: String(localized: "ProjectImport.FolderAccess.MessageWithFiles"), request.folder.lastPathComponent))
             }
             // Apart from the project's file importer, which it would replace.
             .background {
                 Color.clear
                     .fileImporter(
-                        isPresented: $isPickingFolder, allowedContentTypes: [.folder], allowsMultipleSelection: false
+                        isPresented: $isPickingMedia, allowedContentTypes: isPickingFiles ? MediaImporter.importableTypes : [.folder],
+                        allowsMultipleSelection: isPickingFiles
                     ) { result in
-                        finishFolderRequest(with: (try? result.get())?.first)
+                        finishFolderRequest(with: (try? result.get()) ?? [])
                     } onCancellation: {
-                        finishFolderRequest(with: nil)
+                        finishFolderRequest(with: [])
                     }
                     .fileDialogDefaultDirectory(folderRequest?.folder)
             }
@@ -100,14 +104,19 @@ private struct ProjectInterchangeModifier: ViewModifier {
         projectImport.start(url)
     }
 
-    private func finishFolderRequest(with folder: URL?) {
-        folderRequest?.continuation.resume(returning: folder)
+    private func pickMedia(files: Bool) {
+        isPickingFiles = files
+        isPickingMedia = true
+    }
+
+    private func finishFolderRequest(with urls: [URL]) {
+        folderRequest?.continuation.resume(returning: urls)
         folderRequest = nil
-        isPickingFolder = false
+        isPickingMedia = false
     }
 
     private var isAskingForFolder: Binding<Bool> {
-        Binding { folderRequest != nil && !isPickingFolder } set: { _ in }
+        Binding { folderRequest != nil && !isPickingMedia } set: { _ in }
     }
 
     private var isAskingToReplace: Binding<Bool> {
@@ -126,5 +135,5 @@ private struct ProjectInterchangeModifier: ViewModifier {
 /// A folder an import asks access to, and where the answer goes.
 private struct FolderRequest {
     let folder: URL
-    let continuation: CheckedContinuation<URL?, Never>
+    let continuation: CheckedContinuation<[URL], Never>
 }

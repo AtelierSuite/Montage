@@ -21,7 +21,11 @@ enum TimelineFilmstrip {
         let width = rect.height * Double(poster.width) / Double(poster.height)
         guard width > 1, visible.upperBound > rect.minX, visible.lowerBound < rect.maxX else { return [] }
         let inClip = CGFloat(max(0, visible.lowerBound - rect.minX))...CGFloat(max(0, visible.upperBound - rect.minX))
-        return ThumbnailStrip.tiles(for: clip.sourceRange, clipWidth: rect.width, tileWidth: width, visible: inClip).map { tile in
+        let isSteady = clip.freezeTime == nil && clip.speedCurve == nil && !clip.isReversed
+        return ThumbnailStrip.tiles(
+            for: clip.sourceRange, clipWidth: rect.width, tileWidth: width, visible: inClip,
+            time: isSteady ? nil : { clip.shownFrameTime(clip.timelineStart + CMTimeMultiplyByFloat64(clip.duration, multiplier: $0)).seconds }
+        ).map { tile in
             Tile(
                 rect: CGRect(x: rect.minX + tile.x, y: rect.minY, width: width, height: rect.height),
                 frame: StripFrame(mediaID: mediaID, time: tile.time)

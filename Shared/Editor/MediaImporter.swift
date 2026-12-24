@@ -39,11 +39,18 @@ final class MediaImporter {
         /// An item from the photo library, copied out as a file.
         case photo(PhotosPickerItem)
         /// A file the user chose, left where it is and found again through a
-        /// bookmark, on the Mac.
+        /// bookmark.
         case reference(URL)
+        /// A file dropped from another app, on its way.
+        case dropped(name: String?, AsyncThrowingStream<Received, Error>)
     }
 
-    #if os(macOS)
+    /// What came of a drop: the file itself, or a copy of it.
+    enum Received: Sendable {
+        case original(name: String, bookmark: Data)
+        case copy(ReceivedMedia)
+    }
+
     /// The preference to leave imported files where they are, found again
     /// through bookmarks, rather than copying them into the project.
     nonisolated static let referencesFilesInPlaceKey = "Import.ReferencesFilesInPlace"
@@ -51,7 +58,6 @@ final class MediaImporter {
     nonisolated static var referencesFilesInPlace: Bool {
         UserDefaults.standard.bool(forKey: referencesFilesInPlaceKey)
     }
-    #endif
 
     /// The kinds of file offered for import.
     static let importableTypes: [UTType] = [.movie, .audio, .image]
@@ -90,17 +96,29 @@ final class MediaImporter {
         return items
     }
 
-    /// Imports files the user chose: copied into the project, or on the Mac,
-    /// left where they are if that's what's preferred. Stills among them are
-    /// put on the timeline at `placingAt`, if it's given.
+    /// Imports files the user chose: copied into the project, or left where
+    /// they are if that's what's preferred. Stills among them are put on the
+    /// timeline at `placingAt`, if it's given.
     func importFiles(_ urls: [URL], placingAt time: CMTime? = nil) {
-        #if os(macOS)
-        if Self.referencesFilesInPlace {
-            enqueue(urls.map(Source.reference), placingAt: time)
-            return
+        enqueue(urls.map(Self.referencesFilesInPlace ? Source.reference : Source.file), placingAt: time)
+    }
+
+    /// Imports what was dropped from another app. Returns whether there was
+    /// anything to import. The files are asked for now, while the drop still
+    /// gives access to them.
+    func importDropped(_ providers: [NSItemProvider]) -> Bool {
+        let sources = providers.compactMap { provider in
+            Self.mediaType(of: provider).map { type in
+                Source.dropped(name: provider.suggestedName,
+                               Self.receive(provider, as: type, inPlace: Self.referencesFilesInPlace))
+            }
         }
-        #endif
-        enqueue(urls.map(Source.file), placingAt: time)
+        enqueue(sources)
+        return !sources.isEmpty
+    }
+
+    private nonisolated static func mediaType(of provider: NSItemProvider) -> UTType? {
+        provider.registeredContentTypes.first { type in [UTType.movie, .audio, .image].contains { type.conforms(to: $0) } }
     }
 
     func importPhotos(_ items: [PhotosPickerItem], placingAt time: CMTime? = nil) {
@@ -164,22 +182,92 @@ final class MediaImporter {
         case .reference(let url):
             let isAccessing = url.startAccessingSecurityScopedResource()
             defer { if isAccessing { url.stopAccessingSecurityScopedResource() } }
-            let probed = try await MediaProbe.probe(url)
-            let bookmark = try MediaBookmarks.bookmark(for: url)
-            return MediaItem(name: url.lastPathComponent, kind: probed.kind, location: .bookmark(bookmark),
-                             metadata: probed.metadata)
+            guard let bookmark = try Self.reference(to: url) else {
+                return try await prepare(.file(url), store: store, takenPaths: takenPaths)
+            }
+            return try await Self.item(named: url.lastPathComponent, bookmarkedAs: bookmark)
+
+        case .dropped(_, let received):
+            switch try await received.first(where: { _ in true }) {
+            case nil: throw CocoaError(.fileReadNoSuchFile)
+            case .original(let name, let bookmark):
+                return try await Self.item(named: name, bookmarkedAs: bookmark)
+            case .copy(let file):
+                return try await Self.item(moving: file, store: store, takenPaths: takenPaths)
+            }
 
         case .photo(let item):
             guard let file = try await item.loadTransferable(type: ReceivedMedia.self) else {
                 throw CocoaError(.fileReadNoSuchFile)
             }
-            // The received copy is the app's own: moved into staging, not copied.
-            defer { try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent()) }
-            let probed = try await MediaProbe.probe(file.url)
-            let name = file.url.lastPathComponent
-            let path = try store.stage(moving: file.url, takenPaths: takenPaths)
-            return Self.item(named: name, probed, at: path)
+            return try await Self.item(moving: file, store: store, takenPaths: takenPaths)
         }
+    }
+
+    /// A received copy as media: it's the app's own, so it's moved into
+    /// staging, not copied.
+    private nonisolated static func item(
+        moving file: ReceivedMedia, store: PackageMediaStore, takenPaths: Set<String>
+    ) async throws -> MediaItem {
+        defer { try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent()) }
+        let probed = try await MediaProbe.probe(file.url)
+        let name = file.url.lastPathComponent
+        let path = try store.stage(moving: file.url, takenPaths: takenPaths)
+        return item(named: name, probed, at: path)
+    }
+
+    // MARK: - Leaving files in place
+
+    private nonisolated static func item(named name: String, bookmarkedAs bookmark: Data) async throws -> MediaItem {
+        // Keeps the access the bookmark brings until it's been read.
+        let bookmarks = MediaBookmarks()
+        defer { bookmarks.forget(bookmark) }
+        guard let url = bookmarks.url(for: bookmark) else { throw CocoaError(.fileNoSuchFile) }
+        let probed = try await MediaProbe.probe(url)
+        return MediaItem(name: name, kind: probed.kind, location: .bookmark(bookmark), metadata: probed.metadata)
+    }
+
+    /// A bookmark to a file the app has access to. On iOS, where not every
+    /// app files come from allows one, nil if it doesn't lead back to the
+    /// file, for it to be copied instead.
+    nonisolated static func reference(to url: URL) throws -> Data? {
+        #if os(macOS)
+        return try MediaBookmarks.bookmark(for: url)
+        #else
+        var bookmark: Data?
+        var coordinationError: NSError?
+        // Coordinated, so a file in cloud storage is downloaded first.
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { readURL in
+            bookmark = try? MediaBookmarks.bookmark(for: readURL)
+        }
+        if let coordinationError { throw coordinationError }
+        guard let bookmark, MediaBookmarks().url(for: bookmark) != nil else { return nil }
+        return bookmark
+        #endif
+    }
+
+    /// The file is only there until the provider's handler returns, so it's
+    /// bookmarked or copied in it.
+    private nonisolated static func receive(
+        _ provider: NSItemProvider, as type: UTType, inPlace: Bool
+    ) -> AsyncThrowingStream<Received, Error> {
+        let (stream, continuation) = AsyncThrowingStream<Received, Error>.makeStream()
+        _ = provider.loadFileRepresentation(for: type, openInPlace: inPlace) { url, isOriginal, error in
+            do {
+                guard let url else { throw error ?? CocoaError(.fileReadNoSuchFile) }
+                let isAccessing = url.startAccessingSecurityScopedResource()
+                defer { if isAccessing { url.stopAccessingSecurityScopedResource() } }
+                if isOriginal, let bookmark = try reference(to: url) {
+                    continuation.yield(.original(name: url.lastPathComponent, bookmark: bookmark))
+                } else {
+                    continuation.yield(.copy(try ReceivedMedia(copying: url)))
+                }
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+        return stream
     }
 
     /// Copies a chosen file into staging. The read is coordinated, so a file
@@ -213,6 +301,7 @@ extension MediaImporter.Source {
     var displayName: String? {
         switch self {
         case .file(let url), .reference(let url): url.lastPathComponent
+        case .dropped(let name, _): name
         case .photo: nil
         }
     }
@@ -230,7 +319,7 @@ struct ReceivedMedia: Transferable {
     }
 
     /// Copies into a folder of its own, so the file keeps its name.
-    private init(copying file: URL) throws {
+    init(copying file: URL) throws {
         let folder = URL.temporaryDirectory
             .appending(path: "Montage Received/\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

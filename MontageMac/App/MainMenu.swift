@@ -1,5 +1,6 @@
 import AppKit
 import MontageEngine
+import MontageFormats
 
 /// The menu bar, built in code so every item is in one place alongside the
 /// action it sends. Items send their actions up the responder chain.
@@ -66,9 +67,23 @@ enum MainMenu {
                           "i", [.command, .shift]))
         menu.addItem(item(String(localized: "Mac.Menu.ImportProject"), #selector(ProjectWindowController.importProject(_:))))
         menu.addItem(item(String(localized: "Mac.Menu.Export"), #selector(ProjectWindowController.exportMovie(_:)), "e"))
-        menu.addItem(item(String(localized: "Mac.Menu.ExportFCPXML"), #selector(ProjectWindowController.exportFCPXML(_:))))
-        menu.addItem(item(String(localized: "Mac.Menu.ExportEDL"), #selector(ProjectWindowController.exportEDL(_:))))
-        menu.addItem(item(String(localized: "Mac.Menu.ExportOTIO"), #selector(ProjectWindowController.exportOTIO(_:))))
+        menu.addItem(item(String(localized: "Mac.Menu.ExportToPhotos"), #selector(ProjectWindowController.exportToPhotos(_:))))
+        let timeline = NSMenu(title: String(localized: "Mac.Menu.ExportTimeline"))
+        for (index, format) in TimelineFormat.allCases.enumerated() {
+            let entry = item(format.title, #selector(ProjectWindowController.exportTimeline(_:)))
+            entry.tag = index
+            timeline.addItem(entry)
+        }
+        menu.addItem(submenu(timeline))
+        menu.addItem(.separator())
+        menu.addItem(item(String(localized: "Mac.Menu.ImportCaptions"), #selector(ProjectWindowController.importCaptions(_:))))
+        let captions = NSMenu(title: String(localized: "Mac.Menu.ExportCaptions"))
+        for (index, file) in CaptionFile.allCases.enumerated() {
+            let entry = item(file.title, #selector(ProjectWindowController.exportCaptions(_:)))
+            entry.tag = index
+            captions.addItem(entry)
+        }
+        menu.addItem(submenu(captions))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Mac.Menu.ProjectSettings"), #selector(ProjectWindowController.showProjectSettings(_:)),
                           "j", [.command]))
@@ -96,6 +111,7 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Mac.Menu.SelectAll"), #selector(NSText.selectAll(_:)), "a"))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Edit.Split"), #selector(ProjectWindowController.splitClips(_:)), "b"))
+        menu.addItem(item(String(localized: "Edit.AddFreezeFrame"), #selector(ProjectWindowController.addFreezeFrame(_:)), "f", .option))
         menu.addItem(item(String(localized: "Edit.AddCrossDissolve"), #selector(ProjectWindowController.addCrossDissolve(_:)), "t"))
         menu.addItem(item(String(localized: "Edit.DetachAudio"), #selector(ProjectWindowController.detachAudio(_:)),
                           "s", [.command, .control, .shift]))
@@ -134,6 +150,9 @@ enum MainMenu {
         }
         menu.addItem(submenu(shapes))
         menu.addItem(item(String(localized: "Mac.Menu.InsertImage"), #selector(ProjectWindowController.insertImageLayer(_:))))
+        menu.addItem(.separator())
+        menu.addItem(item(String(localized: "Mac.Menu.InsertCaption"), #selector(ProjectWindowController.insertCaption(_:))))
+        menu.addItem(item(String(localized: "Captions.Generate"), #selector(ProjectWindowController.generateCaptions(_:))))
         return menu
     }
 

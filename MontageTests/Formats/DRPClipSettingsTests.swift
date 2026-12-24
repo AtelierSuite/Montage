@@ -46,7 +46,7 @@ struct DRPClipSettingsTests {
         #expect(read.map(\.type) == [4, 2, 50])
         #expect(read[0].parameters[42] == .init(value: .double(1.5), keyframes: []))
         #expect(read[0].parameters[40]?.keyframes == [
-            .init(frame: -2, value: 0.25), .init(frame: 40, value: -0.5), .init(frame: 70, value: 0),
+            .init(frame: -2, value: 0.25), .init(frame: 40, value: -0.5, handleIn: .zero, handleOut: .zero), .init(frame: 70, value: 0),
         ])
         #expect(read[0].parameters.count == 2)
         #expect(read[1].parameters[0]?.number == 6)
@@ -129,6 +129,29 @@ struct DRPClipSettingsTests {
         #expect(keyframes.map(\.time) == [frames(2), frames(14), frames(26)])
         #expect(keyframes.map(\.value) == [CGPoint(x: 0.75, y: 0), CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.25, y: 0.5)])
         #expect(clip.transform.position.value == CGPoint(x: 0.75, y: 0))
+    }
+
+    /// Handles are frames and value from their keyframe, as a Dynamic Zoom's
+    /// 250 frames out and 250 back over 1000 are in a real project.
+    @Test func shapesCurvesWithTheKeyframesHandles() throws {
+        var clip = clip()
+        _ = try apply([
+            Writer.filter(4, [
+                Writer.parameter(42, keyframes: [
+                    .init(frame: 24, value: 1, curved: true, handleOut: CGPoint(x: 10, y: 0)),
+                    .init(frame: 64, value: 2, curved: true, handleIn: CGPoint(x: -20, y: -0.25)),
+                    .init(frame: 84, value: 1, curved: true),
+                ]),
+                nil, nil,
+                Writer.parameter(40, keyframes: [
+                    .init(frame: 24, value: 0, curved: true, handleOut: CGPoint(x: 10, y: 0)), .init(frame: 64, value: 0.5),
+                ]),
+            ]),
+        ], to: &clip)
+        #expect(clip.transform.scale.keyframes.map(\.interpolation) == [
+            .bezier(TimingCurve(x1: 0.25, y1: 0, x2: 0.5, y2: 0.75)), .linear, .linear,
+        ])
+        #expect(clip.transform.position.keyframes.first?.interpolation == .bezier(TimingCurve(x1: 0.25, y1: 0, x2: 1, y2: 1)))
     }
 
     @Test func reportsUnevenZoomAndOtherTransformSettings() throws {

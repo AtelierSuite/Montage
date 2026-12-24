@@ -21,7 +21,8 @@ extension UTType {
 }
 
 /// Projects to and from other editors: Final Cut Pro and LumaFusion through
-/// FCPXML, and Premiere Pro and Final Cut Pro 7 through Final Cut Pro 7 XML.
+/// FCPXML, and Premiere Pro, DaVinci Resolve and Final Cut Pro 7 through
+/// Final Cut Pro 7 XML.
 public enum ProjectInterchange {
     /// The kinds of file a project can be imported from. Final Cut Pro 7 XML
     /// has no type of its own, so any XML file is offered. LumaFusion
@@ -110,8 +111,10 @@ public enum ProjectInterchange {
     /// Where the app may read only what the user chose, as in a sandbox,
     /// `requestAccess` is asked once, before looking, for a folder that could
     /// hold media but can't be read: the folder the project was in, or the
-    /// one holding the folders its media was named in. The folder the user
-    /// chooses in its place is read, and searched by name too.
+    /// one holding the folders its media was named in. A folder the user
+    /// chooses in its place is read, and searched by name too; or they can
+    /// choose the files themselves, as not every app that files are kept in
+    /// lets its folders be chosen.
     ///
     /// Clips placed by their picture's shape are placed once it's probed,
     /// and clips timed by their media's timecode are timed from its start.
@@ -123,12 +126,19 @@ public enum ProjectInterchange {
         var imported = imported
         var taken = takenPaths
         var searchFolders = searchFolders
-        var granted: URL?
-        defer { granted?.stopAccessingSecurityScopedResource() }
-        if let requestAccess, let folder = folderNeedingAccess(for: imported, searchFolders: searchFolders, staged: staged),
-           let chosen = await requestAccess(folder) {
-            if chosen.startAccessingSecurityScopedResource() { granted = chosen }
-            if !searchFolders.contains(chosen) { searchFolders.append(chosen) }
+        var chosenFiles: [URL] = []
+        var granted: [URL] = []
+        defer { for url in granted { url.stopAccessingSecurityScopedResource() } }
+        if let requestAccess, let folder = folderNeedingAccess(for: imported, searchFolders: searchFolders, staged: staged) {
+            for chosen in await requestAccess(folder) {
+                if chosen.startAccessingSecurityScopedResource() { granted.append(chosen) }
+                let isFolder = (try? chosen.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? chosen.hasDirectoryPath
+                if !isFolder {
+                    chosenFiles.append(chosen)
+                } else if !searchFolders.contains(chosen) {
+                    searchFolders.append(chosen)
+                }
+            }
         }
         for index in imported.project.media.indices {
             let item = imported.project.media[index]
@@ -137,6 +147,13 @@ public enum ProjectInterchange {
 
             var found = false
             if let path = staged[item.id] {
+                found = await adopt(path, forItemAt: index, in: &imported, store: store)
+                if found { taken.insert(path) }
+            }
+            // Not checked for being there first: one in cloud storage may not
+            // be until it's downloaded.
+            for candidate in MediaRelinker.candidates(for: item, among: chosenFiles) where !found {
+                guard let path = try? stageCoordinated(candidate, store: store, takenPaths: taken) else { continue }
                 found = await adopt(path, forItemAt: index, in: &imported, store: store)
                 if found { taken.insert(path) }
             }
@@ -169,8 +186,8 @@ public enum ProjectInterchange {
     }
 
     /// Asks the user for a folder the app can't read yet, offering `folder`,
-    /// and returns the folder they chose, or nil if they chose none.
-    public typealias FolderAccessRequest = @Sendable (_ folder: URL) async -> URL?
+    /// and returns the folder they chose, or media files, or nothing.
+    public typealias FolderAccessRequest = @Sendable (_ folder: URL) async -> [URL]
 
     /// Where an item's file could be: where the project said it was, then by
     /// name in each folder searched, and in a "Media" folder inside it.
@@ -262,25 +279,16 @@ public enum ProjectInterchange {
         OTIOExporter(project: project, name: name, mediaResolver: mediaResolver).document()
     }
 
-    /// The clips FCPXML can't carry, which are left out: shapes, which have
-    /// no generator of Final Cut's to map to, and text with no words, which
-    /// Final Cut would fill with its title's own. Other text goes out as
-    /// titles.
-    public static func clipsLeftOutOfFCPXML(in project: Project) -> [Clip.ID] {
-        project.tracks.flatMap(\.clips).filter(FCPXMLExporter.isLeftOut).map(\.id)
+    /// The project as Final Cut Pro 7 XML, for Premiere Pro, DaVinci
+    /// Resolve and other apps that read it.
+    public static func xmeml(for project: Project, named name: String, mediaResolver: MediaResolver) -> Data {
+        XMEMLExporter(project: project, name: name, mediaResolver: mediaResolver).document()
     }
 
-    /// The masked effects in an FCPXML export: Final Cut applies them to
-    /// the whole picture, and only Montage reads their masks back.
-    public static func maskedEffectsInFCPXML(in project: Project) -> [Effect.ID] {
-        project.tracks.flatMap(\.clips).filter { !FCPXMLExporter.isLeftOut($0) }
-            .flatMap(\.effects).filter { $0.mask != nil && $0.kind.isVideo }.map(\.id)
-    }
-
-    /// The cropped clips in an FCPXML export, which go out uncropped.
-    public static func croppedClipsInFCPXML(in project: Project) -> [Clip.ID] {
-        project.tracks.filter { $0.kind == .video }.flatMap(\.clips)
-            .filter { !FCPXMLExporter.isLeftOut($0) && !$0.crop.isEmpty }.map(\.id)
+    /// What an export in a format can't write as it is: `.fcpxml`, `.xmeml`,
+    /// `.edl` or `.otio`.
+    public static func exportReport(for project: Project, as format: InterchangeFormat, mediaResolver: MediaResolver) -> ExportReport {
+        ExportAudit.report(for: project, as: format, mediaResolver: mediaResolver)
     }
 
     /// The project as a CMX 3600 EDL: its first video track and up to two
@@ -288,12 +296,5 @@ public enum ProjectInterchange {
     /// reading the list can find them too.
     public static func edl(for project: Project, named name: String, mediaResolver: MediaResolver) -> Data {
         EDLExporter(project: project, name: name, mediaResolver: mediaResolver).document()
-    }
-
-    /// The clips an EDL can't carry, which are left out: those on video
-    /// tracks past the first and audio tracks past what it holds, and text
-    /// and shapes.
-    public static func clipsLeftOutOfEDL(in project: Project) -> [Clip.ID] {
-        EDLExporter.clipsLeftOut(in: project)
     }
 }

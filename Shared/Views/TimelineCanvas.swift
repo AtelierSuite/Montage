@@ -18,6 +18,8 @@ struct TimelineCanvas: View {
     var selected: Set<Clip.ID> = []
     var selectedTransition: ClipTransition.ID?
     var hovered: Clip.ID?
+    /// The clips whose fades can be dragged.
+    var fadeHandles: Set<Clip.ID> = []
     var markers: [Marker] = []
     var selectedMarker: Marker.ID?
     var markedIn: CMTime?
@@ -39,9 +41,9 @@ struct TimelineCanvas: View {
     @Environment(\.displayScale) private var displayScale
 
     #if os(macOS)
-    static let handleWidth = 8.0
+    nonisolated static let handleWidth = 8.0
     #else
-    static let handleWidth = 14.0
+    nonisolated static let handleWidth = 14.0
     #endif
 
     var body: some View {
@@ -52,7 +54,6 @@ struct TimelineCanvas: View {
             drawRuler(in: &context, visible: visible)
             drawMarks(in: &context, visible: visible)
         }
-        .accessibilityHidden(true)
     }
 
     // MARK: - Lanes
@@ -60,6 +61,12 @@ struct TimelineCanvas: View {
     private func drawLanes(in context: inout GraphicsContext, visible: ClosedRange<Double>) {
         let tracks = layout.rows.compactMap(\.track)
         let solo = (any: tracks.contains(where: \.isSolo), video: tracks.contains { $0.isSolo && $0.kind == .video })
+        if layout.captionHeight > 0 {
+            var separator = Path()
+            separator.move(to: CGPoint(x: visible.lowerBound, y: layout.tracksTop - 0.5))
+            separator.addLine(to: CGPoint(x: visible.upperBound, y: layout.tracksTop - 0.5))
+            context.stroke(separator, with: .style(.separator), lineWidth: 0.5)
+        }
         for (index, row) in layout.rows.enumerated() {
             let top = layout.rowTop(index)
             var separator = Path()
@@ -150,16 +157,6 @@ struct TimelineCanvas: View {
         }
     }
 
-    /// What a clip's label says: its media's name, or its words, or the
-    /// name of its shape.
-    private func label(for clip: Clip) -> String {
-        switch clip.content {
-        case .media(let id), .image(let id): media[id]?.name ?? ""
-        case .text(let text): text.string.split(whereSeparator: \.isNewline).joined(separator: " ")
-        case .shape(let shape): shape.kind.title
-        }
-    }
-
     /// A text clip's words in their own colour, or a shape clip's shape, along
     /// the clip under its label, so they read apart from media at a glance.
     private func drawContent(of clip: Clip, in rect: CGRect, context: inout GraphicsContext, visible: ClosedRange<Double>) {
@@ -168,7 +165,7 @@ struct TimelineCanvas: View {
         switch clip.content {
         case .text(let text):
             let colour = text.style.fill.color.value
-            let preview = Text(verbatim: label(for: clip))
+            let preview = Text(verbatim: clip.title(media: media))
                 .font(.system(size: min(band.height * 0.75, 16), weight: .bold, design: .serif))
                 .foregroundStyle(Color(.sRGB, red: colour.red, green: colour.green, blue: colour.blue).opacity(0.9))
             context.draw(preview, at: CGPoint(x: band.minX, y: band.midY), anchor: .leading)
@@ -220,8 +217,12 @@ struct TimelineCanvas: View {
             // Kept in sight at the leading edge when the clip's start is
             // scrolled away.
             var labelX = max(rect.minX, visible.lowerBound) + 6
-            // Clear of a selected clip's start handle.
+            // Clear of a selected clip's start handle, and of its fade's.
             if selected.contains(clip.id) { labelX = max(labelX, rect.minX + min(Self.handleWidth, rect.width / 3) + 4) }
+            if fadeHandles.contains(clip.id), let handle = layout.fadeHandle(of: clip, edge: .start, inRow: row),
+               abs(handle.x - labelX) < 40 {
+                labelX = max(labelX, handle.x + TimelineLayout.fadeHandleSize / 2 + 4)
+            }
             layer.addFilter(.shadow(color: .black.opacity(0.6), radius: 1.5))
             // A video whose sound has been detached says so.
             if clip.isAudioDetached {
@@ -231,6 +232,11 @@ struct TimelineCanvas: View {
             }
             if clip.linkID != nil {
                 let symbol = layer.resolve(Text(Image(systemName: "link")).font(.caption2).foregroundStyle(.white))
+                layer.draw(symbol, at: CGPoint(x: labelX, y: rect.minY + 3), anchor: .topLeading)
+                labelX += symbol.measure(in: rect.size).width + 4
+            }
+            for name in clip.retimingSymbols {
+                let symbol = layer.resolve(Text(Image(systemName: name)).font(.caption2).foregroundStyle(.white))
                 layer.draw(symbol, at: CGPoint(x: labelX, y: rect.minY + 3), anchor: .topLeading)
                 labelX += symbol.measure(in: rect.size).width + 4
             }
@@ -245,13 +251,25 @@ struct TimelineCanvas: View {
                 layer.draw(badge, at: CGPoint(x: box.midX, y: box.midY), anchor: .center)
                 labelX = box.maxX + 4
             }
-            let label = Text(verbatim: label(for: clip)).font(.caption2.weight(.medium)).foregroundStyle(.white)
+            let label = Text(verbatim: clip.title(media: media)).font(.caption2.weight(.medium)).foregroundStyle(.white)
             layer.draw(label, at: CGPoint(x: labelX, y: rect.minY + 3), anchor: .topLeading)
         }
 
         context.stroke(shape, with: .color(color), lineWidth: 1)
         if selected.contains(clip.id) {
             drawSelection(rect, in: &context)
+        }
+        if fadeHandles.contains(clip.id) { drawFadeHandles(of: clip, row: row, in: &context) }
+    }
+
+    /// A dot at the end of each fade, to drag it by.
+    private func drawFadeHandles(of clip: Clip, row: Int, in context: inout GraphicsContext) {
+        for edge in [ClipEdge.start, .end] {
+            guard let point = layout.fadeHandle(of: clip, edge: edge, inRow: row) else { continue }
+            let size = TimelineLayout.fadeHandleSize
+            let dot = Path(ellipseIn: CGRect(x: point.x - size / 2, y: point.y - size / 2, width: size, height: size))
+            context.fill(dot, with: .color(.white))
+            context.stroke(dot, with: .color(.black.opacity(0.6)), lineWidth: 1)
         }
     }
 
@@ -338,20 +356,33 @@ struct TimelineCanvas: View {
         visible: ClosedRange<Double>, onPicture: Bool
     ) {
         let band = onPicture ? CGRect(x: rect.minX, y: rect.maxY - 14, width: rect.width, height: 14) : rect.insetBy(dx: 0, dy: 3)
-        let start = max(rect.minX, visible.lowerBound)
+        let left = max(rect.minX, visible.lowerBound)
         let end = min(rect.maxX, visible.upperBound)
-        guard end > start else { return }
+        guard end > left else { return }
         // A bar for each point in sight, each the loudest of the media it
         // covers, so nothing is lost however far out the timeline is zoomed.
-        let first = start.rounded(.down)
+        let first = left.rounded(.down)
         let count = Int((end - first).rounded(.up))
-        let rate = clip.speed.rate
-        let source = CMTimeRange(
-            start: clip.sourceRange.start + CMTime(seconds: layout.seconds(atX: first - rect.minX) * rate, preferredTimescale: 6000),
-            duration: CMTime(seconds: layout.seconds(atX: Double(count)) * rate, preferredTimescale: 6000)
-        )
+        let start = first - rect.minX
+        let heights: [Float]
+        if clip.speedCurve == nil {
+            let rate = clip.speed.rate
+            let from = layout.seconds(atX: start) * rate, length = layout.seconds(atX: Double(count)) * rate
+            let source = clip.sourceRange
+            let range = CMTimeRange(
+                start: CMTime(seconds: clip.isReversed ? source.end.seconds - from - length : source.start.seconds + from, preferredTimescale: 6000),
+                duration: CMTime(seconds: length, preferredTimescale: 6000)
+            )
+            let forwards = peaks.peaks(in: range, count: count)
+            heights = clip.isReversed ? forwards.reversed() : forwards
+        } else {
+            let times = (0...count).map {
+                clip.sourceTime(clip.timelineStart + CMTime(seconds: layout.seconds(atX: start + Double($0)), preferredTimescale: 6000))
+            }
+            heights = zip(times, times.dropFirst()).map { peaks.peaks(in: CMTimeRange(start: min($0, $1), end: max($0, $1)), count: 1)[0] }
+        }
         var bars = Path()
-        for (index, peak) in peaks.peaks(in: source, count: count).enumerated() {
+        for (index, peak) in heights.enumerated() {
             let height = Double(peak) * band.height
             let x = first + Double(index)
             bars.addRect(CGRect(x: x, y: onPicture ? band.maxY - height : band.midY - height / 2, width: 1, height: max(height, 0.5)))
@@ -498,5 +529,13 @@ struct TimelineCanvas: View {
             line.addLine(to: CGPoint(x: x, y: bottom))
             context.stroke(line, with: .color(.yellow), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
         }
+    }
+}
+
+private extension Clip {
+    /// Signs of a clip that doesn't play its media steadily forwards.
+    var retimingSymbols: [String] {
+        if freezeTime != nil { return ["snowflake"] }
+        return (isReversed ? ["backward.fill"] : []) + (speedCurve != nil ? ["point.topleft.down.to.point.bottomright.curvepath"] : [])
     }
 }

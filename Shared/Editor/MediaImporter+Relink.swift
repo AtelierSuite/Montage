@@ -5,9 +5,9 @@ import MontageFormats
 /// Bringing in the files found for missing media, the way imports are.
 extension MediaImporter {
     /// Points missing media at the files the user confirmed, as one undo
-    /// step. Each file is copied into the project, as an import is, or on the
-    /// Mac left where it is if the item was before or that's what's
-    /// preferred. Returns the files that couldn't be brought in.
+    /// step. Each file is copied into the project, as an import is, or left
+    /// where it is if that's what's preferred, or on the Mac if the item was
+    /// before. Returns the files that couldn't be brought in.
     func relink(_ matches: [MediaRelinker.Match], in editor: ProjectEditor) async -> [Failure] {
         var relinks: [MediaItem.ID: (location: MediaLocation, metadata: MediaMetadata)] = [:]
         var failures: [Failure] = []
@@ -32,12 +32,14 @@ extension MediaImporter {
     ) async throws -> MediaLocation {
         #if os(macOS)
         let wasReferenced = if case .bookmark = item.location { true } else { false }
+        #else
+        let wasReferenced = false
+        #endif
         if wasReferenced || referencesFilesInPlace {
             let isAccessing = url.startAccessingSecurityScopedResource()
             defer { if isAccessing { url.stopAccessingSecurityScopedResource() } }
-            return .bookmark(try MediaBookmarks.bookmark(for: url))
+            if let bookmark = try reference(to: url) { return .bookmark(bookmark) }
         }
-        #endif
         return .package(path: try stageCoordinated(url, store: store, takenPaths: takenPaths))
     }
 }

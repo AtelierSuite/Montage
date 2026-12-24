@@ -124,6 +124,7 @@ public final class PackageCache: MediaCacheStore, DerivedMediaStore, Sendable {
         let name = switch kind {
         case .stereoAudio: "Stereo"
         case .proxy: "Proxies"
+        case .reversed: "Reversed"
         }
         return cacheDirectory?.appending(path: name, directoryHint: .isDirectory)
     }
@@ -132,12 +133,21 @@ public final class PackageCache: MediaCacheStore, DerivedMediaStore, Sendable {
     /// made from.
     public func removeCopies(for mediaID: MediaItem.ID) {
         let prefix = mediaID.uuidString + "-"
-        for kind in DerivedMedia.allCases {
+        for kind in DerivedMedia.sorts {
             guard let folder = copiesDirectory(kind),
                   let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { continue }
             for name in names where name.hasPrefix(prefix) {
                 try? FileManager.default.removeItem(at: folder.appending(path: name, directoryHint: .notDirectory))
             }
+        }
+    }
+
+    public func removeOtherCopies(of item: MediaItem, than kind: DerivedMedia) {
+        guard let folder = copiesDirectory(kind),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        let kept = kind.fileName(for: item)
+        for name in names where name.hasPrefix(item.id.uuidString + "-") && name != kept {
+            try? FileManager.default.removeItem(at: folder.appending(path: name, directoryHint: .notDirectory))
         }
     }
 

@@ -20,8 +20,15 @@ extension ProjectEditor {
     /// a 4K video, and builds the preview again to play each once it's there.
     func makeDerivedMedia() {
         guard let store = derivedMedia.store else { return }
-        for kind in derivedMediaKinds {
-            let missing = kind.media(neededIn: project).filter { item in
+        let reversed = DerivedMedia.reversedCopies(neededIn: project)
+        // A copy of a stretch of media no clip plays backwards now.
+        for kind in derivedMediaTasks.keys {
+            if case .reversed = kind, !reversed.values.contains(kind) { stopMakingDerivedMedia(kind) }
+        }
+        let needed = derivedMediaKinds.map { ($0, $0.media(neededIn: project)) }
+            + Dictionary(grouping: reversed.keys) { reversed[$0]! }.map { kind, ids in (kind, project.media.filter { ids.contains($0.id) }) }
+        for (kind, media) in needed {
+            let missing = media.filter { item in
                 let key = Self.settledKey(kind, item)
                 guard !settledDerivedMedia.contains(key) else { return false }
                 let source = mediaResolver.url(for: item)?.fileModificationDate
@@ -49,6 +56,8 @@ extension ProjectEditor {
                 guard let url = resolver.url(for: item) else { continue }
                 let made = await derivedMedia.make(kind, for: item, from: url)
                 guard !Task.isCancelled, let self else { return }
+                // The other reversed copies went when this one was made.
+                if case .reversed = kind { settledDerivedMedia = settledDerivedMedia.filter { !$0.hasPrefix("Reversed/\(item.id.uuidString)") } }
                 // Made, or failed and not to be tried again from this file.
                 settledDerivedMedia.insert(Self.settledKey(kind, item))
                 // Each copy plays as soon as it's there.
@@ -62,7 +71,12 @@ extension ProjectEditor {
     }
 
     private static func settledKey(_ kind: DerivedMedia, _ item: MediaItem) -> String {
-        "\(kind.rawValue)/\(kind.fileName(for: item))"
+        let sort = switch kind {
+        case .stereoAudio: "Stereo"
+        case .proxy: "Proxy"
+        case .reversed: "Reversed"
+        }
+        return "\(sort)/\(kind.fileName(for: item))"
     }
 
     /// Forgets what's known of an item's copies, so they're looked for again.

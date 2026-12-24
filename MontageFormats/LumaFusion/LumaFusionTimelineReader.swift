@@ -216,8 +216,7 @@ struct LumaFusionTimelineReader {
         if kind == .video, item.kind == .video, sound == nil { clip.isAudioDetached = true }
 
         var notes: [String] = []
-        if Self.bool(object["reversed"]) == true { notes.append("Reverse") }
-        if streams.contains(where: Self.isSpeedChanged) { report.add(.speedChange, clipName: name, time: start) }
+        if item.kind != .image { applySpeed(of: stream, streams: streams, isReversed: Self.bool(object["reversed"]) == true, to: &clip, name: name) }
         if let sound { applySound(sound.streamAttributes, to: &clip, trackVolume: trackVolume, notes: &notes) }
         if let picture, kind == .video { applyPicture(picture.streamAttributes, to: &clip, item: item, notes: &notes, name: name) }
         for stream in streams {
@@ -405,6 +404,24 @@ struct LumaFusionTimelineReader {
             format: InterchangeFormat.lumaFusion.rawValue, identifier: identifier, name: name, isVideo: isVideo,
             original: original
         ))))
+    }
+
+    /// The clip's speed, trusted where the media it's said to use is as
+    /// long as it plays at that speed.
+    private mutating func applySpeed(of stream: Object?, streams: [Object], isReversed: Bool, to clip: inout Clip, name: String) {
+        let isChanged = streams.contains(where: Self.isSpeedChanged)
+        guard isReversed || isChanged else { return }
+        let range = stream?["sourceRange"] as? Object
+        let used = Self.time(range?["duration"])?.seconds ?? 0
+        let setting = Self.setting(stream?.streamAttributes["speed"])
+        let rate = isChanged ? setting?.numbers.first ?? Self.double(stream?["sourceSpeed"]) ?? 1 : 1
+        guard setting?.isKeyframed != true, let speed = ClipSpeed.imported(rate: abs(rate), allowsNormal: true),
+              !isChanged || abs(speed.mediaDuration(ofTimeline: clip.duration).seconds - used) < max(0.05, used * 0.02) else {
+            report.add(.speedChange, clipName: name, time: clip.timelineStart)
+            return
+        }
+        clip.play(at: speed)
+        clip.isReversed = isReversed || rate < 0
     }
 
     private static func isSpeedChanged(_ stream: Object) -> Bool {

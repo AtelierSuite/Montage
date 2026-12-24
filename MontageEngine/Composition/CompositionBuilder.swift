@@ -97,6 +97,10 @@ public struct CompositionBuilder: Sendable {
         var sounds: [LayerWriter] = []
         let overLimit = VideoLayerLimit.clipsOverLimit(in: project, limit: maximumVideoLayers)
 
+        let reversedCopies = DerivedMedia.reversedCopies(neededIn: project)
+        // Reversed clips as clips of their backwards copies, playing forwards.
+        var played: [Clip.ID: Clip] = [:]
+
         let solo = project.soloState
         for track in project.tracks {
             let wantsPicture = track.isSeen(videoSoloed: solo.video)
@@ -196,12 +200,24 @@ public struct CompositionBuilder: Sendable {
                     }
                     continue
                 }
-                let source: LoadedMedia
+                var source: LoadedMedia
                 switch await media.load(item) {
                 case .success(let loaded): source = loaded
                 case .failure(let failure):
                     skip(failure.reason)
                     continue
+                }
+                var clip = clip
+                if clip.isReversed, clip.freezeTime == nil {
+                    if let copy = reversedCopies[item.id], case .reversed(let range) = copy,
+                       let backwards = await media.loadReversed(copy, of: item) {
+                        clip = clip.playingForwards(inCopyOf: range)
+                        source = backwards
+                    } else {
+                        // Until its copy is made, the frame it starts on.
+                        clip.freezeTime = clip.sourceRange.end - project.settings.frameDuration
+                    }
+                    played[clip.id] = clip
                 }
 
                 do {
@@ -222,10 +238,11 @@ public struct CompositionBuilder: Sendable {
                                 pictureSources[clip.id] = .video(video)
                             }
                         }
-                        if !clip.isAudioDetached, let audio = source.audio {
+                        if !clip.isAudioDetached, clip.freezeTime == nil, let audio = source.audio {
                             _ = try placeSound(clip, from: audio)
                         }
                     case .audio:
+                        guard clip.freezeTime == nil else { continue }
                         guard let audio = source.audio else {
                             skip(.noUsableTrack)
                             continue
@@ -241,12 +258,12 @@ public struct CompositionBuilder: Sendable {
             if let picture, picture.compositionTrack != nil {
                 pictures.append(picture)
                 // The track's transitions, on a layer of their own just over it.
-                if let handles = try placeHandles(of: track, sources: pictureSources, in: composition) {
+                if let handles = try placeHandles(of: track, sources: pictureSources, played: played, in: composition) {
                     pictures.append(handles)
                 }
             }
             sounds += sound.filter { $0.compositionTrack != nil }
-            sounds += try placeAudioHandles(of: crossfades, sources: soundSources, track: track, in: composition)
+            sounds += try placeAudioHandles(of: crossfades, sources: soundSources, played: played, track: track, in: composition)
         }
 
         media.trimCache()
@@ -298,6 +315,7 @@ public struct CompositionBuilder: Sendable {
         let timescale = cuts.map(\.timescale).max() ?? project.settings.frameDuration.timescale
         let times = Set(cuts.filter { $0 <= duration }.map { $0.convertScale(timescale, method: .roundHalfAwayFromZero) }).sorted()
         let snapshot = self.snapshot ?? ProjectSnapshot(project)
+        let colorSpace = project.settings.colorSpace
         let instructions = zip(times, times.dropFirst()).map { start, end in
             var showing = layers.compactMap { $0.placement(at: start) }
             // A transition's handle shows with the clip it meets, the layer
@@ -309,11 +327,14 @@ public struct CompositionBuilder: Sendable {
             }
             return CompositorInstruction(
                 timeRange: CMTimeRange(start: start, end: end), layers: showing,
-                snapshot: snapshot, renderSize: project.settings.renderSize, usesGPU: usesGPU
+                snapshot: snapshot, renderSize: project.settings.renderSize, usesGPU: usesGPU, colorSpace: colorSpace
             )
         }
         return AVVideoComposition(configuration: AVVideoComposition.Configuration(
-            customVideoCompositorClass: VideoCompositor.self,
+            colorPrimaries: colorSpace.primaries,
+            colorTransferFunction: colorSpace.transferFunction,
+            colorYCbCrMatrix: colorSpace.matrix,
+            customVideoCompositorClass: VideoCompositor.type(for: colorSpace),
             frameDuration: project.settings.frameDuration,
             instructions: instructions,
             renderSize: project.settings.renderSize
@@ -342,7 +363,7 @@ public struct CompositionBuilder: Sendable {
     /// it, the outgoing clip's from after its end. Only transitions both of
     /// whose clips' pictures were placed play. Nil if none do.
     private func placeHandles(
-        of track: Track, sources: [Clip.ID: PictureSource], in composition: AVMutableComposition
+        of track: Track, sources: [Clip.ID: PictureSource], played: [Clip.ID: Clip], in composition: AVMutableComposition
     ) throws -> LayerWriter? {
         var handles = LayerWriter(kind: .video, trackID: track.id)
         for placed in project.placedTransitions(on: track) {
@@ -352,13 +373,13 @@ public struct CompositionBuilder: Sendable {
             do {
                 if placed.beforeCut > .zero {
                     try handles.placeHandle(
-                        of: placed.incoming, over: CMTimeRange(start: cut - placed.beforeCut, end: cut), isIncoming: true,
+                        of: played[placed.incoming.id] ?? placed.incoming, over: CMTimeRange(start: cut - placed.beforeCut, end: cut), isIncoming: true,
                         from: to, frameDuration: project.settings.frameDuration, transition: transition, in: composition
                     )
                 }
                 if placed.afterCut > .zero {
                     try handles.placeHandle(
-                        of: placed.outgoing, over: CMTimeRange(start: cut, end: cut + placed.afterCut), isIncoming: false,
+                        of: played[placed.outgoing.id] ?? placed.outgoing, over: CMTimeRange(start: cut, end: cut + placed.afterCut), isIncoming: false,
                         from: from, frameDuration: project.settings.frameDuration, transition: transition, in: composition
                     )
                 }
@@ -377,15 +398,16 @@ public struct CompositionBuilder: Sendable {
     /// before its start, and after it, the outgoing clip's from after its
     /// end. On lanes of their own, as many as overlapping handles need.
     private func placeAudioHandles(
-        of crossfades: [PlacedTransition], sources: [Clip.ID: SourceTrack], track: Track, in composition: AVMutableComposition
+        of crossfades: [PlacedTransition], sources: [Clip.ID: SourceTrack], played: [Clip.ID: Clip], track: Track,
+        in composition: AVMutableComposition
     ) throws -> [LayerWriter] {
         var lanes: [LayerWriter] = []
         for placed in crossfades {
             guard let from = sources[placed.outgoing.id], let to = sources[placed.incoming.id] else { continue }
             let range = CMTimeRange(start: placed.cut - placed.beforeCut, end: placed.cut + placed.afterCut)
             let pieces: [(clip: Clip, source: SourceTrack, range: CMTimeRange, fade: AudioFade, isIncoming: Bool)] = [
-                (placed.incoming, to, CMTimeRange(start: range.start, end: placed.cut), AudioFade(timelineRange: range, from: 0, to: 1), true),
-                (placed.outgoing, from, CMTimeRange(start: placed.cut, end: range.end), AudioFade(timelineRange: range, from: 1, to: 0), false),
+                (played[placed.incoming.id] ?? placed.incoming, to, CMTimeRange(start: range.start, end: placed.cut), AudioFade(timelineRange: range, from: 0, to: 1), true),
+                (played[placed.outgoing.id] ?? placed.outgoing, from, CMTimeRange(start: placed.cut, end: range.end), AudioFade(timelineRange: range, from: 1, to: 0), false),
             ]
             for piece in pieces where piece.range.duration > .zero {
                 let preservesPitch = piece.clip.preservesPitch || piece.clip.speed.isNormal
@@ -417,6 +439,17 @@ public struct CompositionBuilder: Sendable {
             naturalSize: naturalSize, preferredTransform: preferredTransform, renderSize: renderSize, fit: fit
         )
             .concatenating(FrameComposer.clipTransform(clipTransform, renderSize: renderSize, at: localTime))
+    }
+}
+
+extension Clip {
+    /// A reversed clip as one that plays forwards, showing the same, of a
+    /// backwards copy of a stretch of its media.
+    func playingForwards(inCopyOf range: CMTimeRange) -> Clip {
+        var clip = self
+        clip.isReversed = false
+        clip.sourceRange = CMTimeRange(start: range.end - sourceRange.end, duration: sourceRange.duration)
+        return clip
     }
 }
 
@@ -468,6 +501,9 @@ private struct LayerWriter {
         _ clip: Clip, from source: SourceTrack, in composition: AVMutableComposition, settings: ProjectSettings,
         fades: [AudioFade] = []
     ) throws -> Bool {
+        if let freezeTime = clip.freezeTime {
+            return try placeFreeze(clip, showing: freezeTime, of: source, in: composition, frameDuration: settings.frameDuration)
+        }
         let speed = clip.speed
         var sourceRange = clip.sourceRange.intersection(source.timeRange)
         guard sourceRange.duration > .zero else { return false }
@@ -488,11 +524,15 @@ private struct LayerWriter {
         if start > cursor {
             compositionTrack.insertEmptyTimeRange(CMTimeRange(start: cursor, end: start))
         }
-        try compositionTrack.insertTimeRange(sourceRange, of: source.track, at: start)
-        if !speed.isNormal {
-            compositionTrack.scaleTimeRange(CMTimeRange(start: start, duration: sourceRange.duration), toDuration: duration)
-        }
         let timelineRange = CMTimeRange(start: start, duration: duration)
+        if let curve = clip.speedCurve {
+            try insert(sourceRange, of: source.track, over: timelineRange, following: curve, in: compositionTrack)
+        } else {
+            try compositionTrack.insertTimeRange(sourceRange, of: source.track, at: start)
+            if !speed.isNormal {
+                compositionTrack.scaleTimeRange(CMTimeRange(start: start, duration: sourceRange.duration), toDuration: duration)
+            }
+        }
         cursor = timelineRange.end
         let tail = CompositionBuilder.audioTail(for: clip)
         ringsUntil = kind == .audio && tail > .zero ? cursor + tail : .negativeInfinity
@@ -508,6 +548,67 @@ private struct LayerWriter {
             setFades(over: timelineRange, fades: fades)
         }
         return true
+    }
+
+    /// Puts media over a stretch of the timeline at a speed that follows a
+    /// curve, in steps too short to notice, each at a steady speed.
+    private func insert(
+        _ sourceRange: CMTimeRange, of track: AVAssetTrack, over timelineRange: CMTimeRange, following curve: SpeedCurve,
+        in compositionTrack: AVMutableCompositionTrack
+    ) throws {
+        let steps = min(max(Int((timelineRange.duration.seconds / 0.1).rounded(.up)), 2), 400)
+        var (start, sourceStart) = (timelineRange.start, sourceRange.start)
+        for step in 1...steps {
+            let position = Double(step) / Double(steps)
+            let end = step == steps ? timelineRange.end : timelineRange.start
+                + CMTime(seconds: timelineRange.duration.seconds * position, preferredTimescale: 90_000)
+            let sourceEnd = step == steps ? sourceRange.end : sourceRange.start
+                + CMTime(seconds: sourceRange.duration.seconds * curve.mediaFraction(at: position), preferredTimescale: 90_000)
+            guard end > start, sourceEnd > sourceStart else { continue }
+            let piece = CMTimeRange(start: sourceStart, end: sourceEnd)
+            try compositionTrack.insertTimeRange(piece, of: track, at: start)
+            compositionTrack.scaleTimeRange(CMTimeRange(start: start, duration: piece.duration), toDuration: end - start)
+            (start, sourceStart) = (end, sourceEnd)
+        }
+    }
+
+    /// Puts one frame of a clip's media over the whole of the clip. False
+    /// when an earlier clip covers all of it.
+    private mutating func placeFreeze(
+        _ clip: Clip, showing time: CMTime, of source: SourceTrack, in composition: AVMutableComposition, frameDuration: CMTime
+    ) throws -> Bool {
+        let start = max(clip.timelineStart, cursor)
+        let range = CMTimeRange(start: start, end: max(clip.timelineRange.end, start))
+        guard range.duration > .zero, let compositionTrack = makeCompositionTrack(in: composition) else { return false }
+        if start > cursor { compositionTrack.insertEmptyTimeRange(CMTimeRange(start: cursor, end: start)) }
+        guard let frame = try Self.hold(time, of: source, over: range, frameDuration: frameDuration, in: compositionTrack) else { return false }
+        cursor = range.end
+        ringsUntil = .negativeInfinity
+        lastPlaced = nil
+        segments.append(CompositionLayer.Segment(clipID: clip.id, mediaID: clip.mediaID, timelineRange: range, sourceRange: frame))
+        placements.append(CompositorLayer(
+            source: .track(compositionTrack.trackID), clip: clip, naturalSize: source.naturalSize, preferredTransform: source.preferredTransform
+        ))
+        return true
+    }
+
+    /// Puts the frame of a video at a time, or the nearest it has, over a
+    /// stretch of a composition track. Returns the media used, or nil, with
+    /// the stretch left empty, when there's none.
+    @discardableResult
+    private static func hold(
+        _ time: CMTime, of video: SourceTrack, over range: CMTimeRange, frameDuration: CMTime, in compositionTrack: AVMutableCompositionTrack
+    ) throws -> CMTimeRange? {
+        let media = video.timeRange
+        let frameStart = max(media.start, min(time, media.end - frameDuration))
+        let frame = CMTimeRange(start: frameStart, duration: frameDuration).intersection(media)
+        guard frame.isValid, frame.duration > .zero else {
+            compositionTrack.insertEmptyTimeRange(range)
+            return nil
+        }
+        try compositionTrack.insertTimeRange(frame, of: video.track, at: range.start)
+        compositionTrack.scaleTimeRange(CMTimeRange(start: range.start, duration: frame.duration), toDuration: range.duration)
+        return frame
     }
 
     /// The fades over a stretch of a lane, on the audio mix; the clip's own
@@ -616,6 +717,12 @@ private struct LayerWriter {
             : CMTimeRange(start: clip.sourceRange.end, duration: length)
         let placement: CompositorLayer
         switch source {
+        case .video(let video) where clip.freezeTime != nil:
+            try Self.hold(clip.freezeTime!, of: video, over: range, frameDuration: frameDuration, in: compositionTrack)
+            placement = CompositorLayer(
+                source: .track(compositionTrack.trackID), clip: clip, naturalSize: video.naturalSize,
+                preferredTransform: video.preferredTransform, transition: transition
+            )
         case .video(let video):
             let media = video.timeRange
             var available = wanted.intersection(media)
@@ -624,15 +731,9 @@ private struct LayerWriter {
             /// A frame of the media, held for a while at a time on the timeline.
             func hold(_ time: CMTime, for duration: CMTime, at start: CMTime) throws {
                 guard duration > .zero else { return }
-                let latest = media.end - frameDuration
-                let frameStart = max(media.start, min(time, latest))
-                let frame = CMTimeRange(start: frameStart, duration: frameDuration).intersection(media)
-                guard frame.isValid, frame.duration > .zero else {
-                    compositionTrack.insertEmptyTimeRange(CMTimeRange(start: start, duration: duration))
-                    return
-                }
-                try compositionTrack.insertTimeRange(frame, of: video.track, at: start)
-                compositionTrack.scaleTimeRange(CMTimeRange(start: start, duration: frame.duration), toDuration: duration)
+                try Self.hold(
+                    time, of: video, over: CMTimeRange(start: start, duration: duration), frameDuration: frameDuration, in: compositionTrack
+                )
             }
             if isIncoming {
                 let first = available.duration > .zero ? available.start : clip.sourceRange.start
@@ -790,6 +891,7 @@ private struct MediaLoader {
     let cache: MediaCache?
     private var loaded: [MediaItem.ID: Result<LoadedMedia, LoadFailure>] = [:]
     private var stills: [MediaItem.ID: Result<StillImage, LoadFailure>] = [:]
+    private var reversed: [MediaItem.ID: LoadedMedia] = [:]
     /// What still images are placed with, opened once per build.
     private var filler: Result<LoadedMedia, LoadFailure>?
     /// What this build took from the cache or put in it.
@@ -827,6 +929,25 @@ private struct MediaLoader {
             used.insert(key)
         }
         return result
+    }
+
+    /// The backwards copy of a media item, if it's been made.
+    mutating func loadReversed(_ copy: DerivedMedia, of item: MediaItem) async -> LoadedMedia? {
+        if let loaded = reversed[item.id] { return loaded }
+        guard let url = resolver.url(for: item, copy), (try? url.checkResourceIsReachable()) == true else { return nil }
+        let key = MediaCache.Key(id: item.id, url: url, usesProxies: false)
+        if case .media(let cached) = cache?[key] {
+            used.insert(key)
+            reversed[item.id] = cached
+            return cached
+        }
+        guard case .success(let opened) = await Self.open(url) else { return nil }
+        reversed[item.id] = opened
+        if let cache {
+            cache.insert(.media(opened), for: key)
+            used.insert(key)
+        }
+        return opened
     }
 
     /// A still image, and the filler to place its clip with.

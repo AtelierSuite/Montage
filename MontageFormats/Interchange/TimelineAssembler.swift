@@ -13,7 +13,7 @@ import MontageEngine
 /// own, beside its lane's.
 ///
 /// A transition added with a kind Montage plays becomes one of Montage's at
-/// the cut it's over on a video lane: between clips that overlap under it,
+/// the cut it's over: between clips that overlap under it,
 /// over as much of it as they overlap, the media under the overlap being
 /// the handles it shows, or between clips that meet under it, over the
 /// whole of it. One that joins no two clips that way, such as one from a
@@ -32,7 +32,7 @@ struct TimelineAssembler {
     private struct Join {
         var range: CMTimeRange
         /// What it becomes, if it becomes one of Montage's.
-        var kind: ClipTransition.Kind?
+        var style: TransitionStyle?
         /// What the report calls it, if it can't be made.
         var name: String
         /// The kind of lane it's on, where the file says; nil for either.
@@ -71,15 +71,15 @@ struct TimelineAssembler {
     /// Notes a transition joining two clips on a lane, where they're cut:
     /// at `cut` if the file says where, else halfway through their overlap.
     mutating func addTransition(_ range: CMTimeRange, lane: Int, trackKind: Track.Kind? = nil, cut: CMTime? = nil) {
-        transitions[lane, default: []].append(Join(range: range, kind: nil, name: "", trackKind: trackKind, cut: cut))
+        transitions[lane, default: []].append(Join(range: range, style: nil, name: "", trackKind: trackKind, cut: cut))
     }
 
     /// Notes a transition joining two clips on a lane that becomes one of
-    /// `kind`, or is cut and reported by its name if it can't.
+    /// `style`, or is cut and reported by its name if it can't.
     mutating func addTransition(
-        _ range: CMTimeRange, lane: Int, as kind: ClipTransition.Kind, name: String, trackKind: Track.Kind? = nil, cut: CMTime? = nil
+        _ range: CMTimeRange, lane: Int, as style: TransitionStyle, name: String, trackKind: Track.Kind? = nil, cut: CMTime? = nil
     ) {
-        transitions[lane, default: []].append(Join(range: range, kind: kind, name: name, trackKind: trackKind, cut: cut))
+        transitions[lane, default: []].append(Join(range: range, style: style, name: name, trackKind: trackKind, cut: cut))
     }
 
     /// The tracks, video first, with what had to change to fit them.
@@ -105,8 +105,7 @@ struct TimelineAssembler {
             var rows: [[Clip]] = [[]]
             let joins = (transitions[lane.number] ?? []).map { $0.applies(to: lane.kind) ? $0 : nil }
             for clip in laneClips {
-                if let (transition, index) = place(clip, in: &rows, joins: joins, makesTransitions: lane.kind == .video,
-                                                   report: &report) {
+                if let (transition, index) = place(clip, in: &rows, joins: joins, report: &report) {
                     made.append(transition)
                     used.insert([lane.number, index])
                 }
@@ -120,8 +119,11 @@ struct TimelineAssembler {
                       isMuted: lane.isDisabled && lane.kind == .audio, isHidden: lane.isDisabled && lane.kind == .video)
             }
         }
+        let madeRanges = used.map { transitions[$0[0]]![$0[1]].range }
         for (lane, joins) in transitions.sorted(by: { $0.key < $1.key }) {
-            for (index, join) in joins.enumerated() where join.kind != nil && join.trackKind != .audio && !used.contains([lane, index]) {
+            for (index, join) in joins.enumerated() where join.style != nil && !used.contains([lane, index]) {
+                // The sound of clips made one with their pictures fades with them.
+                if join.trackKind == .audio, madeRanges.contains(where: { $0.intersection(join.range).duration > .zero }) { continue }
                 report.add(.transition(name: join.name), time: join.range.start)
             }
         }
@@ -136,7 +138,7 @@ struct TimelineAssembler {
     /// it from the clip before, and which of `joins` it's made from, if it's
     /// joined to that clip by one Montage plays.
     private func place(
-        _ clip: Clip, in rows: inout [[Clip]], joins: [Join?], makesTransitions: Bool, report: inout ImportReport
+        _ clip: Clip, in rows: inout [[Clip]], joins: [Join?], report: inout ImportReport
     ) -> (ClipTransition, Int)? {
         if let previous = rows[0].last {
             let overlap = previous.timelineRange.intersection(clip.timelineRange)
@@ -153,21 +155,26 @@ struct TimelineAssembler {
                 if let before { rows[0].append(before) }
                 let after = clip.trimmed(to: CMTimeRange(start: cut, end: clip.timelineRange.end))
                 if let after { rows[0].append(after) }
-                guard makesTransitions, let kind = join.kind, let before, let after else { return nil }
+                guard let style = join.style, let before, let after else { return nil }
                 let range = join.range.intersection(overlap)
-                let transition = ClipTransition(kind: kind, from: before.id, to: after.id, beforeCut: max(.zero, cut - range.start),
-                                            afterCut: max(.zero, range.end - cut))
+                let transition = ClipTransition(
+                    kind: style.kind, from: before.id, to: after.id, beforeCut: max(.zero, cut - range.start),
+                    afterCut: max(.zero, range.end - cut), direction: style.direction
+                )
                 return (transition, index)
             }
             // Meeting it under one.
             let cut = clip.timelineStart
-            if makesTransitions, previous.timelineRange.end == cut, let index = joins.firstIndex(where: {
+            if previous.timelineRange.end == cut, let index = joins.firstIndex(where: {
                 guard let join = $0 else { return false }
-                return join.kind != nil && join.range.duration > .zero && join.range.start <= cut && cut <= join.range.end
-            }), let join = joins[index], let kind = join.kind {
+                return join.style != nil && join.range.duration > .zero && join.range.start <= cut && cut <= join.range.end
+            }), let join = joins[index], let style = join.style {
                 rows[0].append(clip)
                 let range = join.range
-                return (ClipTransition(kind: kind, from: previous.id, to: clip.id, beforeCut: cut - range.start, afterCut: range.end - cut), index)
+                return (ClipTransition(
+                    kind: style.kind, from: previous.id, to: clip.id, beforeCut: cut - range.start, afterCut: range.end - cut,
+                    direction: style.direction
+                ), index)
             }
         }
         for index in rows.indices where rows[index].last.map({ $0.timelineRange.end <= clip.timelineStart }) ?? true {
@@ -187,6 +194,13 @@ extension Clip {
     func trimmed(to range: CMTimeRange) -> Clip? {
         let kept = timelineRange.intersection(range)
         guard kept.duration > .zero else { return nil }
+        if needsTimeMap {
+            var clip = self
+            let isStill = freezeTime != nil
+            if kept.end < timelineRange.end { clip = clip.cut(at: kept.end, isStill: isStill).before }
+            if kept.start > timelineStart { clip = clip.cut(at: kept.start, isStill: isStill).after }
+            return clip
+        }
         let cut = kept.start - timelineStart
         var clip = self
         clip.timelineStart = kept.start
@@ -219,13 +233,5 @@ extension Animatable {
             keyframe.time = keyframe.time + offset
             return keyframe
         })
-    }
-}
-
-extension ClipTransition.Kind {
-    /// The kind Montage plays for a transition another editor names, if any.
-    static func imported(named name: String?) -> ClipTransition.Kind? {
-        let name = name?.trimmingCharacters(in: .whitespaces).lowercased() ?? ""
-        return ["cross dissolve", "dissolve", "video dissolve", "crossdissolve"].contains(name) ? .crossDissolve : nil
     }
 }

@@ -34,6 +34,20 @@ extension ProjectEditor {
         }
     }
 
+    func setReversed(_ isReversed: Bool, ofClips ids: [Clip.ID]) {
+        let ids = project.includingLinked(Set(ids))
+        perform(String(localized: isReversed ? "Action.ReverseClip" : "Action.ChangeSpeed")) { project in
+            for id in ids { project.setReversed(isReversed, ofClip: id) }
+        }
+    }
+
+    func setSpeedCurve(_ preset: SpeedCurve.Preset?, ofClips ids: [Clip.ID]) {
+        let ids = project.includingLinked(Set(ids))
+        perform(String(localized: "Action.ChangeSpeed")) { project in
+            for id in ids { project.setSpeedCurve(preset?.curve, ofClip: id) }
+        }
+    }
+
     func setPreservesPitch(_ preservesPitch: Bool, ofClips ids: [Clip.ID]) {
         perform(String(localized: "Action.ChangeSpeed")) { project in
             for id in ids { project.updateClip(id) { $0.preservesPitch = preservesPitch } }

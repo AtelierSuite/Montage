@@ -40,9 +40,12 @@ public enum ThumbnailStrip {
     /// `clipWidth` points, each `tileWidth` wide. Only tiles that overlap
     /// `visible` (in the clip's own points) are given, so a long clip
     /// scrolled mostly off screen doesn't ask for frames nobody sees.
+    ///
+    /// `time` gives the time in the media shown at a place through the clip,
+    /// from 0 to 1, for one that doesn't play it steadily forwards.
     public static func tiles(
         for sourceRange: CMTimeRange, clipWidth: CGFloat, tileWidth: CGFloat,
-        visible: ClosedRange<CGFloat>? = nil
+        visible: ClosedRange<CGFloat>? = nil, time: ((Double) -> Double)? = nil
     ) -> [Tile] {
         guard clipWidth > 0, tileWidth > 0, sourceRange.duration.isNumeric, sourceRange.duration > .zero else {
             return []
@@ -53,7 +56,7 @@ public enum ThumbnailStrip {
         return (0..<count).compactMap { index in
             let x = CGFloat(index) * tileWidth
             if let visible, x + tileWidth < visible.lowerBound || x > visible.upperBound { return nil }
-            let seconds = sourceRange.start.seconds + x * secondsPerPoint
+            let seconds = time?(x / clipWidth) ?? (sourceRange.start.seconds + x * secondsPerPoint)
             let snapped = (seconds / step).rounded(.down) * step
             return Tile(x: x, time: CMTime(seconds: snapped, preferredTimescale: 600))
         }

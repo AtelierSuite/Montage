@@ -25,10 +25,11 @@ struct LibraryView: View {
     @State private var selectionAnchor: MediaItem.ID?
     @FocusState private var isGridFocused: Bool
     #endif
-    #if os(iOS)
     @State private var isShowingPhotos = false
-    @State private var isShowingFiles = false
     @State private var pickedPhotos: [PhotosPickerItem] = []
+    #if os(iOS)
+    @State private var isShowingFiles = false
+    @AppStorage(MediaImporter.referencesFilesInPlaceKey) private var referencesFilesInPlace = false
     /// Whether taps add items to the selection and take them out, to act
     /// on or drag several at once.
     @State private var isSelectingMultiple = false
@@ -61,6 +62,16 @@ struct LibraryView: View {
             .onChange(of: editor.project.bins) { _, bins in
                 if case .bin(let id) = query.scope, !bins.contains(where: { $0.id == id }) { query.scope = .all }
             }
+            .photosPicker(
+                isPresented: $isShowingPhotos, selection: $pickedPhotos, matching: .any(of: [.videos, .images]),
+                // As it's stored, rather than converted to something more compatible.
+                preferredItemEncoding: .current
+            )
+            .onChange(of: pickedPhotos) { _, items in
+                guard !items.isEmpty else { return }
+                importer.importPhotos(items)
+                pickedPhotos = []
+            }
             #if os(iOS)
             .searchable(text: $query.search, prompt: Text("Library.Search"))
             .toolbar {
@@ -78,22 +89,14 @@ struct LibraryView: View {
                 }
                 ToolbarItem(placement: .primaryAction) { importMenu }
             }
-            .photosPicker(
-                isPresented: $isShowingPhotos, selection: $pickedPhotos, matching: .any(of: [.videos, .images]),
-                // As it's stored, rather than converted to something more compatible.
-                preferredItemEncoding: .current
-            )
-            .onChange(of: pickedPhotos) { _, items in
-                guard !items.isEmpty else { return }
-                importer.importPhotos(items)
-                pickedPhotos = []
-            }
             .fileImporter(
                 isPresented: $isShowingFiles, allowedContentTypes: MediaImporter.importableTypes,
                 allowsMultipleSelection: true
             ) { result in
                 if case .success(let urls) = result { importer.importFiles(urls) }
             }
+            // Files dragged in from Files, and media from other apps.
+            .onDrop(of: MediaImporter.importableTypes, isTargeted: nil) { importer.importDropped($0) }
             #else
             // Files dragged in from the Finder.
             .dropDestination(for: URL.self) { urls, _ in
@@ -112,12 +115,12 @@ struct LibraryView: View {
             } description: {
                 Text("Library.Empty.Message")
             } actions: {
-                #if os(iOS)
                 importMenu
+                    #if os(iOS)
                     .buttonStyle(.bordered)
-                #else
-                Button("Library.Import", action: showOpenPanel)
-                #endif
+                    #else
+                    .fixedSize()
+                    #endif
             }
         } else {
             VStack(spacing: 0) {
@@ -389,8 +392,11 @@ struct LibraryView: View {
             #if os(macOS)
             if !editor.project.media.isEmpty {
                 HStack {
-                    Button("Library.Import", systemImage: "plus", action: showOpenPanel)
+                    importMenu
                         .labelStyle(.iconOnly)
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
                         .help(Text("Library.Import"))
                     Spacer()
                 }
@@ -402,14 +408,23 @@ struct LibraryView: View {
         .background(.bar)
     }
 
-    #if os(iOS)
     private var importMenu: some View {
         Menu("Library.Import", systemImage: "plus") {
             Button("Library.Import.Photos", systemImage: "photo.on.rectangle") { isShowingPhotos = true }
+            #if os(iOS)
             Button("Library.Import.Files", systemImage: "folder") { isShowingFiles = true }
+            Section {
+                Toggle("Library.Import.InPlace", isOn: $referencesFilesInPlace)
+            } footer: {
+                Text("Library.Import.InPlace.Footer")
+            }
+            #else
+            Button("Library.Import.Files", systemImage: "folder", action: showOpenPanel)
+            #endif
         }
     }
-    #else
+
+    #if os(macOS)
     /// Asks the window to show its open panel, as File > Import does.
     private func showOpenPanel() {
         NSApp.sendAction(Selector(("importMedia:")), to: nil, from: nil)

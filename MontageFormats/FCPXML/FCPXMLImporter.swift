@@ -29,6 +29,10 @@ struct FCPXMLImporter {
     private var settings = ProjectSettings()
     /// Markers and chapter markers on the clips that show them, on the timeline.
     private var markers: [(time: CMTime, name: String)] = []
+    private var captions: [Caption] = []
+    /// The role of the captions brought in: a project has one set, so those
+    /// in other languages or formats are left out.
+    private var captionRole: String?
     /// Compound and multicam media read so far.
     private var expansions = 0
 
@@ -64,6 +68,7 @@ struct FCPXMLImporter {
             if let frameDuration = InterchangeTime.parse(format["frameDuration"]), frameDuration > .zero {
                 settings.frameDuration = frameDuration
             }
+            if Self.isHDR(format) { settings.colorSpace = .hlg }
         }
 
         // The spine's first element starts at the sequence's timecode, which
@@ -76,6 +81,7 @@ struct FCPXMLImporter {
         for marker in markers.sorted(by: { $0.time < $1.time }) {
             montage.addMarker(at: marker.time, name: marker.name)
         }
+        montage.captions.insert(captions)
         return ImportedProject(project: montage, report: report, name: project["name"], mediaSources: media.sources,
                                mediaSourcePaths: media.writtenPaths)
     }
@@ -167,6 +173,8 @@ struct FCPXMLImporter {
         var contentStart: CMTime
         /// How fast what it holds plays against the timeline.
         var speed: ClipSpeed
+        /// Its time map, when it's anything but a constant speed forwards.
+        var map: TimeMap?
 
         var timelineRange: CMTimeRange { CMTimeRange(start: timelineStart, duration: timelineDuration) }
         /// How much of what it holds plays.
@@ -183,8 +191,8 @@ struct FCPXMLImporter {
     /// Elements one after another, as in a spine or an angle: each starts at
     /// its offset, or where the one before it ended if it has none. A
     /// transition is centred on the cut between the element before it and
-    /// the one after, or, as some apps write it, overlaps both. A cross
-    /// dissolve becomes one of Montage's, and any other is cut.
+    /// the one after, or, as some apps write it, overlaps both. One of a kind
+    /// Montage has becomes that, and any other is cut.
     private mutating func importSequence(_ elements: [MarkupElement], in context: Context) {
         var cursor = elements.lazy.compactMap { InterchangeTime.parse($0["offset"]) }.first ?? context.origin
         for element in elements {
@@ -194,8 +202,8 @@ struct FCPXMLImporter {
                 let start = context.timeline(offset)
                 let range = CMTimeRange(start: start, duration: context.duration(duration))
                 let name = element["name"] ?? "Transition"
-                if let kind = transitionKind(element) {
-                    assembler.addTransition(range, lane: context.lane, as: kind, name: name)
+                if let style = transitionStyle(element) {
+                    assembler.addTransition(range, lane: context.lane, as: style, name: name)
                 } else {
                     assembler.addTransition(range, lane: context.lane)
                     report.add(.transition(name: name), time: start)
@@ -216,8 +224,7 @@ struct FCPXMLImporter {
     /// A speed change that holds all through an element: a time map of two
     /// points, going forwards, as Final Cut writes a constant speed. Its
     /// speed, and the time in what the element holds at a time in its own.
-    /// Nil for none, or for a ramp, a freeze or a reverse, which play at
-    /// normal speed.
+    /// Nil for none, or for a ramp, a freeze or a reverse.
     private func speedChange(of element: MarkupElement) -> (speed: ClipSpeed, time: CMTime, value: CMTime)? {
         let points = element.child("timeMap")?.children("timept") ?? []
         guard points.count == 2, let start = time(points[0]["time"]), let value = time(points[0]["value"]),
@@ -229,18 +236,13 @@ struct FCPXMLImporter {
         return (speed, start, value)
     }
 
-    /// Final Cut's Cross Dissolve, by its effect's ID, or by name as other
-    /// apps write it.
-    static let crossDissolveUID = "FxPlug:4731E73A-8DAC-4113-9A30-AE85B1761265"
-
-    /// What a transition becomes in Montage: a dissolve, if it's a cross
-    /// dissolve, or nil to cut.
-    private func transitionKind(_ transition: MarkupElement) -> ClipTransition.Kind? {
+    /// What a transition becomes in Montage, or nil to cut.
+    private func transitionStyle(_ transition: MarkupElement) -> TransitionStyle? {
         let video = transition.child("filter-video")
         let effect = video?["ref"].flatMap { resources[$0] }
-        if effect?["uid"] == Self.crossDissolveUID { return .crossDissolve }
-        let names = [transition["name"], video?["name"], effect?["name"]].compactMap { $0?.lowercased() }
-        return names.contains { $0 == "cross dissolve" || $0 == "dissolve" } ? .crossDissolve : nil
+        return FCPXMLTransitionEffect.style(
+            uid: effect?["uid"], names: [transition["name"], video?["name"], effect?["name"]], parameters: video?.children("param") ?? []
+        )
     }
 
     /// Reads one element and everything connected to it. Returns where it
@@ -260,7 +262,14 @@ struct FCPXMLImporter {
         if let retime {
             timing.contentStart = retime.value + retime.speed.mediaDuration(ofTimeline: start - retime.time)
             timing.speed = context.speed.combined(with: retime.speed)
-        } else if element.children.contains(where: { $0.name == "timeMap" }) {
+        } else if let map = element.child("timeMap") {
+            timing.map = TimeMap(map.children("timept").compactMap { point in
+                guard let at = time(point["time"]), let value = time(point["value"]) else { return nil }
+                return .init(time: at.seconds, media: value.seconds)
+            })
+        }
+        // One clip can play along any map; what's inside others can't.
+        if element.child("timeMap") != nil, retime == nil, timing.map == nil || !["asset-clip", "video", "audio"].contains(element.name) {
             report.add(.speedChange, clipName: name, time: timing.timelineStart)
         }
         // Connected to this element: its local time, from `start`.
@@ -325,7 +334,7 @@ struct FCPXMLImporter {
             case "title":
                 importTitle(element, timing: timing, context: context)
             case "caption":
-                report.add(.caption, clipName: name, time: timing.timelineStart)
+                importCaption(element, timing: timing, context: context)
             case "live-drawing":
                 report.add(.generator(name: name ?? "Live Drawing"), clipName: name, time: timing.timelineStart)
             default:
@@ -443,6 +452,11 @@ struct FCPXMLImporter {
             clip = Clip(content: item.content, sourceRange: CMTimeRange(start: timing.contentStart - assetStart, duration: timing.contentDuration),
                         timelineStart: timing.timelineStart)
             clip.speed = timing.speed
+            clip.preservesPitch = element.child("timeMap")?["preservesPitch"] != "0"
+            if let map = timing.map?.shifted(by: .zero - assetStart),
+               !map.apply(to: &clip, from: timing.start.seconds, lasting: timing.duration.seconds, hasPicture: item.kind == .video && component != .audio) {
+                report.add(.speedChange, clipName: element["name"], time: timing.timelineStart)
+            }
         }
         let isAudio = item.kind == .audio || component == .audio
         if !isAudio && component == .video && item.metadata.hasAudio { clip.isAudioDetached = true }
@@ -487,6 +501,21 @@ struct FCPXMLImporter {
             }
         }
         add(clip, kind: .video, timing: timing, context: context, name: name)
+    }
+
+    private mutating func importCaption(_ element: MarkupElement, timing: Timing, context: Context) {
+        let lines = element.children("text").map { text in
+            text.children.isEmpty ? text.text : text.children("text-style").map(\.text).joined()
+        }
+        let words = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        let range = context.within(timing.timelineRange)
+        let role = element["role"] ?? ""
+        guard !words.isEmpty, range.duration > .zero, role == captionRole ?? role else {
+            report.add(.caption, clipName: element["name"], time: timing.timelineStart)
+            return
+        }
+        captionRole = role
+        captions.append(Caption(timelineRange: range, text: words))
     }
 
     /// Moves a clip's position by an offset in the frame's pixels, y up.
@@ -565,6 +594,12 @@ struct FCPXMLImporter {
                 if let volume = animatable(adjustment["amount"], adjustment.param("amount"), toClip, Self.decibels) {
                     clip.volume = volume.mapped { Self.linearGain(decibels: $0) }
                 }
+                if let level = adjustment.param("amount") {
+                    if let fadeIn = time(level.child("fadeIn")?["duration"]) { clip.audioFadeIn = min(max(fadeIn, .zero), clip.duration) }
+                    if let fadeOut = time(level.child("fadeOut")?["duration"]) {
+                        clip.audioFadeOut = min(max(fadeOut, .zero), clip.duration - clip.audioFadeIn)
+                    }
+                }
             case "adjust-panner":
                 if let amount = animatable(adjustment["amount"], adjustment.param("amount"), toClip, Self.number),
                    amount.isAnimated || amount.value != 0 {
@@ -602,6 +637,18 @@ struct FCPXMLImporter {
                 // Applied with the transform; on its own, it scales.
                 if element.child("adjust-transform") == nil {
                     clip.transform.scale = Animatable(conformScale(adjustment, item: item, clipName: clipName, clip: &clip))
+                }
+            case "adjust-crop" where isVideo && adjustment["mode"] == "trim":
+                guard let rect = adjustment.child("trim-rect") else { continue }
+                // Each edge in hundredths of the picture's height.
+                let across = (item?.metadata ?? MediaMetadata()).aspectRatio(or: settings.renderSize)
+                let edges: [(String, WritableKeyPath<ClipCrop, Animatable<Double>>, Double)] = [
+                    ("left", \.left, across), ("right", \.right, across), ("top", \.top, 1), ("bottom", \.bottom, 1),
+                ]
+                for (name, edge, span) in edges {
+                    guard let value = animatable(rect[name], rect.param(name), toClip, Self.number),
+                          value.isAnimated || value.value != 0 else { continue }
+                    clip.crop[keyPath: edge] = value.mapped { min(max($0 / 100 / span, 0), 1) }
                 }
             case "adjust-crop" where isVideo:
                 let rects = adjustment.children.filter { $0.name.hasSuffix("-rect") }
@@ -906,6 +953,7 @@ struct FCPXMLImporter {
             if let frameDuration = time(format["frameDuration"]), frameDuration > .zero {
                 metadata.nominalFrameRate = 1 / frameDuration.seconds
             }
+            metadata.isHDR = !isImage && Self.isHDR(format)
         }
         if hasAudio && !isImage {
             metadata.audioChannelCount = asset["audioChannels"].flatMap(Int.init) ?? 2
@@ -913,6 +961,13 @@ struct FCPXMLImporter {
         }
         let name = asset["name"] ?? url?.lastPathComponent ?? "Media"
         return media.item(key: asset["id"] ?? name, reference: reference, name: name, kind: kind, metadata: metadata)
+    }
+
+    /// Whether a format's colours are Rec. 2020 with HLG or PQ, by the codes
+    /// its colour space starts with: primaries, transfer function, matrix.
+    static func isHDR(_ format: MarkupElement) -> Bool {
+        guard let codes = format["colorSpace"]?.prefix(while: { $0 != " " }).split(separator: "-"), codes.count == 3 else { return false }
+        return ["16", "18"].contains(codes[1])
     }
 
     /// "48000", or "48k" as sequences write it.

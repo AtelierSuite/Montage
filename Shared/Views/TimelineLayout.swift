@@ -18,8 +18,12 @@ struct TimelineLayout {
 
     var pointsPerSecond: Double
     var rows: [Row]
+    /// The height of the lane of captions, under the ruler, once there are
+    /// any.
+    var captionHeight: Double
 
     static let rulerHeight = 26.0
+    static let captionLaneHeight = 30.0
     static let trackHeight = 56.0
     /// The space above and below the clips in a lane.
     static let laneInset = 4.0
@@ -28,6 +32,7 @@ struct TimelineLayout {
     /// A project without tracks shows an empty video and audio lane.
     init(project: Project, pointsPerSecond: Double) {
         self.pointsPerSecond = pointsPerSecond
+        captionHeight = project.captions.isEmpty ? 0 : Self.captionLaneHeight
         let tracks = project.tracks
         if tracks.isEmpty {
             rows = [Row(id: "video", kind: .video), Row(id: "audio", kind: .audio)]
@@ -40,7 +45,10 @@ struct TimelineLayout {
         }
     }
 
-    var height: Double { Self.rulerHeight + Double(rows.count) * Self.trackHeight }
+    /// Where the tracks start, under the ruler and any captions.
+    var tracksTop: Double { Self.rulerHeight + captionHeight }
+
+    var height: Double { tracksTop + Double(rows.count) * Self.trackHeight }
 
     // MARK: - Time
 
@@ -57,7 +65,7 @@ struct TimelineLayout {
     /// The row under a height, which may be before the first (over the
     /// ruler) or after the last.
     func rowIndex(atY y: Double) -> Int {
-        Int(((y - Self.rulerHeight) / Self.trackHeight).rounded(.down))
+        Int(((y - tracksTop) / Self.trackHeight).rounded(.down))
     }
 
     func rowIndex(of trackID: Track.ID) -> Int? {
@@ -65,7 +73,7 @@ struct TimelineLayout {
     }
 
     func rowTop(_ index: Int) -> Double {
-        Self.rulerHeight + Double(index) * Self.trackHeight
+        tracksTop + Double(index) * Self.trackHeight
     }
 
     /// Where a clip is drawn in a row.
@@ -74,6 +82,12 @@ struct TimelineLayout {
             x: x(clip.timelineStart), y: rowTop(index) + Self.laneInset,
             width: max(2, clip.duration.seconds * pointsPerSecond), height: Self.trackHeight - Self.laneInset * 2
         )
+    }
+
+    /// Where a caption is drawn, in the lane under the ruler.
+    func rect(of caption: Caption) -> CGRect {
+        CGRect(x: x(caption.timelineRange.start), y: Self.rulerHeight + 3,
+               width: max(2, caption.timelineRange.duration.seconds * pointsPerSecond), height: captionHeight - 6)
     }
 
     /// Where a transition is drawn in a row: over the cut, across the time
@@ -87,6 +101,24 @@ struct TimelineLayout {
     }
 
     static let minimumTransitionWidth = 14.0
+
+    #if os(macOS)
+    static let fadeHandleSize = 8.0
+    #else
+    static let fadeHandleSize = 12.0
+    #endif
+
+    /// The middle of the handle that drags a clip's fade in or out: where
+    /// the fade ends, at the top of the clip, clear of its trim handle. Nil
+    /// if the clip is too short for one at each end.
+    func fadeHandle(of clip: Clip, edge: ClipEdge, inRow index: Int) -> CGPoint? {
+        let rect = rect(of: clip, inRow: index)
+        let margin = TimelineCanvas.handleWidth + Self.fadeHandleSize
+        guard rect.width >= margin * 2 + Self.fadeHandleSize else { return nil }
+        let fade = x(edge == .start ? clip.audioFadeIn : clip.audioFadeOut)
+        let distance = min(max(fade, margin), rect.width - margin)
+        return CGPoint(x: edge == .start ? rect.minX + distance : rect.maxX - distance, y: rect.minY + Self.fadeHandleSize / 2 + 2)
+    }
 
     // MARK: - Hit testing
 

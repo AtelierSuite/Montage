@@ -35,6 +35,9 @@ public enum ExportFormat: String, CaseIterable, Codable, Hashable, Sendable {
 
     /// Photos takes MP4, but not AVI.
     public var canSaveToPhotos: Bool { self == .mp4 }
+
+    /// Only an MP4 can carry captions as a track of their own.
+    public var captionChoices: [ExportCaptions] { self == .mp4 ? ExportCaptions.allCases : [.burnedIn, .none] }
 }
 
 /// How the video is compressed.
@@ -145,19 +148,35 @@ public enum ExportQuality: String, CaseIterable, Codable, Hashable, Sendable {
     }
 }
 
+/// What an export does with the project's captions.
+public enum ExportCaptions: String, CaseIterable, Codable, Hashable, Sendable {
+    /// Drawn into the picture.
+    case burnedIn
+    /// Written as a subtitle track the player can turn on and off.
+    case track
+    case none
+}
+
 /// Everything the user chooses about an export.
 public struct ExportSettings: Hashable, Codable, Sendable {
     public var format: ExportFormat {
-        didSet { if !format.videoCodecs.contains(codec) { codec = format.videoCodecs[0] } }
+        didSet {
+            if !format.videoCodecs.contains(codec) { codec = format.videoCodecs[0] }
+            if !format.captionChoices.contains(captions) { captions = .burnedIn }
+        }
     }
     public var codec: ExportVideoCodec
     public var resolution: ExportResolution
     public var frameRate: ExportFrameRate
     public var quality: ExportQuality
+    public var captions: ExportCaptions
+    /// Whether to keep an HDR project's range where the file can carry it.
+    public var keepsHDR: Bool
 
     public init(
         format: ExportFormat = .mp4, codec: ExportVideoCodec? = nil, resolution: ExportResolution = .project,
-        frameRate: ExportFrameRate = .project, quality: ExportQuality = .high
+        frameRate: ExportFrameRate = .project, quality: ExportQuality = .high,
+        captions: ExportCaptions = .burnedIn, keepsHDR: Bool = true
     ) {
         self.format = format
         let codec = codec ?? format.videoCodecs[0]
@@ -165,9 +184,32 @@ public struct ExportSettings: Hashable, Codable, Sendable {
         self.resolution = resolution
         self.frameRate = frameRate
         self.quality = quality
+        self.captions = format.captionChoices.contains(captions) ? captions : .burnedIn
+        self.keepsHDR = keepsHDR
     }
 
     // MARK: - Derived
+
+    /// Whether the file can carry HDR, which takes ten bits a channel.
+    public var canCarryHDR: Bool { codec == .hevc }
+
+    /// Whether an HDR project's export is HDR. Turning it on picks a codec
+    /// that can carry it.
+    public var isHDR: Bool {
+        get { keepsHDR && canCarryHDR }
+        set {
+            keepsHDR = newValue
+            if newValue, format.videoCodecs.contains(.hevc) { codec = .hevc }
+        }
+    }
+
+    /// These settings as the starting point for a project's export: HDR for
+    /// an HDR project, unless it was turned off last time.
+    public func starting(for project: ProjectSettings) -> ExportSettings {
+        var settings = self
+        if project.colorSpace.isHDR, keepsHDR { settings.isHDR = true }
+        return settings
+    }
 
     /// The audio is always stereo at 48 kHz.
     public static let audioSampleRate: Double = 48_000
