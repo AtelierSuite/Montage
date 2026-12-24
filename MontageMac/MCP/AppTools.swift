@@ -358,7 +358,9 @@ struct AppTools {
         // An HDR project starts from HEVC, unless another codec was asked for.
         if let codec { settings.codec = codec }
         if let quality = arguments["quality"].string.flatMap(ExportQuality.init(rawValue:)) { settings.quality = quality }
-        if let side = arguments["short_side"].int { settings.resolution = .shortSide(side) }
+        if let side = arguments["short_side"].int {
+            settings.resolution = try EditTool.exportResolution(shortSide: side, of: editor.project.settings)
+        }
         if let rate = arguments["frame_rate"].int { settings.frameRate = .fps(rate) }
 
         var range: CMTimeRange?

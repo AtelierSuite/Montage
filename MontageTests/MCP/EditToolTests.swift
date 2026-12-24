@@ -70,6 +70,14 @@ struct EditToolTests {
         #expect(spans(fixture.project) == [[0, 5]])
     }
 
+    @Test func refusesHugeExports() throws {
+        var settings = ProjectSettings()
+        settings.renderSize = CGSize(width: 8192, height: 16)
+        #expect(throws: ToolError.self) { try EditTool.exportResolution(shortSide: 4320, of: settings) }
+        settings.renderSize = CGSize(width: 1920, height: 1080)
+        #expect(try EditTool.exportResolution(shortSide: 4320, of: settings) == .shortSide(4320))
+    }
+
     @Test func refusesMoreThanTheMediaHas() {
         var fixture = TimelineFixture()
         let before = fixture.project

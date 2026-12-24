@@ -9,6 +9,18 @@ extension EditTool {
         "color_space": Schema.choice(ProjectColorSpace.allCases.map(\.rawValue), "rec709 for SDR, hlg for HDR"),
     ]
 
+    /// The size to export at for a shorter side this long. A long, thin frame could come to millions of pixels.
+    static func exportResolution(shortSide: Int, of project: ProjectSettings) throws -> ExportResolution {
+        let resolution = ExportResolution.shortSide(shortSide)
+        let size = resolution.size(for: project.renderSize)
+        guard max(size.width, size.height) <= 8192 else {
+            throw ToolError(
+                "A short_side of \(shortSide) makes the frame \(Int(size.width)) × \(Int(size.height)) pixels. The longer side can be 8192 at most."
+            )
+        }
+        return resolution
+    }
+
     static let libraryTools: [EditTool] = [
         EditTool(definition: ToolDefinition(
             "set_project_settings", "Change Project Settings", .edit,
