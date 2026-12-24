@@ -20,21 +20,18 @@ extension ProjectDocument {
         }
     }
 
-    /// Makes what the user left unfinished into undo steps of its own, apart from an agent's edit.
-    func endUserChanges() {
-        editor.endPendingChanges()
-        guard let baseline = editor.gestureBaseline else { return }
-        if baseline == editor.project { editor.endGesture() } else { asOneUndoStep { editor.endGesture() } }
+    /// Makes what the user left unfinished into an undo step of its own, apart from an agent's edit.
+    /// Throws without doing so while another of their steps is open.
+    func endUserChanges() throws {
+        try undoManager?.checkStepIsFinished()
+        let end = { [editor] in
+            editor.endPendingChanges()
+            editor.endGesture()
+        }
+        if let baseline = editor.gestureBaseline, baseline != editor.project { try asOneUndoStep(end) } else { end() }
     }
 
-    /// Undo steps end with the event that made them, and a call comes with none: left open, a step would swallow the next change.
-    func asOneUndoStep(_ change: () -> Void) {
-        guard let manager = undoManager else { return change() }
-        while manager.groupingLevel > 0 { manager.endUndoGrouping() }
-        manager.groupsByEvent = false
-        manager.beginUndoGrouping()
-        change()
-        manager.endUndoGrouping()
-        manager.groupsByEvent = true
+    func asOneUndoStep(_ change: () -> Void) throws {
+        if let undoManager { try undoManager.asOwnStep(change) } else { change() }
     }
 }

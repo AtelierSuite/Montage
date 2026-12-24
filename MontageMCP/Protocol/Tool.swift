@@ -45,4 +45,8 @@ struct ToolError: LocalizedError, Equatable {
     init(_ message: String) { self.message = message }
 
     var errorDescription: String? { message }
+
+    static func readOnly(in app: String) -> ToolError {
+        ToolError("The server is read-only. The user can change that in \(app) > Settings > MCP.")
+    }
 }

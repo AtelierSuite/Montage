@@ -9,7 +9,7 @@ struct MCPService: Sendable {
     private let transport: StatelessHTTPServerTransport
 
     init(
-        name: String, version: String, instructions: String, port: UInt16, tools: [Tool],
+        name: String, version: String, instructions: String, port: UInt16, tools: [Tool], patience: Duration = .seconds(2),
         token: @escaping @Sendable () async -> String, isReadOnly: @escaping @Sendable () async -> Bool
     ) async throws {
         server = Server(
@@ -28,10 +28,11 @@ struct MCPService: Sendable {
                 do {
                     let arguments = JSON.object(arguments.mapValues(JSON.init))
                     try Schema.check(arguments, against: tool.definition.input)
-                    if tool.definition.access != .read, await isReadOnly() {
-                        throw ToolError("The server is read-only. The user can change that in \(name) > Settings > MCP.")
+                    let content = try await StepUnfinished.retrying(for: patience) {
+                        if tool.definition.access != .read, await isReadOnly() { throw ToolError.readOnly(in: name) }
+                        return try await tool.run(arguments)
                     }
-                    return CallTool.Result(content: try await tool.run(arguments).map(\.block))
+                    return CallTool.Result(content: content.map(\.block))
                 } catch {
                     return CallTool.Result(content: [.text(error.localizedDescription)], isError: true)
                 }

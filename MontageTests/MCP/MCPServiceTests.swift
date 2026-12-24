@@ -137,6 +137,56 @@ struct MCPServiceTests {
         #expect(edit["isError"] == true)
     }
 
+    @MainActor
+    private final class Busy {
+        var isReadOnly = false
+        var tries = 0
+        var whileBusy: () -> Void = {}
+
+        /// Finds the user's undo step open the first few times.
+        func edit(after busyTries: Int) throws -> [ToolContent] {
+            tries += 1
+            guard tries > busyTries else {
+                whileBusy()
+                throw StepUnfinished()
+            }
+            return [.text("Done")]
+        }
+    }
+
+    private func edit(_ busy: Busy, after busyTries: Int, patience: Duration = .seconds(30)) async throws -> JSON {
+        let service = try await MCPService(
+            name: "Montage", version: "1", instructions: "", port: 48129,
+            tools: [Tool(definition: ToolDefinition("edit", "Edit", .edit, "Edits")) { _ in try await busy.edit(after: busyTries) }],
+            patience: patience, token: { "secret" }, isReadOnly: { await busy.isReadOnly }
+        )
+        let response = await service.respond(to: legacy("tools/call", ["name": "edit"]))
+        await service.stop()
+        guard case .data(let body) = response.body else { return .null }
+        return try JSON(data: body)["result"]
+    }
+
+    @MainActor @Test(.timeLimit(.minutes(1))) func startsOverOnceTheUsersStepIsFinished() async throws {
+        let busy = Busy()
+        #expect(try await edit(busy, after: 2) == ["content": [["type": "text", "text": "Done"]]])
+        #expect(busy.tries == 3)
+
+        let turnedReadOnly = Busy()
+        turnedReadOnly.whileBusy = { [unowned turnedReadOnly] in turnedReadOnly.isReadOnly = true }
+        #expect(try await edit(turnedReadOnly, after: 1)["isError"] == true)
+        #expect(turnedReadOnly.tries == 1)
+    }
+
+    @MainActor @Test(.timeLimit(.minutes(1))) func givesUpOnAStepThatStaysOpen() async throws {
+        #expect(try await edit(Busy(), after: .max, patience: .milliseconds(30))["isError"] == true)
+
+        let cancelled = Busy()
+        let call = Task { try await StepUnfinished.retrying(for: .seconds(30)) { try cancelled.edit(after: 1) } }
+        cancelled.whileBusy = { call.cancel() }
+        await #expect(throws: CancellationError.self) { try await call.value }
+        #expect(cancelled.tries == 1)
+    }
+
     @Test(.timeLimit(.minutes(1))) func aSlowToolHoldsUpNoOther() async throws {
         let (gate, open) = AsyncStream.makeStream(of: Void.self)
         let service = try await MCPService(

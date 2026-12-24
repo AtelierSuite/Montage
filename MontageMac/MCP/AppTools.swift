@@ -18,11 +18,15 @@ struct AppTools {
         (projectTools + viewTools + EditTool.all.map(tool(for:)) + exportTools).map { tool in
             guard tool.definition.access != .read else { return tool }
             return Tool(definition: tool.definition) { arguments in
-                guard await NSApp.modalWindow == nil else {
-                    throw ToolError("Montage has a dialog open. Ask the user to close it, then try again.")
-                }
+                try await Self.checkNoDialog()
                 return try await tool.run(arguments)
             }
+        }
+    }
+
+    private static func checkNoDialog() throws {
+        guard NSApp.modalWindow == nil else {
+            throw ToolError("Montage has a dialog open. Ask the user to close it, then try again.")
         }
     }
 
@@ -39,7 +43,7 @@ struct AppTools {
             var project = editor.project
             let result = try edit.apply(arguments, &project)
             if project != editor.project {
-                document.asOneUndoStep {
+                try document.asOneUndoStep {
                     editor.perform(String(localized: String.LocalizationValue(edit.actionName))) { $0 = project }
                 }
             }
@@ -72,7 +76,7 @@ struct AppTools {
     private static func editableDocument(_ arguments: JSON) throws -> ProjectDocument {
         let document = try document(arguments)
         try document.checkFreeToEdit()
-        document.endUserChanges()
+        try document.endUserChanges()
         return document
     }
 
@@ -197,15 +201,18 @@ struct AppTools {
                 }
                 do {
                     // The files may have taken a while, and the user carried on, or the agent gone, meanwhile.
-                    try Task.checkCancellation()
-                    guard Self.documents.contains(document) else { throw ToolError("The project has been closed.") }
-                    try document.checkFreeToEdit()
+                    try await StepUnfinished.retrying {
+                        guard !MCPServerManager.shared.isReadOnly else { throw ToolError.readOnly(in: "Montage") }
+                        guard Self.documents.contains(document) else { throw ToolError("The project has been closed.") }
+                        try Self.checkNoDialog()
+                        try document.checkFreeToEdit()
+                        try document.endUserChanges()
+                        try document.asOneUndoStep { document.editor.addMedia(items) }
+                    }
                 } catch {
                     document.importer.discard(items)
                     throw error
                 }
-                document.endUserChanges()
-                document.asOneUndoStep { document.editor.addMedia(items) }
                 var result: JSON = ["media": .array(items.map { document.editor.project.summary(of: $0) })]
                 if !failures.isEmpty {
                     result = result.merging(["failed": .array(failures.map { ["name": .string($0.name), "reason": .string($0.message)] })])
@@ -249,15 +256,7 @@ struct AppTools {
             throw ToolError(back ? "There's nothing to undo." : "There's nothing to redo.")
         }
         let name = back ? manager.undoActionName : manager.redoActionName
-        if back {
-            // Undo ends the step an event left open, but not one within it.
-            while manager.groupingLevel > 1 { manager.endUndoGrouping() }
-            manager.undo()
-        } else {
-            manager.redo()
-            // Only now: closed before it, a step left open would clear what there is to redo.
-            while manager.groupingLevel > 0 { manager.endUndoGrouping() }
-        }
+        try manager.step(back: back)
         return [back ? "undone" : "redone": .string(name), "duration": JSON(seconds: document.editor.project.duration.seconds)]
     }
 
