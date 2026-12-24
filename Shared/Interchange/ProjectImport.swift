@@ -27,7 +27,7 @@ final class ProjectImport {
     @ObservationIgnored var onFinish: () -> Void = {}
     /// Asks the user for access to a folder the project's media could be in
     /// that the app can't read, as when it's beside the file in a sandbox.
-    @ObservationIgnored var requestFolderAccess: (@MainActor @Sendable (URL) async -> URL?)?
+    @ObservationIgnored var requestFolderAccess: (@MainActor @Sendable (URL) async -> [URL])?
 
     @ObservationIgnored private weak var editor: ProjectEditor?
     @ObservationIgnored private let store: () -> PackageMediaStore

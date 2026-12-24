@@ -22387,6 +22387,64 @@
           }
         }
       }
+    },
+    "ProjectImport.FolderAccess.MessageWithFiles" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To look for the media this project uses, choose the folder “%@”, or the folder the media is in. If a cloud storage app doesn’t let you open its folder, choose the media files instead."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプロジェクトが使うメディアを探すには、フォルダ「%@」またはメディアがあるフォルダを選択してください。クラウドストレージアプリのフォルダを開けない場合は、代わりにメディアファイルを選択してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要查找此项目使用的媒体，请选择文件夹“%@”或媒体所在的文件夹。如果云存储 App 不允许打开其文件夹，请改为选择媒体文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "若要尋找此專案使用的媒體，請選擇資料夾「%@」或媒體所在的資料夾。如果雲端儲存 App 不允許打開其資料夾，請改為選擇媒體檔案。"
+          }
+        }
+      }
+    },
+    "Relink.FolderUnavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some cloud storage apps don’t let their folders be opened here. If Open is dimmed, use Choose Files and select the media instead."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クラウドストレージアプリによっては、フォルダをここで開けないことがあります。「開く」を選択できない場合は、「ファイルを選択」でメディアを選択してください。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "某些云存储 App 不允许在此打开其文件夹。如果“打开”显示为灰色，请使用“选取文件”来选择媒体。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "某些雲端儲存 App 不允許在此打開其資料夾。如果「打開」顯示為灰色，請使用「選擇檔案」來選擇媒體。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

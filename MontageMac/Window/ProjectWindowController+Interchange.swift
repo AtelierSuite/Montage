@@ -46,7 +46,7 @@ extension ProjectWindowController {
             self?.showImportOutcome()
         }
         projectImport.requestFolderAccess = { [weak self, weak progress] folder in
-            await self?.requestAccess(to: folder, over: progress?.view.window)
+            await [self?.requestAccess(to: folder, over: progress?.view.window)].compactMap { $0 }
         }
         contentViewController?.presentAsSheet(progress)
         projectImport.start(url)

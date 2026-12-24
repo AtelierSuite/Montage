@@ -111,8 +111,10 @@ public enum ProjectInterchange {
     /// Where the app may read only what the user chose, as in a sandbox,
     /// `requestAccess` is asked once, before looking, for a folder that could
     /// hold media but can't be read: the folder the project was in, or the
-    /// one holding the folders its media was named in. The folder the user
-    /// chooses in its place is read, and searched by name too.
+    /// one holding the folders its media was named in. A folder the user
+    /// chooses in its place is read, and searched by name too; or they can
+    /// choose the files themselves, as not every app that files are kept in
+    /// lets its folders be chosen.
     ///
     /// Clips placed by their picture's shape are placed once it's probed,
     /// and clips timed by their media's timecode are timed from its start.
@@ -124,12 +126,19 @@ public enum ProjectInterchange {
         var imported = imported
         var taken = takenPaths
         var searchFolders = searchFolders
-        var granted: URL?
-        defer { granted?.stopAccessingSecurityScopedResource() }
-        if let requestAccess, let folder = folderNeedingAccess(for: imported, searchFolders: searchFolders, staged: staged),
-           let chosen = await requestAccess(folder) {
-            if chosen.startAccessingSecurityScopedResource() { granted = chosen }
-            if !searchFolders.contains(chosen) { searchFolders.append(chosen) }
+        var chosenFiles: [URL] = []
+        var granted: [URL] = []
+        defer { for url in granted { url.stopAccessingSecurityScopedResource() } }
+        if let requestAccess, let folder = folderNeedingAccess(for: imported, searchFolders: searchFolders, staged: staged) {
+            for chosen in await requestAccess(folder) {
+                if chosen.startAccessingSecurityScopedResource() { granted.append(chosen) }
+                let isFolder = (try? chosen.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? chosen.hasDirectoryPath
+                if !isFolder {
+                    chosenFiles.append(chosen)
+                } else if !searchFolders.contains(chosen) {
+                    searchFolders.append(chosen)
+                }
+            }
         }
         for index in imported.project.media.indices {
             let item = imported.project.media[index]
@@ -138,6 +147,13 @@ public enum ProjectInterchange {
 
             var found = false
             if let path = staged[item.id] {
+                found = await adopt(path, forItemAt: index, in: &imported, store: store)
+                if found { taken.insert(path) }
+            }
+            // Not checked for being there first: one in cloud storage may not
+            // be until it's downloaded.
+            for candidate in MediaRelinker.candidates(for: item, among: chosenFiles) where !found {
+                guard let path = try? stageCoordinated(candidate, store: store, takenPaths: taken) else { continue }
                 found = await adopt(path, forItemAt: index, in: &imported, store: store)
                 if found { taken.insert(path) }
             }
@@ -170,8 +186,8 @@ public enum ProjectInterchange {
     }
 
     /// Asks the user for a folder the app can't read yet, offering `folder`,
-    /// and returns the folder they chose, or nil if they chose none.
-    public typealias FolderAccessRequest = @Sendable (_ folder: URL) async -> URL?
+    /// and returns the folder they chose, or media files, or nothing.
+    public typealias FolderAccessRequest = @Sendable (_ folder: URL) async -> [URL]
 
     /// Where an item's file could be: where the project said it was, then by
     /// name in each folder searched, and in a "Media" folder inside it.
