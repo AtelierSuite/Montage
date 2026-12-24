@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 
 struct MCPServiceTests {
@@ -170,15 +171,7 @@ struct MCPServiceTests {
         let service = service()
         let server = try HTTPServer(port: UInt16.random(in: 49_152...65_000)) { await service.respond(to: $0) }
         defer { server.stop() }
-        try await withCheckedThrowingContinuation { (ready: CheckedContinuation<Void, Error>) in
-            server.start { state in
-                switch state {
-                case .ready: ready.resume()
-                case .failed(let error): ready.resume(throwing: error)
-                default: break
-                }
-            }
-        }
+        try await start(server)
         let port = try #require(server.port)
         var request = URLRequest(url: try #require(URL(string: "http://127.0.0.1:\(port)/mcp")))
         request.httpMethod = "POST"
@@ -189,5 +182,29 @@ struct MCPServiceTests {
         #expect((response as? HTTPURLResponse)?.statusCode == 200)
         let text = try JSON(data: data)["result"]["content"].array?.first?["text"].string ?? ""
         #expect(try JSON(data: Data(text.utf8))["say"].string == long)
+    }
+
+    @Test func onlyOneServerCanHaveAPort() async throws {
+        let port = UInt16.random(in: 49_152...65_000)
+        let first = try HTTPServer(port: port) { _ in HTTPResponse(status: 404) }
+        defer { first.stop() }
+        try await start(first)
+        await #expect(throws: (any Error).self) {
+            let second = try HTTPServer(port: port) { _ in HTTPResponse(status: 404) }
+            defer { second.stop() }
+            try await start(second)
+        }
+    }
+
+    private func start(_ server: HTTPServer) async throws {
+        let (states, continuation) = AsyncStream.makeStream(of: NWListener.State.self)
+        server.start { continuation.yield($0) }
+        for await state in states {
+            switch state {
+            case .ready: return
+            case .failed(let error), .waiting(let error): throw error
+            default: break
+            }
+        }
     }
 }
