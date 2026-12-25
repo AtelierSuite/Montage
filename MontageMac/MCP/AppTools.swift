@@ -28,6 +28,7 @@ struct AppTools {
         guard NSApp.modalWindow == nil else {
             throw ToolError("Montage has a dialog open. Ask the user to close it, then try again.")
         }
+        guard (NSApp as? Application)?.isQuitting != true else { throw ToolError("Montage is quitting.") }
     }
 
     private func tool(

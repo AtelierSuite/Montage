@@ -1,6 +1,4 @@
 import AppKit
-import MontageFormats
-import UniformTypeIdentifiers
 
 /// The Mac app: an AppKit document app, one window per project.
 @main
@@ -10,16 +8,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let shared = AppDelegate()
 
     static func main() {
-        let application = NSApplication.shared
+        let application = Application.shared
+        // The first one made is the shared one, and AppKit makes its own as the app launches.
+        _ = DocumentController()
         application.delegate = shared
         application.mainMenu = MainMenu.make()
         application.run()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Ahead of the first window: the document controller has to exist
-        // before anything asks for `NSDocumentController.shared`.
-        _ = DocumentController.shared
         _ = TypingMonitor.shared
         MCPServerManager.shared.startIfEnabled()
         #if DEBUG
@@ -34,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard isPlainLaunch else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self, NSApp.orderedDocuments.isEmpty else { return }
-            DocumentController.shared.openDocument(self)
+            NSDocumentController.shared.openDocument(self)
         }
     }
 
@@ -54,9 +51,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Exports carry on with their windows closed, so quitting asks first,
     /// then waits for them to stop and clean up.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        for case let document as ProjectDocument in NSDocumentController.shared.documents {
-            document.editor.endPendingChanges()
-        }
         let queue = ExportCenter.queue
         guard queue.hasActiveJobs else { return .terminateNow }
         let alert = NSAlert()
@@ -72,9 +66,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return .terminateLater
     }
-}
-
-/// The app's document controller, made first so it is the shared one.
-final class DocumentController: NSDocumentController {
-    override var defaultType: String? { UTType.montageProject.identifier }
 }

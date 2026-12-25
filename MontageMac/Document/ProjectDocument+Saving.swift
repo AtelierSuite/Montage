@@ -24,9 +24,17 @@ extension ProjectDocument {
         do { try asOneUndoStep(end) } catch { end() }
     }
 
-    /// The undo step made during an event ends just after it.
+    /// The undo step made during an event ends just after it, but not while quitting, when AppKit would undo it to close
+    /// the project. The undo manager still has one to end after the event, so an empty one takes its place.
     private func whenStepEnds(_ work: @escaping @MainActor () -> Void) {
-        guard undoManager?.groupingLevel ?? 0 > 0 else { return work() }
+        guard let undoManager, undoManager.groupingLevel > 0 else { return work() }
+        if (NSApp as? Application)?.isQuitting == true {
+            if undoManager.groupingLevel == 1 {
+                undoManager.endUndoGrouping()
+                undoManager.beginUndoGrouping()
+            }
+            return work()
+        }
         RunLoop.main.perform { [self] in MainActor.assumeIsolated { whenStepEnds(work) } }
     }
 
@@ -66,6 +74,15 @@ extension ProjectDocument {
         whenIdle { [self] in
             if isChangeUnmarked { updateChangeCount(.changeDone) }
             work()
+        }
+    }
+
+    /// Does the same without returning before it's done, unless a sheet has to be answered first.
+    func endChangesBeforeQuitting() {
+        var isDone = false
+        endChanges { isDone = true }
+        while !isDone, windowForSheet?.attachedSheet == nil {
+            RunLoop.main.run(mode: .modalPanel, before: Date(timeIntervalSinceNow: 0.02))
         }
     }
 

@@ -48,7 +48,7 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Videos you export are saved to your photo library.</string>
 	<key>NSPrincipalClass</key>
-	<string>NSApplication</string>
+	<string>$(PRODUCT_MODULE_NAME).Application</string>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>
