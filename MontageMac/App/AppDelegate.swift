@@ -1,4 +1,5 @@
 import AppKit
+import MontageFormats
 
 /// The Mac app: an AppKit document app, one window per project.
 @main
@@ -65,5 +66,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        PackageMediaStore.discardAllStaged()
     }
 }

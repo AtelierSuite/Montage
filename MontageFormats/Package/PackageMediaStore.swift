@@ -33,8 +33,16 @@ public final class PackageMediaStore: Sendable {
 
     public init(packageURL: URL? = nil) {
         state = Mutex(State(packageURL: packageURL))
-        stagingDirectory = URL.temporaryDirectory
-            .appending(path: "Montage Media \(UUID().uuidString)", directoryHint: .isDirectory)
+        stagingDirectory = Self.stagingRoot.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    }
+
+    /// Holds the staging folders of every store made since the app launched.
+    static let stagingRoot = URL.temporaryDirectory
+        .appending(path: "Montage Media \(UUID().uuidString)", directoryHint: .isDirectory)
+
+    /// Deletes every store's staged files as the app quits, when the stores themselves don't go away.
+    public static func discardAllStaged() {
+        try? FileManager.default.removeItem(at: stagingRoot)
     }
 
     deinit {
