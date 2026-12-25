@@ -164,7 +164,7 @@ struct AppTools {
                     guard arguments["path"].isNull else {
                         throw ToolError("The project is already saved, at \(url.path(percentEncoded: false)). Leave out path to save it there.")
                     }
-                    try await document.save(to: url, ofType: document.fileType ?? UTType.montageProject.identifier, for: .saveOperation)
+                    try await document.saveWhenIdle(to: url, ofType: document.fileType ?? UTType.montageProject.identifier, for: .saveOperation)
                 } else {
                     guard let path = arguments["path"].string else {
                         throw ToolError("The project hasn't been saved before, so it needs a path in an allowed folder.")
@@ -297,7 +297,7 @@ struct AppTools {
 
     private static func save(_ document: ProjectDocument, to location: MCPFolders.Location) async throws {
         try await saves.reserving(location.url.path(percentEncoded: false)) {
-            try await document.save(to: location.url, ofType: UTType.montageProject.identifier, for: .saveAsOperation)
+            try await document.saveWhenIdle(to: location.url, ofType: UTType.montageProject.identifier, for: .saveAsOperation)
         }
         document.folderAccess = location.access
     }

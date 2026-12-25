@@ -100,8 +100,11 @@ extension ProjectEditor {
     /// Makes what's been typed in the inspector one undo step, leaving any
     /// other gesture under way, such as a drag, to go on.
     func endTypingWords() {
-        if gestureActionName == Self.editTextActionName { endGesture() }
+        if isTypingWords { endGesture() }
     }
+
+    /// Whether what's been typed, in the preview or the inspector, is the gesture under way, not yet an undo step.
+    var isTypingWords: Bool { gestureActionName == Self.editTextActionName }
 
     /// Stops typing in the preview, keeping what was typed as one undo step.
     /// Given a clip, only if it's that clip's words being typed.
@@ -116,7 +119,7 @@ extension ProjectEditor {
     /// Whether what's been typed in the preview is the gesture under way,
     /// not yet an undo step.
     private var isTypingGestureOpen: Bool {
-        timeline.editedTextClipID != nil && gestureActionName == Self.editTextActionName
+        timeline.editedTextClipID != nil && isTypingWords
     }
 
     /// Makes what's been typed so far an undo step, so another change can

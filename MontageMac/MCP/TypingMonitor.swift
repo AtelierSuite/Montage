@@ -21,7 +21,13 @@ final class TypingMonitor {
 
     /// Whether text is being typed in a window, or in a popover of its own, and hasn't been left yet. Typing in `ignored` doesn't count.
     func isTyping(in window: NSWindow, besides ignored: NSView?) -> Bool {
-        editors.allObjects.contains { editor in
+        !editors(in: window, besides: ignored).isEmpty
+    }
+
+    func editors(in window: NSWindow, besides ignored: NSView?) -> Set<NSText> {
+        // Text still being composed isn't reported as begun.
+        let composing = ([window] + (window.childWindows ?? [])).compactMap { $0.firstResponder as? NSTextView }.filter { $0.hasMarkedText() }
+        return Set(editors.allObjects + composing).filter { editor in
             guard let own = editor.window, own.firstResponder === editor else { return false }
             if let ignored, editor.isDescendant(of: ignored) { return false }
             return sequence(first: own, next: \.parent).contains { $0 === window }

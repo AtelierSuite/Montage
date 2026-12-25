@@ -25,6 +25,9 @@ final class ProjectDocument: NSDocument {
         }
     }
 
+    /// Whether the project has changed since the document was last marked as edited or saved.
+    var isChangeUnmarked = false
+
     override init() {
         let cache = PackageCache()
         self.cache = cache
@@ -33,6 +36,7 @@ final class ProjectDocument: NSDocument {
         hasUndoManager = true
         editor.undoManager = undoManager
         editor.takeRefreshedBookmarks = { [media] in media.bookmarks.takeRefreshedBookmarks() }
+        editor.onChange = { [weak self] _ in self?.isChangeUnmarked = true }
         // Changes that aren't undo steps still need saving.
         editor.onAmend = { [weak self] in self?.updateChangeCount(.changeDone) }
         editor.mediaResolver = media.resolver
@@ -56,15 +60,6 @@ final class ProjectDocument: NSDocument {
 
     override func makeWindowControllers() {
         addWindowController(ProjectWindowController(editor: editor, importer: importer))
-    }
-
-    // A change still held marks the document edited before it's asked
-    // whether it can close.
-    override func canClose(
-        withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?, contextInfo: UnsafeMutableRawPointer?
-    ) {
-        editor.endPendingChanges()
-        super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
     }
 
     override func close() {
