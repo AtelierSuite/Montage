@@ -63,14 +63,12 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// The project's name: what exports are named after, and what an import
-    /// report is titled without a better one. Taken from the file's name
-    /// rather than the document's display name, which has the extension
-    /// when Finder shows every extension.
+    /// The project's name, for exports and import reports.
     var documentTitle: String {
-        guard let document = document as? NSDocument else { return String(localized: "Export.Untitled") }
-        return document.fileURL?.deletingPathExtension().lastPathComponent ?? document.displayName
+        (document as? ProjectDocument)?.name ?? String(localized: "Export.Untitled")
     }
+
+    var libraryView: NSView? { splitViewController.splitViewItems.first?.viewController.view }
 
     /// A SwiftUI view as a pane of the window, sized by the split view
     /// rather than sizing the window to itself.
@@ -155,14 +153,14 @@ final class ProjectWindowController: NSWindowController, NSWindowDelegate, NSToo
 
     /// File > Export, and the toolbar's Export button.
     @objc func exportMovie(_ sender: Any?) {
-        guard let window, editor.canExport else { return }
-        ExportSavePanel.begin(for: window, editor: editor, title: documentTitle)
+        guard let window, let document = document as? ProjectDocument, editor.canExport else { return }
+        ExportSavePanel.begin(for: window, document: document, title: documentTitle)
     }
 
     /// File > Export to Photos.
     @objc func exportToPhotos(_ sender: Any?) {
-        guard let window, editor.canExport else { return }
-        ExportSavePanel.beginForPhotos(for: window, editor: editor, title: documentTitle)
+        guard let window, let document = document as? ProjectDocument, editor.canExport else { return }
+        ExportSavePanel.beginForPhotos(for: window, document: document, title: documentTitle)
     }
 
     // MARK: - Settings

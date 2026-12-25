@@ -96,6 +96,35 @@ final class MediaImporter {
         return items
     }
 
+    /// Stages files for whoever's waiting for them, without adding them to
+    /// the library, and returns rather than lists those that can't be read.
+    /// Cancelled, it throws, and keeps none of them.
+    func prepareFiles(_ files: [URL]) async throws -> (items: [MediaItem], failures: [Failure]) {
+        var items: [MediaItem] = []
+        var failures: [Failure] = []
+        for url in files where !Task.isCancelled {
+            let taken = (editor?.project.packageMediaPaths ?? []).union(items.compactMap {
+                if case .package(let path) = $0.location { path } else { nil }
+            })
+            do {
+                let source = Self.referencesFilesInPlace ? Source.reference(url) : .file(url)
+                items.append(try await Self.prepare(source, store: store, takenPaths: taken))
+            } catch {
+                failures.append(Failure(name: url.lastPathComponent, message: Self.message(for: error)))
+            }
+        }
+        if Task.isCancelled {
+            discard(items)
+            throw CancellationError()
+        }
+        return (items, failures)
+    }
+
+    /// Throws away the staged files of items that won't be added after all.
+    func discard(_ items: [MediaItem]) {
+        for case .package(let path) in items.map(\.location) { store.discardStaged(path) }
+    }
+
     /// Imports files the user chose: copied into the project, or left where
     /// they are if that's what's preferred. Stills among them are put on the
     /// timeline at `placingAt`, if it's given.

@@ -14,7 +14,8 @@
 - `Shared/`: code and resources compiled into both apps, such as the editor's SwiftUI views, the app icon and strings.
 - `MontageEngine/`: framework for the project model and the rendering engine (composition, playback, effects, export).
 - `MontageFormats/`: framework for file support: reading and writing project packages, and interchange formats.
-- `MontageTests/`: unit tests for both frameworks.
+- `MontageMCP/`: the Mac app's MCP server, which lets AI agents edit open projects: a loopback HTTP listener in front of the MCP Swift SDK, and the tools that edit a `Project`. Compiled into the Mac app and the tests. Tools that need the app itself are in `MontageMac/MCP/`.
+- `MontageTests/`: unit tests for both frameworks and `MontageMCP/`.
 
 ## Building
 
@@ -30,3 +31,7 @@ xcodebuild -project Montage.xcodeproj -scheme 'Montage for Mac' -destination 'pl
 ```sh
 xcodebuild -project Montage.xcodeproj -scheme 'Montage for Mac' -destination 'platform=macOS,arch=arm64' test
 ```
+
+## Dependencies
+
+The Mac app links the [MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk); the iOS app has no packages. Every package the Mac app ships is listed in Settings > Attributions, with its licence in `MontageMac/Settings/Licenses/`.

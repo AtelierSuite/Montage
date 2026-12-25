@@ -12,7 +12,8 @@ enum ExportSavePanel {
     /// The options last used, as the next export's starting point.
     private static var lastSettings = ExportSettings()
 
-    static func begin(for window: NSWindow, editor: ProjectEditor, title: String) {
+    static func begin(for window: NSWindow, document: ProjectDocument, title: String) {
+        let editor = document.editor
         let model = Model(settings: lastSettings.starting(for: editor.project.settings))
         let formats = ExportFormat.allCases.filter { ExportCenter.queue.exporter.supports($0) }
         if !formats.contains(model.settings.format) { model.settings.format = .mp4 }
@@ -38,21 +39,21 @@ enum ExportSavePanel {
         panel.accessoryView = accessory
 
         let markedRange = editor.markedRange
-        panel.beginSheetModal(for: window) { [editor] response in
+        panel.beginSheetModal(for: window) { [document] response in
             guard response == .OK, let destination = panel.url else { return }
             MainActor.assumeIsolated {
                 let name = destination.deletingPathExtension().lastPathComponent
-                start(model, title: name, markedRange: markedRange, editor: editor, window: window, delivery: .deliver { file in
-                    try await moveFile(at: file, to: destination)
-                })
+                start(model, title: name, markedRange: markedRange, document: document, access: document.folderAccess, window: window,
+                      delivery: .deliver { file in try await moveFile(at: file, to: destination) })
             }
         }
     }
 
     /// Asks for the options in a sheet, then for access to the photo
     /// library, while the user is here to answer.
-    static func beginForPhotos(for window: NSWindow, editor: ProjectEditor, title: String) {
+    static func beginForPhotos(for window: NSWindow, document: ProjectDocument, title: String) {
         guard window.attachedSheet == nil else { return }
+        let editor = document.editor
         let model = Model(settings: lastSettings.starting(for: editor.project.settings))
         let formats = ExportFormat.allCases.filter { $0.canSaveToPhotos && ExportCenter.queue.exporter.supports($0) }
         if !formats.contains(model.settings.format) { model.settings.format = .mp4 }
@@ -66,6 +67,8 @@ enum ExportSavePanel {
             guard let window, let sheet else { return }
             window.endSheet(sheet)
             guard isExporting else { return }
+            // The project may close while the user is asked.
+            let access = document.folderAccess
             Task {
                 guard await PhotoLibrary.requestAccess() else {
                     let alert = NSAlert()
@@ -74,7 +77,7 @@ enum ExportSavePanel {
                     _ = await alert.beginSheetModal(for: window)
                     return
                 }
-                start(model, title: title, markedRange: markedRange, editor: editor, window: window,
+                start(model, title: title, markedRange: markedRange, document: document, access: access, window: window,
                       delivery: .deliver { try await PhotoLibrary.saveVideo(at: $0) })
             }
         })
@@ -82,8 +85,11 @@ enum ExportSavePanel {
     }
 
     private static func start(
-        _ model: Model, title: String, markedRange: CMTimeRange?, editor: ProjectEditor, window: NSWindow, delivery: ExportJob.Delivery
+        _ model: Model, title: String, markedRange: CMTimeRange?, document: ProjectDocument, access: MCPFolders.Access?,
+        window: NSWindow, delivery: ExportJob.Delivery
     ) {
+        let editor = document.editor
+        let hold = ExportHolds.shared.begin(document, access: access)
         let range = model.rangeOnly ? markedRange : nil
         let makeSource = editor.makeRenderSource(range: range)
         lastSettings = model.settings
@@ -91,8 +97,9 @@ enum ExportSavePanel {
         Task {
             // Asked before it starts, so nothing's silently missing.
             if let omission = await editor.exportOmissionMessage(range: range),
-               await !confirmLeavingOut(omission, in: window) { return }
-            ExportCenter.queue.enqueue(title: title, settings: settings, delivery: delivery, makeSource: makeSource)
+               await !confirmLeavingOut(omission, in: window) { return ExportHolds.shared.end(hold) }
+            let job = ExportCenter.queue.enqueue(title: title, settings: settings, delivery: delivery, makeSource: makeSource)
+            ExportHolds.shared.tie(hold, to: job)
             ExportsWindowController.shared.showWindow(nil)
         }
     }

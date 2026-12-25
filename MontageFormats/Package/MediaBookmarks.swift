@@ -51,6 +51,11 @@ public final class MediaBookmarks: Sendable {
         try url.bookmarkData(options: creationOptions, includingResourceValuesForKeys: nil, relativeTo: nil)
     }
 
+    /// Where the bookmark's file was when the bookmark was made, there or not.
+    static func originalURL(of bookmark: Data) -> URL? {
+        URL.resourceValues(forKeys: [.pathKey], fromBookmarkData: bookmark)?.path.map { URL(filePath: $0) }
+    }
+
     /// The bookmark's file, with access to it, or nil if it can't be found.
     public func url(for bookmark: Data) -> URL? {
         if let resolved = state.withLock({ $0.resolved[bookmark] }) {
@@ -105,6 +110,15 @@ public final class MediaBookmarks: Sendable {
 }
 
 extension Project {
+    /// The media's files. One a bookmark no longer finds is where it was, as something may be there again.
+    public func mediaFiles(resolver: MediaResolver) -> [URL] {
+        media.compactMap { item in
+            if let url = resolver.url(for: item) { return url }
+            guard case .bookmark(let data) = item.location else { return nil }
+            return MediaBookmarks.originalURL(of: data)
+        }
+    }
+
     /// Puts fresh bookmarks in place of stale ones. Returns whether any
     /// media's changed.
     @discardableResult

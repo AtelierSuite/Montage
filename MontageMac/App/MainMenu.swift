@@ -30,6 +30,8 @@ enum MainMenu {
         menu.addItem(item(String(format: String(localized: "Mac.Menu.About"), name),
                           #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
         menu.addItem(.separator())
+        menu.addItem(item(String(localized: "Mac.Menu.Settings"), #selector(AppDelegate.showSettings(_:)), ","))
+        menu.addItem(.separator())
         let services = NSMenu(title: String(localized: "Mac.Menu.Services"))
         NSApp.servicesMenu = services
         menu.addItem(submenu(services))

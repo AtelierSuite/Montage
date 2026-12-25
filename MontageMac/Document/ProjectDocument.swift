@@ -6,6 +6,8 @@ import Synchronization
 /// A project open on the Mac: the project package it was read from.
 @MainActor
 final class ProjectDocument: NSDocument {
+    /// Tells the project apart from the others open, for as long as it is.
+    let id = UUID()
     /// The project as its window edits it. Its undo steps go to the
     /// document's undo manager, which is how the document knows it changed.
     let editor: ProjectEditor
@@ -16,6 +18,15 @@ final class ProjectDocument: NSDocument {
     let cache: PackageCache
     /// Brings files into the project, staged in `media` until it's saved.
     private(set) lazy var importer = MediaImporter(store: media, editor: editor)
+    /// Reaches the folder an agent opened or saved the project in, for later saves.
+    var folderAccess: MCPFolders.Access? {
+        didSet {
+            if let folderAccess { ExportHolds.shared.add(folderAccess, forDocument: id) }
+        }
+    }
+
+    /// Whether the project has changed since the document was last marked as edited or saved.
+    var isChangeUnmarked = false
 
     override init() {
         let cache = PackageCache()
@@ -25,6 +36,7 @@ final class ProjectDocument: NSDocument {
         hasUndoManager = true
         editor.undoManager = undoManager
         editor.takeRefreshedBookmarks = { [media] in media.bookmarks.takeRefreshedBookmarks() }
+        editor.onChange = { [weak self] _ in self?.isChangeUnmarked = true }
         // Changes that aren't undo steps still need saving.
         editor.onAmend = { [weak self] in self?.updateChangeCount(.changeDone) }
         editor.mediaResolver = media.resolver
@@ -38,31 +50,29 @@ final class ProjectDocument: NSDocument {
         }
     }
 
+    /// The project's name: what exports are named after, and what an import
+    /// report is titled without a better one. Taken from the file's name
+    /// rather than the document's display name, which has the extension
+    /// when Finder shows every extension.
+    var name: String { fileURL?.deletingPathExtension().lastPathComponent ?? displayName }
+
     override class var autosavesInPlace: Bool { true }
 
     override func makeWindowControllers() {
         addWindowController(ProjectWindowController(editor: editor, importer: importer))
     }
 
-    // A change still held marks the document edited before it's asked
-    // whether it can close.
-    override func canClose(
-        withDelegate delegate: Any, shouldClose shouldCloseSelector: Selector?, contextInfo: UnsafeMutableRawPointer?
-    ) {
-        editor.endPendingChanges()
-        super.canClose(withDelegate: delegate, shouldClose: shouldCloseSelector, contextInfo: contextInfo)
-    }
-
     override func close() {
         editor.close()
         super.close()
+        folderAccess = nil
     }
 
     // MARK: - Reading and writing
 
     // Documents are read on the main thread: `canConcurrentlyReadDocuments`
     // isn't on. They're written on another thread, from a snapshot taken on
-    // the main thread when the save begins, so saving a project, and the
+    // the main thread as the save begins, so saving a project, and the
     // first save of a project with long videos imported into it, which
     // copies them into the package, doesn't hold up editing.
 
@@ -71,6 +81,7 @@ final class ProjectDocument: NSDocument {
     private struct SaveSnapshot: Sendable {
         var project: Project
         var existingURL: URL?
+        var isMidGesture = false
     }
 
     /// The snapshot of the latest save, for the thread that writes it.
@@ -80,11 +91,27 @@ final class ProjectDocument: NSDocument {
         to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
         completionHandler: @escaping (Error?) -> Void
     ) {
+        // The document may close, and let go of its folder, before it's written.
+        let access = folderAccess
+        super.save(to: url, ofType: typeName, for: saveOperation) { [weak self] error in
+            // What was saved of a drag may be taken back without a step to undo.
+            if error == nil, let self, saveSnapshot.withLock({ $0?.isMidGesture }) == true { updateChangeCount(.changeDone) }
+            withExtendedLifetime(access) { completionHandler(error) }
+        }
+    }
+
+    // Asked for as a save takes in the changes made so far, so none made meanwhile counts as saved without being written.
+    override func changeCountToken(for saveOperation: NSDocument.SaveOperationType) -> Any {
+        // Carried on as a step that's saved, a change wouldn't mark the document.
+        editor.endCoalescing()
         // An untitled project has only been autosaved, but its media is
         // there too.
-        let snapshot = SaveSnapshot(project: editor.project, existingURL: fileURL ?? autosavedContentsFileURL)
+        let snapshot = SaveSnapshot(
+            project: editor.project, existingURL: fileURL ?? autosavedContentsFileURL,
+            isMidGesture: editor.gestureBaseline.map { $0 != editor.project } ?? false
+        )
         saveSnapshot.withLock { $0 = snapshot }
-        super.save(to: url, ofType: typeName, for: saveOperation, completionHandler: completionHandler)
+        return super.changeCountToken(for: saveOperation)
     }
 
     override func canAsynchronouslyWrite(
