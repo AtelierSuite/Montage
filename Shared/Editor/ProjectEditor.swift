@@ -222,6 +222,9 @@ final class ProjectEditor {
         body()
     }
 
+    /// Makes the next change from any control an undo step of its own.
+    func endCoalescing() { lastCoalescedStep = nil }
+
     /// Makes a control's change part of a gesture, which ends as one undo
     /// step once the control's been still for `coalescingInterval`, or when
     /// anything else is done first.

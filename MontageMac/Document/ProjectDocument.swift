@@ -77,7 +77,7 @@ final class ProjectDocument: NSDocument {
 
     // Documents are read on the main thread: `canConcurrentlyReadDocuments`
     // isn't on. They're written on another thread, from a snapshot taken on
-    // the main thread when the save begins, so saving a project, and the
+    // the main thread as the save begins, so saving a project, and the
     // first save of a project with long videos imported into it, which
     // copies them into the package, doesn't hold up editing.
 
@@ -86,6 +86,7 @@ final class ProjectDocument: NSDocument {
     private struct SaveSnapshot: Sendable {
         var project: Project
         var existingURL: URL?
+        var isMidGesture = false
     }
 
     /// The snapshot of the latest save, for the thread that writes it.
@@ -95,15 +96,27 @@ final class ProjectDocument: NSDocument {
         to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType,
         completionHandler: @escaping (Error?) -> Void
     ) {
-        // An untitled project has only been autosaved, but its media is
-        // there too.
-        let snapshot = SaveSnapshot(project: editor.project, existingURL: fileURL ?? autosavedContentsFileURL)
-        saveSnapshot.withLock { $0 = snapshot }
         // The document may close, and let go of its folder, before it's written.
         let access = folderAccess
-        super.save(to: url, ofType: typeName, for: saveOperation) { error in
+        super.save(to: url, ofType: typeName, for: saveOperation) { [weak self] error in
+            // What was saved of a drag may be taken back without a step to undo.
+            if error == nil, let self, saveSnapshot.withLock({ $0?.isMidGesture }) == true { updateChangeCount(.changeDone) }
             withExtendedLifetime(access) { completionHandler(error) }
         }
+    }
+
+    // Asked for as a save takes in the changes made so far, so none made meanwhile counts as saved without being written.
+    override func changeCountToken(for saveOperation: NSDocument.SaveOperationType) -> Any {
+        // Carried on as a step that's saved, a change wouldn't mark the document.
+        editor.endCoalescing()
+        // An untitled project has only been autosaved, but its media is
+        // there too.
+        let snapshot = SaveSnapshot(
+            project: editor.project, existingURL: fileURL ?? autosavedContentsFileURL,
+            isMidGesture: editor.gestureBaseline.map { $0 != editor.project } ?? false
+        )
+        saveSnapshot.withLock { $0 = snapshot }
+        return super.changeCountToken(for: saveOperation)
     }
 
     override func canAsynchronouslyWrite(
