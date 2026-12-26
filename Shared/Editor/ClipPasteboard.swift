@@ -79,7 +79,9 @@ extension ProjectEditor {
         guard let pasted = ClipPasteboard.read() else { return }
         let time = playback.frames.snapped(playback.currentTime)
         let known = Set(project.media.map(\.id))
-        let missing = pasted.clipboard.media.filter { !known.contains($0.id) && mediaResolver.url(for: $0) == nil }
+        let missing = pasted.clipboard.media.filter {
+            !known.contains($0.id) && !mediaResolver.hasFile(for: $0, copiedFrom: pasted.files[$0.id])
+        }
         guard !missing.isEmpty else { return paste(pasted.clipboard, at: time) }
         let files = missing.compactMap { item in pasted.files[item.id].map { (item.id, $0) } }
         Task {
