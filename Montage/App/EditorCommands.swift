@@ -156,13 +156,16 @@ struct EditorCommands: Commands {
     }
 }
 
-/// Sends an edit action to the text being typed in, if any is.
+/// Sends an edit action to the text being typed in, returning whether any
+/// is, even if it has nothing for the action to do.
 @MainActor
 private enum TextResponder {
     static func send(_ action: Selector) -> Bool {
-        guard let responder = FirstResponder.current, responder is UITextInput,
-              responder.canPerformAction(action, withSender: nil) else { return false }
-        return UIApplication.shared.sendAction(action, to: responder, from: nil, for: nil)
+        guard let responder = FirstResponder.current, responder is UITextInput else { return false }
+        if responder.canPerformAction(action, withSender: nil) {
+            UIApplication.shared.sendAction(action, to: responder, from: nil, for: nil)
+        }
+        return true
     }
 }
 
