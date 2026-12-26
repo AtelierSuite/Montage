@@ -229,6 +229,15 @@ struct AudioFadeEditingTests {
 struct ClipClipboardTests {
     private func s(_ n: Int64) -> CMTime { CMTime(value: n, timescale: 1) }
 
+    @Test func copiesOfTransitionsKeepTheirDirection() throws {
+        let first = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)))
+        let next = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)), timelineStart: s(2))
+        var project = Project(tracks: [Track(kind: .video, clips: [first, next])])
+        project.transitions = [ClipTransition(kind: .push, from: first.id, to: next.id, beforeCut: s(1), afterCut: s(1), direction: .up)]
+        project.duplicateClips([first.id, next.id])
+        #expect(project.transitions.map(\.direction) == [.up, .up])
+    }
+
     @Test func pastesCopiesAtATimeOnTheSameTracksWithTheirTransition() throws {
         let first = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)))
         let next = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)), timelineStart: s(2))
