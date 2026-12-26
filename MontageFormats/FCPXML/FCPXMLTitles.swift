@@ -179,16 +179,79 @@ enum FCPXMLTitles {
     }
 
     /// Montage's own text kept in a title, if what Final Cut wrote of it
-    /// still agrees: the same words, in the same font, size and alignment.
+    /// still agrees: the same words, looking as they would read back from
+    /// what Montage writes for them.
     private static func montageText(in title: MarkupElement, matching text: TextContent) -> TextContent? {
         guard let value = title.child("metadata")?.children("md").first(where: { $0["key"] == montageTextKey })?["value"],
               let data = Data(base64Encoded: value),
-              let stored = try? JSONDecoder().decode(TextContent.self, from: data),
-              stored.string == text.string else { return nil }
-        let style = stored.style, read = text.style
+              let stored = try? JSONDecoder().decode(TextContent.self, from: data) else { return nil }
+        let written = asWritten(stored)
+        guard written.string == text.string else { return nil }
+        let style = written.style, read = text.style
         guard style.fontFamily == read.fontFamily, style.alignment == read.alignment,
-              abs(style.fontSize.value(at: .zero) - read.fontSize.value(at: .zero)) < 0.001 else { return nil }
+              isClose(style.fontSize.value, read.fontSize.value, within: 0.001),
+              isClose(style.letterSpacing.value, read.letterSpacing.value),
+              isClose(style.lineSpacing.value, read.lineSpacing.value) else { return nil }
+        // Settings Final Cut has as parameters, a gradient and keyframes,
+        // aren't in the attributes read here, so they aren't compared.
+        let fill = stored.style.fill, outline = stored.style.outline, shadow = stored.style.shadow
+        let comparesColor = fill.style == .none || (fill.style == .solid && !fill.color.isAnimated)
+        guard looksAlike(written, text, comparingColor: comparesColor) else { return nil }
+        if !outline.color.isAnimated, !outline.width.isAnimated {
+            guard style.outline.isEnabled == read.outline.isEnabled else { return nil }
+            if style.outline.isEnabled {
+                guard isClose(style.outline.color.value, read.outline.color.value),
+                      isClose(style.outline.width.value, read.outline.width.value) else { return nil }
+            }
+        }
+        if !shadow.color.isAnimated, !shadow.blur.isAnimated, !shadow.offset.isAnimated {
+            guard style.shadow.isEnabled == read.shadow.isEnabled else { return nil }
+            if style.shadow.isEnabled {
+                guard isClose(style.shadow.color.value, read.shadow.color.value),
+                      isClose(style.shadow.blur.value, read.shadow.blur.value),
+                      isClose(style.shadow.offset.value.width, read.shadow.offset.value.width),
+                      isClose(style.shadow.offset.value.height, read.shadow.offset.value.height) else { return nil }
+            }
+        }
         return stored
+    }
+
+    /// Text as it reads back from the title Montage writes for it.
+    private static func asWritten(_ text: TextContent) -> TextContent {
+        var count = 0
+        let (element, definitions) = textElements(for: text) {
+            count += 1
+            return "ts\(count)"
+        }
+        let title = MarkupElement("title", children: [element])
+        let byID = Dictionary(definitions.map { ($0["id"] ?? "", $0) }, uniquingKeysWith: { first, _ in first })
+        var read = Self.read(title, definitions: byID).text
+        for index in read.runs.indices { read.runs[index].text = MarkupElement.legal(read.runs[index].text) }
+        return read
+    }
+
+    /// Whether two texts with the same words have each of them in the same
+    /// weight, slant and colour, however they're split into runs.
+    private static func looksAlike(_ first: TextContent, _ second: TextContent, comparingColor: Bool) -> Bool {
+        func looks(_ text: TextContent) -> [(weight: FontWeight, isItalic: Bool, color: RGBAColor)] {
+            text.runs.flatMap { run in
+                Array(repeating: (run.formatting.weight ?? text.style.weight, run.formatting.isItalic ?? text.style.isItalic,
+                                  run.formatting.color ?? text.style.fill.color.value), count: run.text.utf16.count)
+            }
+        }
+        let (a, b) = (looks(first), looks(second))
+        return a.count == b.count && zip(a, b).allSatisfy {
+            $0.weight == $1.weight && $0.isItalic == $1.isItalic && (!comparingColor || isClose($0.color, $1.color))
+        }
+    }
+
+    private static func isClose(_ first: Double, _ second: Double, within tolerance: Double = 0.01) -> Bool {
+        abs(first - second) < tolerance
+    }
+
+    private static func isClose(_ first: RGBAColor, _ second: RGBAColor) -> Bool {
+        isClose(first.red, second.red) && isClose(first.green, second.green) && isClose(first.blue, second.blue)
+            && isClose(first.alpha, second.alpha)
     }
 
     /// The name of a font's face, as Final Cut gives it: "Bold Italic".
