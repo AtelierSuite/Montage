@@ -408,6 +408,9 @@ struct XMEMLImporter {
             default:
                 let lookup = ImportedParameters { number($0) }
                 if let kind = EffectMapping.xmeml(id: id, name: name, parameters: lookup, frameWidth: settings.renderSize.width) {
+                    for setting in EffectMapping.settingsLeftOut(ofEffectNamed: name, id: id, parameters: lookup) {
+                        report.add(.setting(name: setting), clipName: clipName, time: clip.timelineStart)
+                    }
                     clip.effects.append(Effect(isEnabled: isEnabled, kind))
                     continue
                 }

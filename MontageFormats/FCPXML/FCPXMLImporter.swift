@@ -830,6 +830,9 @@ struct FCPXMLImporter {
                 return animatable(param["value"], param, toClip, Self.number)
             }
             if let kind = EffectMapping.fcpxml(uid: uid, name: name, parameters: lookup, frameWidth: settings.renderSize.width) {
+                for setting in EffectMapping.settingsLeftOut(ofEffectNamed: name, id: uid, parameters: lookup) {
+                    report.add(.setting(name: setting), clipName: clipName, time: time)
+                }
                 return Effect(isEnabled: isEnabled, kind)
             }
         }

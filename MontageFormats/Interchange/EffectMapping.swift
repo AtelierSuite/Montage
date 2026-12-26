@@ -122,6 +122,33 @@ enum EffectMapping {
         return nil
     }
 
+    /// The settings of an effect that `fcpxml` or `xmeml` maps which Montage
+    /// has nothing for and that are changed, to be reported.
+    static func settingsLeftOut(ofEffectNamed name: String, id: String, parameters: ImportedParameters) -> [String] {
+        let settings: [String]
+        if id == fcpColorAdjustmentsUID || name.lowercased() == "color adjustments" {
+            settings = fcpColorAdjustmentsLeftOut
+        } else if isBrightnessAndContrast(id: id, name: name) {
+            settings = ["Brightness"]
+        } else {
+            settings = []
+        }
+        return settings.filter { isChanged(parameters.number($0)) }
+    }
+
+    private static let fcpColorAdjustmentsLeftOut = [
+        "Brightness", "Highlights", "Shadows", "Highlights Warmth", "Highlights Tint", "Midtones Warmth", "Midtones Tint",
+        "Shadows Warmth", "Shadows Tint",
+    ]
+
+    private static func isBrightnessAndContrast(id: String, name: String) -> Bool {
+        id.lowercased() == "brightness" || name.lowercased() == "brightness & contrast"
+    }
+
+    private static func isChanged(_ parameter: Animatable<Double>?) -> Bool {
+        parameter.map { $0.isAnimated || $0.value != 0 } ?? false
+    }
+
     /// Final Cut's Equalization, from a clip's audio settings: a graphic EQ
     /// of 10 bands an octave apart, or 31 a third of an octave apart, each
     /// of which is a peaking band like Montage's. Its presets (Voice
@@ -215,7 +242,7 @@ enum EffectMapping {
                 mosaic.scale = blocks.mapped { 1 / max($0, 1) }
             }
             return .mosaic(mosaic)
-        case ("brightness", _), (_, "brightness & contrast"):
+        case _ where isBrightnessAndContrast(id: id, name: name):
             var correction = ColorCorrection()
             if let contrast = parameters.number("contrast", "Contrast") {
                 correction.contrast = contrast.mapped { 1 + $0 / 100 }
@@ -266,17 +293,20 @@ enum EffectMapping {
     /// gain, which Montage's contrast stands in for, pivoting on the middle
     /// grey; and Saturation scales the colour, 1 being unchanged. Brightness,
     /// Shadows, Highlights and the warmth and tint of each go through curves
-    /// of Final Cut's own and aren't brought in.
-    private static func colorAdjustments(_ parameters: ImportedParameters) -> Effect.Kind {
+    /// of Final Cut's own and aren't brought in; nil if they're all it changes.
+    private static func colorAdjustments(_ parameters: ImportedParameters) -> Effect.Kind? {
+        let isMapped = ["Black Point", "Exposure", "Contrast", "Saturation"].contains { isChanged(parameters.number($0)) }
+        guard isMapped || !fcpColorAdjustmentsLeftOut.contains(where: { isChanged(parameters.number($0)) }) else { return nil }
         var correction = ColorCorrection()
         let blackPoint = parameters.number("Black Point") ?? Animatable(0)
         let exposure = parameters.number("Exposure") ?? Animatable(0)
         if blackPoint.isAnimated || exposure.isAnimated || blackPoint.value != 0 || exposure.value != 0 {
-            let levels = { (blackPoint: Double, exposure: Double) in
-                FCPColorAdjustments.liftAndGain(blackPoint: blackPoint, exposure: exposure)
-            }
-            correction.lift = combined(blackPoint, exposure) { levels($0, $1).lift }.mappedToRGB
-            correction.gain = combined(blackPoint, exposure) { levels($0, $1).gain }.mappedToRGB
+            correction.lift = combined(blackPoint, exposure) {
+                FCPColorAdjustments.liftAndGain(blackPoint: $0, exposure: $1).lift
+            }.mappedToRGB
+            correction.gain = combined(blackPoint, exposure) {
+                FCPColorAdjustments.liftAndGain(blackPoint: $0, exposure: $1).gain
+            }.mappedToRGB
         }
         if let contrast = parameters.number("Contrast") {
             correction.contrast = contrast.mapped(FCPColorAdjustments.contrast)
