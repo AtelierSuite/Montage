@@ -22,16 +22,7 @@ pid="" samples=""
 # On the way out, however it goes: the app this started, and the samples.
 trap '[[ -n $pid ]] && kill $pid 2>/dev/null; [[ -n $samples ]] && rm -rf "$samples"; rm -rf $WORK' EXIT
 
-# As capture-mac-vm.sh.
-typeset -A PROJECT_NAMES=(en Horizons ja ホライズン)
-typeset -A STAGES=(
-  01-editor "-ScreenshotTime 12 -ScreenshotSelect shape"
-  02-layers "-ScreenshotTime 127 -ScreenshotSelect image -ScreenshotAppearance dark"
-  03-export "-ScreenshotTime 250"
-  04-mosaic "-ScreenshotTime 220 -ScreenshotSelect mosaic"
-  05-audio "-ScreenshotTime 72.8 -ScreenshotSelect narration -ScreenshotAppearance dark"
-)
-SHOTS=(01-editor 02-layers 03-export 04-mosaic 05-audio)
+source "$SCRIPT_DIR/mac-shots.sh"
 
 # MARK: - Build
 
@@ -41,7 +32,7 @@ xcodebuild build -project "$PROJECT_DIR/Montage.xcodeproj" -scheme "Montage for 
   -destination "platform=macOS" -derivedDataPath $DERIVED_DATA \
   CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= CODE_SIGN_ENTITLEMENTS= -quiet
 APP=$DERIVED_DATA/Build/Products/Debug/Montage.app
-swiftc -O "$SCRIPT_DIR/windows.swift" -o $WORK/windows
+swiftc -O "$SCRIPT_DIR/vmtool.swift" -o $WORK/vmtool
 
 # MARK: - Capture
 
@@ -78,13 +69,13 @@ for language in $LANGUAGES; do
     # through with Screen Recording access, and then say "<project>.montage"
     # where Finder shows extensions.
     window="" sheet=""
-    while IFS=$'\t' read -r id x y width height title; do
+    while IFS=$'\t' read -r id x y width height; do
       if [[ -z $window && $width == 1440 && $height == 900 ]]; then
         window=$id window_x=$x window_y=$y
       elif [[ -z $sheet ]]; then
         sheet=$id sheet_x=$x sheet_y=$y
       fi
-    done < <($WORK/windows $pid)
+    done < <($WORK/vmtool windows $pid)
     if [[ -z $window ]]; then
       echo "no window for $shot ($language)" >&2
       kill $pid 2>/dev/null || true
