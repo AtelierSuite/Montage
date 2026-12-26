@@ -69,6 +69,8 @@ struct TimelineView: View {
     /// however the gesture stops, including when the system cancels it
     /// without ending it, so the drag never outlives it.
     @GestureState private var isDragGestureActive = false
+    /// Whether a drag along the ruler is under way, as `isDragGestureActive`.
+    @GestureState private var isRulerDragActive = false
     /// The pinch under way: the zoom it began at, and the time and place in
     /// the view it's kept over.
     @State private var pinch: (pointsPerSecond: Double, time: Double, x: Double)?
@@ -398,8 +400,14 @@ struct TimelineView: View {
         .onChange(of: isDragGestureActive) { _, isActive in
             if !isActive { endDrag() }
         }
+        .onChange(of: isRulerDragActive) { _, isActive in
+            if !isActive { endRulerDrag() }
+        }
         // Taken away mid-drag, the drag still ends.
-        .onDisappear { endDrag() }
+        .onDisappear {
+            endDrag()
+            endRulerDrag()
+        }
         .onContinuousHover(coordinateSpace: .named(Self.space)) { phase in
             switch phase {
             case .active(let location):
@@ -753,6 +761,7 @@ struct TimelineView: View {
     /// it and goes to it, and a drag moves it.
     private func scrubbing(_ layout: TimelineLayout) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+            .updating($isRulerDragActive) { _, isActive, _ in isActive = true }
             .onChanged { value in
                 let time = CMTime(seconds: max(0, layout.seconds(atX: value.location.x)), preferredTimescale: 6000)
                 if markerDrag == nil, !isScrubbing {
@@ -778,18 +787,18 @@ struct TimelineView: View {
                 }
             }
             .onEnded { _ in
-                if let drag = markerDrag {
-                    if drag.moved {
-                        editor.endGesture()
-                    } else if let marker = editor.project.marker(id: drag.id) {
-                        editor.goToMarker(marker)
-                    }
-                } else {
-                    editor.playback.endScrubbing()
+                if let drag = markerDrag, !drag.moved, let marker = editor.project.marker(id: drag.id) {
+                    editor.goToMarker(marker)
                 }
-                markerDrag = nil
-                isScrubbing = false
+                endRulerDrag()
             }
+    }
+
+    private func endRulerDrag() {
+        if markerDrag?.moved == true { editor.endGesture() }
+        if isScrubbing { editor.playback.endScrubbing() }
+        markerDrag = nil
+        isScrubbing = false
     }
 
     // MARK: - Zooming
