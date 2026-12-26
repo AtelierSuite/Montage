@@ -416,6 +416,11 @@ public final class PlaybackController {
                 // Only playing reaches the end. Paused, the notice is a late
                 // one, and the playhead is where the last seek put it.
                 guard let self, self.isPlaying else { return }
+                if self.loopsRange, let playRange = self.playRange {
+                    self.seek(to: playRange.start)
+                    self.player.rate = self.rate
+                    return
+                }
                 self.isPlaying = false
                 if self.pendingSeek == nil, self.seekInFlight == nil {
                     self.currentTime = self.clamped(self.player.currentTime())

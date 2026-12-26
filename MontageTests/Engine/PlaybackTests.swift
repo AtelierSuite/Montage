@@ -102,6 +102,23 @@ struct PlaybackControllerTests {
         #expect(controller.hasContent)
     }
 
+    @Test func aRangeToTheEndLoops() async throws {
+        let controller = PlaybackController(project: project(), mediaResolver: resolver, rebuildDelay: .milliseconds(10))
+        defer { controller.invalidate() }
+        try await waitUntil { controller.composition != nil && controller.player.currentItem?.status == .readyToPlay }
+        controller.play(range: CMTimeRange(start: seconds(3.5), end: seconds(4)), loops: true)
+        var passes = 0
+        var last = CMTime.zero
+        for _ in 0..<200 where passes < 2 {
+            try await Task.sleep(for: .milliseconds(20))
+            let time = controller.player.currentTime()
+            if time < last - seconds(0.2) { passes += 1 }
+            last = time
+        }
+        #expect(passes == 2)
+        #expect(controller.isPlaying)
+    }
+
     @Test func aTailRingsOnWithoutMovingTheEnd() async throws {
         var project = project()
         project.tracks[0].update(project.tracks[0].clips[0].id) { $0.effects = [Effect(.delay(Delay()))] }
