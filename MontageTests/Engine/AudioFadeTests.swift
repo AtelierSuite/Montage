@@ -63,5 +63,9 @@ struct AudioCrossfadeTests {
         #expect(handles.segments.map(\.clipID) == [incoming.id, outgoing.id])
         #expect(handles.segments.first?.timelineRange == CMTimeRange(start: seconds(0.75), end: seconds(1)))
         #expect(handles.segments.last?.timelineRange == CMTimeRange(start: seconds(1), end: seconds(1.25)))
+
+        // Metered for as long as each is heard, not only past the cut.
+        _ = try await RenderedAudio.read(built, until: seconds(0.5))
+        #expect((built.audioLevels.takePeak(of: outgoing.id)?.left ?? 0) > 0.1)
     }
 }

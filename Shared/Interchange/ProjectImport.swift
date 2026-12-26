@@ -65,9 +65,7 @@ final class ProjectImport {
                 editor.replaceContents(with: imported.project)
                 report = Report(contents: imported.report, timelineName: imported.name)
             } catch {
-                let error = error as NSError
-                failure = [error.localizedDescription, error.localizedRecoverySuggestion].compactMap { $0 }
-                    .joined(separator: " ")
+                failure = MediaImporter.message(for: error)
             }
         }
     }

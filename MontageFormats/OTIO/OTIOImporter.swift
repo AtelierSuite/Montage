@@ -121,7 +121,7 @@ struct OTIOImporter {
 
         // A bare stack or track is a timeline without the wrapper.
         let stack: Object
-        switch Self.schema(of: timeline)?.name {
+        switch Self.schema(of: timeline) {
         case "Timeline": stack = timeline["tracks"] as? Object ?? [:]
         case "Track": stack = ["OTIO_SCHEMA": "Stack.1", "children": [timeline]]
         default: stack = timeline
@@ -155,7 +155,7 @@ struct OTIOImporter {
 
     /// The timelines in a file: itself, or those in a collection.
     private static func timelines(in object: Object) -> [Object] {
-        switch schema(of: object)?.name {
+        switch schema(of: object) {
         case "Timeline", "Stack", "Track":
             return [object]
         case "SerializableCollection":
@@ -173,7 +173,7 @@ struct OTIOImporter {
         var pending: [Object] = [stack]
         while !pending.isEmpty {
             let item = pending.removeFirst()
-            if schema(of: item)?.name == "Clip", let rate = OTIOTime.rate(of: (item["source_range"] as? Object)?["duration"]),
+            if schema(of: item) == "Clip", let rate = OTIOTime.rate(of: (item["source_range"] as? Object)?["duration"]),
                let frame = OTIOTime.frameDuration(rate: rate) {
                 return frame
             }
@@ -193,7 +193,7 @@ struct OTIOImporter {
         var audioCount = 0
         for (index, child) in Self.children(of: stack).enumerated() {
             var inner = placement
-            if Self.schema(of: child)?.name == "Track" {
+            if Self.schema(of: child) == "Track" {
                 inner.kind = Self.kind(of: child) ?? placement.kind
             }
             if isTop {
@@ -203,7 +203,7 @@ struct OTIOImporter {
                 inner.lane = placement.lane + (inner.kind == .video ? index : -index)
             }
             if inner.kind == .video { videoCount += 1 } else { audioCount += 1 }
-            if isTop, Self.schema(of: child)?.name == "Track" {
+            if isTop, Self.schema(of: child) == "Track" {
                 laneNames.append((inner.kind, inner.lane, child["name"] as? String))
             }
             let range = Self.shownRange(of: child)
@@ -220,7 +220,7 @@ struct OTIOImporter {
         importCompositionEffects(of: track, at: placement.window.start)
         var cursor = CMTime.zero
         for child in Self.children(of: track) {
-            let schema = Self.schema(of: child)?.name
+            let schema = Self.schema(of: child)
             if schema == "Transition" {
                 let type = child["transition_type"] as? String
                 let name = (child["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? type ?? "Transition"
@@ -247,7 +247,7 @@ struct OTIOImporter {
     private mutating func importItem(_ item: Object, at start: CMTime, range: CMTimeRange, placement: Placement) {
         let inner = placement.nested(at: start, showing: range)
         let name = item["name"] as? String
-        let schema = Self.schema(of: item)?.name
+        let schema = Self.schema(of: item)
         if (item["enabled"] as? Bool) == false, schema != "Track", schema != "Gap" {
             report.add(.disabledClip, clipName: name, time: inner.base)
             return
@@ -284,7 +284,7 @@ struct OTIOImporter {
         let clipName = item["name"] as? String
         let timelineStart = placement.base
         let reference = Self.mediaReference(of: item)
-        let referenceSchema = reference.flatMap { Self.schema(of: $0)?.name }
+        let referenceSchema = reference.flatMap { Self.schema(of: $0) }
         let saved = Self.montageClip(in: item)
 
         var content: ClipContent
@@ -349,7 +349,7 @@ struct OTIOImporter {
     /// clip, turned off.
     private mutating func importEffects(of item: Object, to clip: inout Clip, isVideo: Bool, clipName: String?) {
         for effect in (item["effects"] as? [Any] ?? []).compactMap({ $0 as? Object }) {
-            switch Self.schema(of: effect)?.name {
+            switch Self.schema(of: effect) {
             case "LinearTimeWarp":
                 // A constant speed plays the media that much faster over
                 // the clip's range, and backwards below zero.
@@ -479,7 +479,7 @@ struct OTIOImporter {
             } else if id == "transformationpan" || id == "transformationtilt" {
                 isMoved = true
             } else if id == "transformationrotationangle" {
-                clip.transform.rotation = curve.map { $0 == 0 ? 0 : -$0 }
+                clip.transform.rotation = curve.mapped { $0 == 0 ? 0 : -$0 }
             } else if let edge = Self.cropEdge(id), curve.values.allSatisfy({ (0...1).contains($0) }) {
                 // Fractions of the picture, as in Resolve's own projects.
                 clip.crop[keyPath: edge] = curve
@@ -489,7 +489,7 @@ struct OTIOImporter {
                 let isComposite = (block["Effect Name"] as? String)?.lowercased().contains("composite") == true
                 let fallback = (parameter["Default Parameter Value"] as? NSNumber)?.doubleValue ?? 0
                 let scale = isComposite || fallback > 1 || curve.values.contains { $0 > 1 } ? 100.0 : 1
-                clip.opacity = curve.map { max(0, min(1, $0 / scale)) }
+                clip.opacity = curve.mapped { max(0, min(1, $0 / scale)) }
             } else if !curve.isAnimated, id.contains("volume") || id.contains("level") || id.hasSuffix("gain") {
                 // Fairlight's levels are in decibels.
                 clip.volume = Animatable(max(0, pow(10, curve.value / 20)))
@@ -692,11 +692,9 @@ struct OTIOImporter {
 
     // MARK: - Schema
 
-    /// An object's schema, such as `Clip` and 2 for `Clip.2`.
-    static func schema(of object: Object) -> (name: String, version: Int)? {
-        guard let schema = object["OTIO_SCHEMA"] as? String else { return nil }
-        let parts = schema.split(separator: ".", maxSplits: 1)
-        return (String(parts.first ?? ""), parts.count > 1 ? Int(parts[1]) ?? 1 : 1)
+    /// An object's schema without its version, such as `Clip` for `Clip.2`.
+    static func schema(of object: Object) -> String? {
+        (object["OTIO_SCHEMA"] as? String)?.split(separator: ".", maxSplits: 1).first.map(String.init)
     }
 
     private static func children(of composition: Object) -> [Object] {
@@ -724,7 +722,7 @@ struct OTIOImporter {
     /// early writers trimmed them by their record timecode, is shown whole.
     private static func shownRange(of item: Object) -> CMTimeRange {
         let range = OTIOTime.range(item["source_range"])
-        guard let range, ["Track", "Stack"].contains(schema(of: item)?.name) else {
+        guard let range, ["Track", "Stack"].contains(schema(of: item)) else {
             return range ?? CMTimeRange(start: .zero, duration: duration(of: item))
         }
         let content = CMTimeRange(start: .zero, duration: contentDuration(of: item))
@@ -732,11 +730,11 @@ struct OTIOImporter {
     }
 
     private static func contentDuration(of item: Object) -> CMTime {
-        switch schema(of: item)?.name {
+        switch schema(of: item) {
         case "Clip":
             return OTIOTime.range(mediaReference(of: item)?["available_range"])?.duration ?? .zero
         case "Track":
-            return children(of: item).filter { schema(of: $0)?.name != "Transition" }.map(duration(of:)).reduce(.zero, +)
+            return children(of: item).filter { schema(of: $0) != "Transition" }.map(duration(of:)).reduce(.zero, +)
         case "Stack":
             return children(of: item).map(duration(of:)).max() ?? .zero
         case "Timeline":
@@ -748,7 +746,7 @@ struct OTIOImporter {
 
     private static func effectName(_ effect: Object) -> String {
         [effect["name"], effect["effect_name"]].compactMap { $0 as? String }.first { !$0.isEmpty }
-            ?? schema(of: effect)?.name ?? "Effect"
+            ?? schema(of: effect) ?? "Effect"
     }
 
     /// A JSON value as text, for the report and to keep.
@@ -766,13 +764,6 @@ struct OTIOImporter {
 private extension Animatable where Value == Double {
     /// Its value and every keyframe's.
     var values: [Double] { [value] + keyframes.map(\.value) }
-
-    /// The same keyframes, each value changed.
-    func map(_ change: (Double) -> Double) -> Animatable<Double> {
-        Animatable(change(value), keyframes: keyframes.map {
-            Keyframe(time: $0.time, value: change($0.value), interpolation: $0.interpolation)
-        })
-    }
 
     /// Whether it's the same as another, within rounding.
     func isClose(to other: Animatable<Double>) -> Bool {

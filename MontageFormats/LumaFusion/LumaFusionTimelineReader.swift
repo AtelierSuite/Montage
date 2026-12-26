@@ -552,13 +552,3 @@ private extension Array where Element: Hashable {
         return filter { seen.insert($0).inserted }
     }
 }
-
-/// Reads the projects of every version of LumaFusion whose project file
-/// has the layout `LumaFusionTimelineReader` knows; the rest are refused.
-struct LumaFusionNativeDecoder: LumaFusionProjectDecoder {
-    func supports(appVersion: String) -> Bool { true }
-
-    func decode(_ file: LumaFusionProjectFile, in package: LumaFusionPackage) throws -> ImportedProject {
-        try LumaFusionTimelineReader.read(file.data, appVersion: file.appVersion)
-    }
-}

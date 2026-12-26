@@ -87,6 +87,19 @@ struct EffectMappingTests {
         #expect(adjusted.saturation.value == 1.5)
     }
 
+    @Test func reportsTheSettingsItLeavesOut() throws {
+        func leftOut(_ name: String, _ values: [String: Animatable<Double>]) -> [String] {
+            EffectMapping.settingsLeftOut(ofEffectNamed: name, id: "", parameters: parameters(values))
+        }
+        #expect(leftOut("Color Adjustments", ["Exposure": Animatable(10), "Highlights": Animatable(-60), "Shadows": Animatable(0)]) == ["Highlights"])
+        #expect(leftOut("Brightness & Contrast", ["Brightness": Animatable(40), "Contrast": Animatable(20)]) == ["Brightness"])
+        #expect(leftOut("Brightness & Contrast", ["Brightness": Animatable(0), "Contrast": Animatable(20)]).isEmpty)
+        #expect(leftOut("Gaussian Blur", ["Brightness": Animatable(40)]).isEmpty)
+        // With nothing it can do, the filter is reported whole.
+        #expect(fcpxml("Color Adjustments", ["Highlights": Animatable(-60), "Shadows": Animatable(40)]) == nil)
+        #expect(fcpxml("Color Adjustments") != nil)
+    }
+
     @Test func turnsExposureIntoAGainOnTheValuesAsShown() throws {
         let brighter = try correction(fcpxml("Color Adjustments", ["Exposure": Animatable(100)]))
         #expect(abs(brighter.gain.value.red - 1 / 0.69) < 0.0001)

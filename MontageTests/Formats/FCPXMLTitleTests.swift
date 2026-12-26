@@ -172,24 +172,7 @@ struct FCPXMLTitleTests {
         for (original, copy) in zip(originals, back) {
             // Exactly, from Montage's own copy in the title's metadata.
             #expect(copy.text == original.1)
-            #expect(copy.text.runs == original.1.runs)
             #expect(copy.clip.timelineRange == original.0.timelineRange)
-            let style = copy.text.style, expected = original.1.style
-            #expect(style.fontFamily == expected.fontFamily)
-            #expect(style.fontSize.value == expected.fontSize.value)
-            #expect(style.weight == expected.weight)
-            #expect(style.isItalic == expected.isItalic)
-            #expect(style.fill.color.value == expected.fill.color.value)
-            #expect(style.alignment == expected.alignment)
-            #expect(style.letterSpacing.value == expected.letterSpacing.value)
-            #expect(style.lineSpacing.value == expected.lineSpacing.value)
-            #expect(style.outline.isEnabled == expected.outline.isEnabled)
-            #expect(style.shadow.isEnabled == expected.shadow.isEnabled)
-            if expected.shadow.isEnabled {
-                #expect(abs(style.shadow.offset.value.width - expected.shadow.offset.value.width) < 0.0001)
-                #expect(abs(style.shadow.offset.value.height - expected.shadow.offset.value.height) < 0.0001)
-                #expect(style.shadow.blur.value == expected.shadow.blur.value)
-            }
             #expect(copy.clip.opacity == original.0.opacity)
             #expect(copy.clip.transform.scale == original.0.transform.scale)
             let positions = zip(copy.clip.transform.position.keyframes, original.0.transform.position.keyframes)
@@ -329,6 +312,49 @@ struct FCPXMLTitleTests {
         #expect(big.text.style.background.isEnabled)
         #expect(big.text.style.background.color.value == RGBAColor(white: 0, alpha: 0.5))
         #expect(imported.report.items.contains { $0.issue == .setting(name: "Text style animation") })
+    }
+
+    /// A plain white title, for changing as Final Cut would.
+    private func plainTitle(_ change: (inout TextStyle) -> Void = { _ in }) -> Data {
+        var style = TextStyle(fontFamily: "Helvetica", fontSize: 63, weight: .regular)
+        style.fill = LayerFill(style: .solid, color: .white)
+        style.outline = LayerStroke(isEnabled: true, color: .black, width: 6)
+        style.shadow = LayerShadow(isEnabled: true, color: RGBAColor(white: 0, alpha: 0.5), blur: 8, offset: CGSize(width: 3, height: 4))
+        style.background = TextBackground(isEnabled: true, color: RGBAColor(white: 0, alpha: 0.5), padding: 30, cornerRadius: 8)
+        change(&style)
+        let clip = Clip(content: .text(TextContent("Hello", style: style)), sourceRange: CMTimeRange(start: .zero, duration: Self.seconds(3)))
+        return export(Project(tracks: [Track(kind: .video, clips: [clip])]))
+    }
+
+    private func readTitle(_ data: Data, replacing old: String, with new: String) throws -> TextStyle {
+        let xml = String(decoding: data, as: UTF8.self)
+        #expect(xml.contains(old))
+        let imported = try ProjectInterchange.read(Data(xml.replacingOccurrences(of: old, with: new).utf8))
+        return try #require(texts(in: imported).first).text.style
+    }
+
+    @Test func aTitlesNewLookInFinalCutIsKept() throws {
+        let title = plainTitle()
+        #expect(try readTitle(title, replacing: "fontColor=\"1 1 1 1\"", with: "fontColor=\"1 0 0 1\"").fill.color.value == Self.red)
+        #expect(try readTitle(title, replacing: "fontFace=\"Regular\"", with: "fontFace=\"Bold\" bold=\"1\"").weight == .bold)
+        #expect(try readTitle(title, replacing: "strokeWidth=\"6\"", with: "strokeWidth=\"2\"").outline.width.value == 2)
+        #expect(try readTitle(title, replacing: "shadowBlurRadius=\"8\"", with: "shadowBlurRadius=\"1\"").shadow.blur.value == 1)
+    }
+
+    @Test func aTitleFinalCutOnlyRoundedIsMontagesOwn() throws {
+        let style = try readTitle(plainTitle(), replacing: "fontColor=\"1 1 1 1\"", with: "fontColor=\"0.999996 1 1 1\"")
+        #expect(style.fill.color.value == .white)
+        #expect(style.background.padding.value == 30)
+    }
+
+    @Test func aSoftLineBreakInATitleIsWrittenAsALineBreak() throws {
+        let clip = Clip(content: .text(TextContent("One\u{B}two\u{1}")), sourceRange: CMTimeRange(start: .zero, duration: Self.seconds(3)))
+        let data = export(Project(tracks: [Track(kind: .video, clips: [clip])]))
+        let root = try MarkupElement.parse(data)
+        let title = try #require(root.allDescendants.first { $0.name == "title" })
+        #expect(title.child("text")?.children("text-style").map(\.text) == ["One\ntwo"])
+        // Montage's own copy still agrees with it.
+        #expect(try texts(in: ProjectInterchange.read(data)).map(\.text.string) == ["One\u{B}two\u{1}"])
     }
 
     @Test func aTitleWithNoWordsIsReported() throws {

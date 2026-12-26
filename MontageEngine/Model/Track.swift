@@ -64,13 +64,6 @@ public struct Track: Identifiable, Equatable, Sendable, Codable {
         clips.insert(clip, at: index)
     }
 
-    /// Puts a clip at the end of the track.
-    public mutating func append(_ clip: Clip) {
-        var clip = clip
-        clip.timelineStart = end
-        clips.append(clip)
-    }
-
     /// Changes a clip in place, then puts the clips back in order in case
     /// it moved.
     public mutating func update(_ id: Clip.ID, _ change: (inout Clip) -> Void) {

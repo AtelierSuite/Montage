@@ -121,7 +121,8 @@ final class AudioEffectsProcessor: AudioTapProcessor, @unchecked Sendable {
         var sections: [Section] = []
         for (index, segment) in layer.segments.enumerated() {
             guard let clip = track.clip(id: segment.clipID) else { continue }
-            let meter = AudioMeter()
+            // A clip in a crossfade plays on two layers.
+            let meter = meters[clip.id] ?? AudioMeter()
             meters[clip.id] = meter
             let next = index + 1 < layer.segments.count ? layer.segments[index + 1].timelineRange.start : end
             let tailEnd = max(min(segment.timelineRange.end + clip.audioTail, next, end), segment.timelineRange.end)

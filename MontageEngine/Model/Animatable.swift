@@ -83,10 +83,6 @@ public struct Animatable<Value: Interpolatable>: Equatable, Sendable {
     public mutating func removeKeyframe(at time: CMTime) {
         keyframes.removeAll { $0.time == time }
     }
-
-    public mutating func removeAllKeyframes() {
-        keyframes.removeAll()
-    }
 }
 
 extension Animatable: Codable {
@@ -158,9 +154,6 @@ public enum Interpolation: Equatable, Hashable, Sendable {
     case easeInOut
     /// Follows a curve of its own, shaped as CSS's `cubic-bezier()` is.
     case bezier(TimingCurve)
-
-    /// The ways a value can travel that have a name of their own.
-    public static let named: [Interpolation] = [.hold, .linear, .easeIn, .easeOut, .easeInOut]
 
     /// Maps the straight fraction of the way between two keyframes to the
     /// fraction of the way between their values.

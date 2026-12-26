@@ -21,7 +21,6 @@ struct XMEMLExporter {
     let mediaResolver: MediaResolver
 
     private var frameDuration: CMTime { project.settings.frameDuration }
-    private static let ticksPerSecond: Int64 = 254_016_000_000
 
     // MARK: - What it writes
 
@@ -214,7 +213,7 @@ struct XMEMLExporter {
     private func transitionElement(_ placed: PlacedTransition, span: (before: CMTime, after: CMTime), isAudio: Bool) -> MarkupElement {
         let cut = frames(placed.cut), before = frames(span.before), after = frames(span.after)
         let alignment = before == 0 ? "start" : after == 0 ? "end" : "center"
-        let ticks = Int64((span.before.seconds * Double(Self.ticksPerSecond)).rounded())
+        let ticks = Int64((span.before.seconds * Double(PremiereProject.ticksPerSecond)).rounded())
         let style = TransitionStyle(placed.transition)
         let effect: MarkupElement
         if isAudio {

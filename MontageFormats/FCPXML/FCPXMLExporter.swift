@@ -288,7 +288,7 @@ struct FCPXMLExporter {
         if !isAudioTrack && item.kind != .audio && sourceEnable != "audio" {
             if let crop = cropElement(clip.crop, of: item, local: local) { children.append(crop) }
             if clip.fit == .fill { children.append(MarkupElement("adjust-conform", [("type", "fill")])) }
-            let stretch = clip.fit == .stretch ? stretchFactors(of: item) : nil
+            let stretch = clip.fit == .stretch ? item.metadata.stretchFactors(in: project.settings.renderSize) : nil
             if let transform = transformElement(clip.transform, stretch: stretch, local: local) { children.append(transform) }
             if let blend = blendElement(clip, local: local) { children.append(blend) }
         }
@@ -406,17 +406,6 @@ struct FCPXMLExporter {
             MarkupElement("trim-rect", edges.map { ($0.0, written($0.0)($0.1.value)) },
                           children: edges.flatMap { param($0.0, $0.1, local: local, written($0.0)) }),
         ])
-    }
-
-    /// How much more a stretched picture is scaled across and down than one
-    /// fitted to the frame, which is how Final Cut stretches one; nil when
-    /// the media's size isn't known.
-    private func stretchFactors(of item: MediaItem) -> CGSize? {
-        let media = item.metadata.presentationSize, frame = project.settings.renderSize
-        guard media.width > 0, media.height > 0, frame.width > 0, frame.height > 0 else { return nil }
-        let across = frame.width / media.width, down = frame.height / media.height
-        let fit = min(across, down)
-        return CGSize(width: across / fit, height: down / fit)
     }
 
     private func transformElement(
@@ -609,13 +598,11 @@ struct FCPXMLExporter {
                 ("hasVideo", metadata.hasVideo ? "1" : nil), ("format", format),
                 ("hasAudio", hasAudio ? "1" : nil), ("audioSources", hasAudio ? "1" : nil),
                 ("audioChannels", hasAudio ? String(metadata.audioChannelCount) : nil),
-                ("audioRate", hasAudio ? Self.integer(metadata.audioSampleRate) : nil),
+                ("audioRate", hasAudio ? FCPXMLExporter.integer(metadata.audioSampleRate) : nil),
             ], children: [MarkupElement("media-rep", [("kind", "original-media"), ("src", url)])]))
             assets[item.id] = id
             return id
         }
-
-        private static func integer(_ value: Double) -> String { String(Int(value.rounded())) }
     }
 
     // MARK: - Values
@@ -699,5 +686,18 @@ extension MarkupElement {
         for index in children.indices where children[index].name.hasPrefix("filter-") {
             children[index].rewriteReferences(to: ref)
         }
+    }
+}
+
+extension MediaMetadata {
+    /// How much more a stretched picture is scaled across and down than one
+    /// fitted to the frame, which is how Final Cut stretches one; nil when
+    /// the media's size isn't known.
+    func stretchFactors(in frame: CGSize) -> CGSize? {
+        let media = presentationSize
+        guard media.width > 0, media.height > 0, frame.width > 0, frame.height > 0 else { return nil }
+        let across = frame.width / media.width, down = frame.height / media.height
+        let fit = min(across, down)
+        return CGSize(width: across / fit, height: down / fit)
     }
 }

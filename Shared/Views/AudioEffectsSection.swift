@@ -7,8 +7,7 @@ import SwiftUI
 /// off and a button to remove it.
 ///
 /// Settings are shown, and changed, at the playhead: a keyframed one gets a
-/// keyframe there. While a slider is dragged, the change is played straight
-/// away and made one undo step when it's let go.
+/// keyframe there.
 struct AudioEffectsSection: View {
     @Environment(ProjectEditor.self) private var editor
     let clipID: Clip.ID
@@ -24,16 +23,12 @@ struct AudioEffectsSection: View {
                 Text("Inspector.Audio")
             }
             ForEach(clip.effects.filter { !$0.kind.isVideo }) { effect in
+                let editing = EffectEditing(editor: editor, clip: clip, effect: effect)
                 Section {
-                    // The playhead only matters, and is only followed, for
-                    // settings that change over time.
-                    let time = effect.kind.isKeyframed ? localTime(in: clip) : .zero
-                    AudioEffectEditor(effect: effect, time: time, keyframeTime: keyframeTime(in: clip)) { kind, isFinal in
-                        change(effect.id, isFinal: isFinal) { $0.kind = kind }
-                    }
-                    .disabled(!effect.isEnabled)
+                    AudioEffectEditor(editing: editing)
+                        .disabled(!effect.isEnabled)
                 } header: {
-                    header(for: effect)
+                    header(for: editing)
                 }
             }
         }
@@ -47,102 +42,39 @@ struct AudioEffectsSection: View {
         return item.kind != .image && (item.metadata.hasAudio || item.metadata.duration == .zero)
     }
 
-    /// Where a diamond sets or takes away a keyframe: the playhead's time
-    /// in the clip, read when it's pressed, or nil while it's off the clip.
-    private func keyframeTime(in clip: Clip) -> () -> CMTime? {
-        let editor = editor
-        return { editor.isPlayheadOn(clip) ? editor.clipTime(in: clip) : nil }
-    }
-
-    /// The playhead's time from the clip's start, kept within the clip.
-    private func localTime(in clip: Clip) -> CMTime {
-        min(max(clip.localTime(editor.playback.currentTime), .zero), clip.duration)
-    }
-
     private var addMenu: some View {
         Menu("Inspector.Audio.AddEffect") {
-            Button("AudioEffect.Gain") { add(.gain(Gain())) }
-            Button("AudioEffect.Pan") { add(.pan(Pan())) }
-            Button("AudioEffect.Equalizer") { add(.equalizer(Equalizer())) }
-            Button("AudioEffect.Delay") { add(.delay(Delay())) }
-            Button("AudioEffect.Reverb") { add(.reverb(Reverb())) }
+            Button("AudioEffect.Gain") { editor.addEffect(.gain(Gain()), toClip: clipID) }
+            Button("AudioEffect.Pan") { editor.addEffect(.pan(Pan()), toClip: clipID) }
+            Button("AudioEffect.Equalizer") { editor.addEffect(.equalizer(Equalizer()), toClip: clipID) }
+            Button("AudioEffect.Delay") { editor.addEffect(.delay(Delay()), toClip: clipID) }
+            Button("AudioEffect.Reverb") { editor.addEffect(.reverb(Reverb()), toClip: clipID) }
         }
     }
 
-    private func header(for effect: Effect) -> some View {
-        HStack {
+    private func header(for editing: EffectEditing) -> some View {
+        let effect = editing.effect
+        return HStack {
             Text(AudioEffectEditor.name(of: effect.kind))
             Spacer()
-            Toggle("Inspector.Effect.Enabled", isOn: Binding {
-                effect.isEnabled
-            } set: { isOn in
-                change(effect.id, isFinal: true) { $0.isEnabled = isOn }
-            })
-            .labelsHidden()
-            .toggleStyle(.switch)
-            .controlSize(.mini)
-            // Turned on, it would do nothing.
-            .disabled(effect.kind.isUnsupported)
-            Button("Inspector.Effect.Remove", systemImage: "minus.circle") { remove(effect.id) }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-        }
-    }
-
-    // MARK: - Editing
-
-    private func add(_ kind: Effect.Kind) {
-        editor.perform(String(localized: "Action.AddEffect")) { project in
-            update(&project) { $0.effects.append(Effect(kind)) }
-        }
-    }
-
-    private func remove(_ effectID: Effect.ID) {
-        editor.perform(String(localized: "Action.RemoveEffect")) { project in
-            update(&project) { $0.effects.removeAll { $0.id == effectID } }
-        }
-    }
-
-    /// Changes one of the clip's effects: played at once, and, once it's
-    /// final, made an undo step.
-    private func change(_ effectID: Effect.ID, isFinal: Bool, _ body: @escaping (inout Effect) -> Void) {
-        let apply: (inout Project) -> Void = { project in
-            update(&project) { clip in
-                guard let index = clip.effects.firstIndex(where: { $0.id == effectID }) else { return }
-                body(&clip.effects[index])
+            Toggle("Inspector.Effect.Enabled", isOn: editing.binding(\.isEnabled))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                // Turned on, it would do nothing.
+                .disabled(effect.kind.isUnsupported)
+            Button("Inspector.Effect.Remove", systemImage: "minus.circle") {
+                editor.removeEffect(effect.id, fromClip: clipID)
             }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
         }
-        let actionName = String(localized: "Action.ChangeEffect")
-        // A drag of its own, not joining another gesture under way, which
-        // it'd start again from before.
-        if editor.gestureActionName != actionName {
-            if isFinal {
-                editor.perform(actionName, apply)
-                return
-            }
-            editor.beginGesture(actionName)
-        }
-        editor.updateGesture(apply)
-        if isFinal { editor.endGesture() }
-    }
-
-    private func update(_ project: inout Project, _ body: (inout Clip) -> Void) {
-        guard let (track, _) = project.clip(id: clipID), let index = project.trackIndex(id: track.id) else { return }
-        project.tracks[index].update(clipID, body)
     }
 }
 
 /// One audio effect's settings.
 struct AudioEffectEditor: View {
-    let effect: Effect
-    /// The time from the clip's start that the settings are shown at.
-    let time: CMTime
-    /// Where a diamond sets or takes away a keyframe, read when it's
-    /// pressed; nil while the playhead's off the clip.
-    var keyframeTime: () -> CMTime? = { nil }
-    /// Hands back the effect with a setting changed, and whether the change
-    /// is final or a step of a drag.
-    let onChange: (Effect.Kind, Bool) -> Void
+    let editing: EffectEditing
 
     static func name(of kind: Effect.Kind) -> String {
         switch kind {
@@ -159,81 +91,43 @@ struct AudioEffectEditor: View {
     private static let rooms: [Reverb.Room] = [.smallRoom, .mediumRoom, .largeHall, .cathedral, .plate]
 
     var body: some View {
-        switch effect.kind {
-        case .gain(let gain):
-            slider("AudioEffect.Gain.Level", gain, \.decibels, range: -24...24, format: Self.decibels, wrap: Effect.Kind.gain)
-        case .pan(let pan):
-            slider("AudioEffect.Pan.Position", pan, \.position, range: -1...1, format: Self.pan, wrap: Effect.Kind.pan)
+        switch editing.effect.kind {
+        case .gain:
+            ParameterSlider("AudioEffect.Gain.Level", editing.parameter(\.gain.decibels), in: -24...24, format: Self.decibels)
+        case .pan:
+            ParameterSlider("AudioEffect.Pan.Position", editing.parameter(\.pan.position), in: -1...1, format: Self.pan)
         case .equalizer(let equalizer):
             ForEach(equalizer.bands.indices, id: \.self) { index in
                 VStack(alignment: .leading) {
                     Text(verbatim: String(format: String(localized: "AudioEffect.Equalizer.Band"), (index + 1).formatted()))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    slider("AudioEffect.Equalizer.Frequency", equalizer, \.bands[index].frequency, range: 20...20_000,
-                           scale: .logarithmic, format: Self.hertz, wrap: Effect.Kind.equalizer)
-                    slider("AudioEffect.Equalizer.Gain", equalizer, \.bands[index].gain, range: -24...24,
-                           format: Self.decibels, wrap: Effect.Kind.equalizer)
-                    slider("AudioEffect.Equalizer.Bandwidth", equalizer, \.bands[index].bandwidth, range: 0.05...5,
-                           format: Self.octaves, wrap: Effect.Kind.equalizer)
+                    ParameterSlider("AudioEffect.Equalizer.Frequency", editing.parameter(\.equalizer.bands[index].frequency),
+                                    in: 20...20_000, isLogarithmic: true, format: Self.hertz)
+                    ParameterSlider("AudioEffect.Equalizer.Gain", editing.parameter(\.equalizer.bands[index].gain),
+                                    in: -24...24, format: Self.decibels)
+                    ParameterSlider("AudioEffect.Equalizer.Bandwidth", editing.parameter(\.equalizer.bands[index].bandwidth),
+                                    in: 0.05...5, format: Self.octaves)
                 }
             }
-        case .delay(let delay):
-            slider("AudioEffect.Delay.Time", delay, \.time, range: 0.01...2, format: Self.seconds, wrap: Effect.Kind.delay)
-            slider("AudioEffect.Delay.Feedback", delay, \.feedback, range: 0...0.95, format: Self.percent, wrap: Effect.Kind.delay)
-            slider("AudioEffect.Mix", delay, \.mix, range: 0...1, format: Self.percent, wrap: Effect.Kind.delay)
-        case .reverb(let reverb):
-            Picker("AudioEffect.Reverb.Room", selection: Binding {
-                reverb.room
-            } set: { room in
-                var reverb = reverb
-                reverb.room = room
-                onChange(.reverb(reverb), true)
-            }) {
+        case .delay:
+            ParameterSlider("AudioEffect.Delay.Time", editing.parameter(\.delay.time), in: 0.01...2, format: Self.seconds)
+            ParameterSlider("AudioEffect.Delay.Feedback", editing.parameter(\.delay.feedback), in: 0...0.95,
+                            format: ParameterFormat.percent)
+            ParameterSlider("AudioEffect.Mix", editing.parameter(\.delay.mix), in: 0...1, format: ParameterFormat.percent)
+        case .reverb:
+            Picker("AudioEffect.Reverb.Room", selection: editing.binding(\.reverb.room)) {
                 ForEach(Self.rooms, id: \.self) { room in
                     Text(Self.name(of: room)).tag(room)
                 }
             }
-            slider("AudioEffect.Mix", reverb, \.mix, range: 0...1, format: Self.percent, wrap: Effect.Kind.reverb)
+            ParameterSlider("AudioEffect.Mix", editing.parameter(\.reverb.mix), in: 0...1, format: ParameterFormat.percent)
         case .colorCorrection, .mosaic:
             EmptyView()
         case .unsupported:
             Text("Inspector.Effect.Unsupported")
                 .foregroundStyle(.secondary)
         }
-    }
-
-    /// A slider for one of the effect's parameters, at `time`.
-    private func slider<Parameters>(
-        _ title: LocalizedStringResource, _ parameters: Parameters, _ path: WritableKeyPath<Parameters, MontageEngine.Animatable<Double>>,
-        range: ClosedRange<Double>, scale: AudioParameterSlider.Scale = .linear, format: @escaping (Double) -> String,
-        wrap: @escaping (Parameters) -> Effect.Kind
-    ) -> some View {
-        let time = self.time
-        let onChange = self.onChange
-        func changed(_ value: Double, isFinal: Bool) {
-            var parameters = parameters
-            parameters[keyPath: path] = parameters[keyPath: path].setting(value, at: time)
-            onChange(wrap(parameters), isFinal)
-        }
-        let keyframeTime = self.keyframeTime
-        let parameter = parameters[keyPath: path]
-        return AudioParameterSlider(
-            title: title, value: parameter.value(at: time), range: range, scale: scale, format: format,
-            onPreview: { changed($0, isFinal: false) }, onCommit: { changed($0, isFinal: true) },
-            keyframe: AudioParameterSlider.Keyframing(
-                isOnKeyframe: parameter.hasKeyframe(at: time), isAnimated: parameter.isAnimated,
-                // Not read from the playhead here, which would redraw the
-                // settings every frame while playing.
-                isEnabled: true,
-                toggle: {
-                    guard let time = keyframeTime() else { return }
-                    var parameters = parameters
-                    parameters[keyPath: path].toggleKeyframe(at: time)
-                    onChange(wrap(parameters), true)
-                }
-            )
-        )
     }
 
     private static func name(of room: Reverb.Room) -> LocalizedStringKey {
@@ -271,40 +165,48 @@ struct AudioEffectEditor: View {
         Measurement(value: value * 1000, unit: UnitDuration.milliseconds)
             .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0))))
     }
-
-    private static func percent(_ value: Double) -> String {
-        value.formatted(.percent.precision(.fractionLength(0)))
-    }
 }
 
-private extension Effect.Kind {
-    /// Whether any of the effect's settings has keyframes.
-    var isKeyframed: Bool {
-        switch self {
-        case .gain(let gain): gain.decibels.isAnimated
-        case .pan(let pan): pan.position.isAnimated
-        case .equalizer(let equalizer):
-            equalizer.bands.contains { $0.frequency.isAnimated || $0.gain.isAnimated || $0.bandwidth.isAnimated }
-        case .delay(let delay): delay.time.isAnimated || delay.feedback.isAnimated || delay.mix.isAnimated
-        case .reverb(let reverb): reverb.mix.isAnimated
-        case .colorCorrection, .mosaic, .unsupported: false
+/// Each kind of audio effect's parameters, reached by key path.
+private extension Effect {
+    var gain: Gain {
+        get {
+            if case .gain(let gain) = kind { return gain }
+            return Gain()
         }
+        set { kind = .gain(newValue) }
     }
-}
 
-private extension MontageEngine.Animatable<Double> {
-    /// The parameter set to a value at a time from the clip's start: the
-    /// value throughout if it has no keyframes, or else a keyframe at the
-    /// time, so a keyframed parameter keeps moving.
-    func setting(_ newValue: Double, at time: CMTime) -> Self {
-        var parameter = self
-        if parameter.isAnimated {
-            let interpolation = keyframes.last { $0.time <= time }?.interpolation ?? .linear
-            parameter.setKeyframe(Keyframe(time: time, value: newValue, interpolation: interpolation))
-        } else {
-            parameter.value = newValue
+    var pan: Pan {
+        get {
+            if case .pan(let pan) = kind { return pan }
+            return Pan()
         }
-        return parameter
+        set { kind = .pan(newValue) }
+    }
+
+    var equalizer: Equalizer {
+        get {
+            if case .equalizer(let equalizer) = kind { return equalizer }
+            return Equalizer()
+        }
+        set { kind = .equalizer(newValue) }
+    }
+
+    var delay: Delay {
+        get {
+            if case .delay(let delay) = kind { return delay }
+            return Delay()
+        }
+        set { kind = .delay(newValue) }
+    }
+
+    var reverb: Reverb {
+        get {
+            if case .reverb(let reverb) = kind { return reverb }
+            return Reverb()
+        }
+        set { kind = .reverb(newValue) }
     }
 }
 

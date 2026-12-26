@@ -191,8 +191,8 @@ extension Project {
     /// same stretch of the same media at the same time, so the two can be
     /// edited apart. The video clip plays only its picture from then on.
     ///
-    /// The sound goes on the first audio track with room for it, or on a new
-    /// one, and takes the clip's volume and audio effects with it; its video
+    /// The sound goes on the first unlocked audio track with room for it, or on a new
+    /// one, and takes the clip's volume, fades and audio effects with it; its video
     /// effects stay. Returns the audio clip's ID, or nil if the clip has no
     /// sound to detach.
     @discardableResult
@@ -206,20 +206,19 @@ extension Project {
         audio.speedCurve = clip.speedCurve
         audio.isReversed = clip.isReversed
         audio.preservesPitch = clip.preservesPitch
+        audio.audioFadeIn = clip.audioFadeIn
+        audio.audioFadeOut = clip.audioFadeOut
         let linkID = clip.linkID ?? UUID()
         audio.linkID = linkID
         tracks[trackIndex].update(id) { clip in
             clip.linkID = linkID
             clip.isAudioDetached = true
             clip.volume = Animatable(1)
+            clip.audioFadeIn = .zero
+            clip.audioFadeOut = .zero
             clip.effects.removeAll { !$0.kind.isVideo }
         }
-        let range = clip.timelineRange
-        let free = tracks.indices.first { index in
-            tracks[index].kind == .audio
-                && !tracks[index].clips.contains { $0.timelineStart < range.end && $0.timelineRange.end > range.start }
-        }
-        let audioTrack = free ?? insertTrack(of: .audio)
+        let audioTrack = self.trackIndex(for: .audio, fitting: clip.timelineRange, preferring: nil)
         tracks[audioTrack].insert(audio)
         return audio.id
     }

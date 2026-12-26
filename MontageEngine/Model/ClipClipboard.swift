@@ -154,7 +154,8 @@ extension Project {
         for transition in clipboard.transitions {
             guard let outgoing = ids[transition.outgoingClipID], let incoming = ids[transition.incomingClipID] else { continue }
             transitions.append(ClipTransition(
-                kind: transition.kind, from: outgoing, to: incoming, beforeCut: transition.beforeCut, afterCut: transition.afterCut
+                kind: transition.kind, from: outgoing, to: incoming, beforeCut: transition.beforeCut, afterCut: transition.afterCut,
+                direction: transition.direction
             ))
         }
         return added

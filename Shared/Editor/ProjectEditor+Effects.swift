@@ -83,7 +83,7 @@ extension ProjectEditor {
     }
 
     /// Changes an effect: at once, as an undo step of its own, or as part of
-    /// a drag that `endEffectChange` finishes.
+    /// a drag that `endGesture` finishes.
     func changeEffect(
         _ effectID: Effect.ID, ofClip clipID: Clip.ID, continuously: Bool = false, _ change: (inout Effect) -> Void
     ) {
@@ -96,9 +96,5 @@ extension ProjectEditor {
         } else {
             perform(actionName) { $0.updateEffect(effectID, ofClip: clipID, change) }
         }
-    }
-
-    func endEffectChange() {
-        endGesture()
     }
 }

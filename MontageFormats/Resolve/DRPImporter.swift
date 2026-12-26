@@ -71,20 +71,6 @@ struct DRPImporter {
         return try importer.run()
     }
 
-    private init(archive: ZipArchive, baseURL: URL?) {
-        self.archive = archive
-        self.baseURL = baseURL
-    }
-
-    /// Whether data is a ZIP archive laid out as a Resolve project or
-    /// timeline export is, with a `project.xml` at its root beside the
-    /// media pool or timelines.
-    static func isResolveArchive(_ data: Data) -> Bool {
-        guard ZipArchive.hasSignature(data), let archive = try? ZipArchive(data: data) else { return false }
-        return archive.entry(at: "project.xml") != nil
-            && archive.entries.contains { $0.path.hasPrefix("SeqContainer") || $0.path.hasPrefix("MediaPool/") }
-    }
-
     // MARK: - Version
 
     /// The Resolve version and project schema version an XML file in the
@@ -341,6 +327,15 @@ struct DRPImporter {
         var frameDuration: CMTime
         /// The part of the timeline a containing clip shows.
         var window: CMTimeRange?
+        /// The tracks brought in: a compound clip's pictures and its sound
+        /// are clips of their own, each bringing in its own kind.
+        var kinds: Set<Track.Kind> = [.video, .audio]
+        /// Whether pictures play the sound linked to them.
+        var playsLinkedSound = true
+
+        /// A clip as placed here: a compound clip used twice has the same
+        /// clips at two places.
+        func key(_ id: String) -> String { "\(id)@\(base.value)/\(base.timescale)" }
 
         func time(_ frame: Int64) -> CMTime {
             base + duration(frame - origin)
@@ -365,18 +360,21 @@ struct DRPImporter {
         // its own track would import it, whatever order the tracks came in.
         sequenceTracks = sequenceTracks.filter { $0.kind == .video } + sequenceTracks.filter { $0.kind != .video }
         // An angle's picture plays without its sound, which is an angle of its own.
-        let audioItems = angle != nil ? [] : sequenceTracks.filter { $0.kind == .audio }.flatMap { Self.items(of: $0.element) }
+        let audioItems = angle != nil || !placement.playsLinkedSound ? [] : sequenceTracks.filter { $0.kind == .audio }.flatMap { Self.items(of: $0.element) }
         var videoIndex = 0, audioIndex = 0
         for track in sequenceTracks {
             let trackLane: Int
             switch track.kind {
             case .video:
+                guard placement.kinds.contains(.video) else { continue }
                 trackLane = lane + videoIndex
                 videoIndex += 1
             case .audio:
+                guard placement.kinds.contains(.audio) else { continue }
                 trackLane = lane - audioIndex
                 audioIndex += 1
             case .subtitle:
+                guard placement.kinds.contains(.video) else { continue }
                 for item in Self.items(of: track.element) {
                     let start = ResolveBlobs.frames(item.child("Start")?.text).map { placement.time($0.whole) }
                     if let window = placement.window, let start,
@@ -436,7 +434,7 @@ struct DRPImporter {
             report.add(.setting(name: item.name), clipName: name, time: timelineStart)
             return
         }
-        if let id = item["DbId"], mergedAudio.contains(id) { return }
+        if let id = item["DbId"], mergedAudio.contains(placement.key(id)) { return }
         if prettyType.localizedCaseInsensitiveContains("title") {
             report.add(.title, clipName: name, time: timelineStart)
             return
@@ -453,10 +451,23 @@ struct DRPImporter {
             expansions += 1
             let rate = sequences[inner].flatMap(Self.frameRate)
             let innerStart = poolItem.isTimeline ? startFrame(of: inner, fps: rate ?? 24) : 0
-            let nested = Placement(
+            var nested = Placement(
                 base: timelineStart, origin: innerStart + (inPoint ?? 0),
-                frameDuration: rate.map(Self.frameDuration) ?? placement.frameDuration, window: window
+                frameDuration: rate.map(Self.frameDuration) ?? placement.frameDuration, window: window,
+                kinds: placement.kinds, playsLinkedSound: placement.playsLinkedSound
             )
+            if track == .audio {
+                nested.kinds = [.audio]
+            } else {
+                // Its sound, if the timeline has it as a clip of its own.
+                let sounds = audioItems.filter { $0.child("MediaRef")?.text == item.child("MediaRef")?.text }
+                if !sounds.isEmpty {
+                    nested.kinds = [.video]
+                    nested.playsLinkedSound = sounds.contains {
+                        $0.child("Start")?.text == item.child("Start")?.text && $0.child("Duration")?.text == item.child("Duration")?.text
+                    }
+                }
+            }
             importTracks(of: inner, placement: nested, lane: lane, visiting: visiting.union([inner]))
             if Self.hasSettings(item, isVideo: track == .video, frameDuration: placement.frameDuration) { report.add(.nestedSettings, clipName: name, time: timelineStart) }
             return
@@ -520,10 +531,10 @@ struct DRPImporter {
                 audio.child("MediaRef")?.text == item.child("MediaRef")?.text
                     && audio.child("Start")?.text == item.child("Start")?.text
                     && audio.child("Duration")?.text == item.child("Duration")?.text
-                    && !mergedAudio.contains(audio["DbId"] ?? "")
+                    && !mergedAudio.contains(placement.key(audio["DbId"] ?? ""))
             }
             if let first = inStep.first, let id = first["DbId"] {
-                mergedAudio.insert(id)
+                mergedAudio.insert(placement.key(id))
                 linkedAudio = first
             } else if mediaItem.metadata.hasAudio {
                 clip.isAudioDetached = true

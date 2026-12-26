@@ -170,14 +170,12 @@ enum OTIOTime {
         return CMTime(value: Int64((seconds * 1_000_000).rounded()), timescale: 1_000_000)
     }
 
-    /// A `TimeRange`.
     static func range(_ object: Any?) -> CMTimeRange? {
         guard let object = object as? [String: Any],
               let start = time(object["start_time"]), let duration = time(object["duration"]) else { return nil }
         return CMTimeRange(start: start, duration: duration)
     }
 
-    /// The rate a `RationalTime` is counted at.
     static func rate(of object: Any?) -> Double? {
         ((object as? [String: Any])?["rate"] as? NSNumber)?.doubleValue
     }

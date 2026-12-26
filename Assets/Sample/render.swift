@@ -90,10 +90,10 @@ extension CGContext {
         restoreGState()
     }
 
-    func glow(_ center: CGPoint, _ radius: Double, _ color: RGB, _ alpha: Double, inner: Double = 0) {
+    func glow(_ center: CGPoint, _ radius: Double, _ color: RGB, _ alpha: Double) {
         let gradient = CGGradient(colorsSpace: sRGB, colors: [color.cg(alpha), color.cg(alpha * 0.35), color.cg(0)] as CFArray,
                                   locations: [0, 0.35, 1])!
-        drawRadialGradient(gradient, startCenter: center, startRadius: inner, endCenter: center, endRadius: radius, options: [])
+        drawRadialGradient(gradient, startCenter: center, startRadius: 0, endCenter: center, endRadius: radius, options: [])
     }
 
     func disc(_ center: CGPoint, _ radius: Double, _ color: CGColor) {
@@ -145,10 +145,7 @@ func ridgePath(_ y: (Double) -> Double, bottom: Double = H, x0: Double = -20, x1
 struct Clouds {
     struct Cloud { var x, y, scale, speed: Double; var puffs: [(dx: Double, dy: Double, r: Double, phase: Double)] }
     var clouds: [Cloud] = []
-    var shade: RGB
-    init(_ rng: inout RNG, count: Int, yRange: ClosedRange<Double>, scale: ClosedRange<Double>, speed: ClosedRange<Double>,
-         shade: RGB = RGB(0xC9D6E6)) {
-        self.shade = shade
+    init(_ rng: inout RNG, count: Int, yRange: ClosedRange<Double>, scale: ClosedRange<Double>, speed: ClosedRange<Double>) {
         for _ in 0..<count {
             var puffs: [(Double, Double, Double, Double)] = []
             for _ in 0..<14 {
@@ -161,7 +158,7 @@ struct Clouds {
         }
     }
 
-    func draw(_ ctx: CGContext, _ t: Double, alpha: Double = 1, tint: RGB = RGB(0xFFFFFF)) {
+    func draw(_ ctx: CGContext, _ t: Double) {
         for cloud in clouds {
             let span = W + 800
             let x = (cloud.x + cloud.speed * t + 400).truncatingRemainder(dividingBy: span) - 400
@@ -169,8 +166,8 @@ struct Clouds {
                 for puff in cloud.puffs {
                     let r = puff.r * cloud.scale * (1 + 0.08 * sin(t * 0.7 + puff.phase))
                     let center = CGPoint(x: x + puff.dx * cloud.scale, y: cloud.y + puff.dy * cloud.scale + (pass == 0 ? r * 0.25 : 0))
-                    let color = pass == 0 ? shade : tint
-                    let gradient = CGGradient(colorsSpace: sRGB, colors: [color.cg(alpha * 0.95), color.cg(alpha * 0.8), color.cg(0)] as CFArray,
+                    let color = RGB(pass == 0 ? 0xC9D6E6 : 0xFFFFFF)
+                    let gradient = CGGradient(colorsSpace: sRGB, colors: [color.cg(0.95), color.cg(0.8), color.cg(0)] as CFArray,
                                               locations: [0, 0.55, 1])!
                     ctx.drawRadialGradient(gradient, startCenter: center, startRadius: 0, endCenter: center, endRadius: r, options: [])
                 }
@@ -179,12 +176,12 @@ struct Clouds {
     }
 }
 
-func stars(_ ctx: CGContext, _ seed: UInt64, count: Int, maxY: Double, t: Double, alpha: Double = 1) {
+func stars(_ ctx: CGContext, _ seed: UInt64, count: Int, maxY: Double, t: Double) {
     var rng = RNG(seed)
     for _ in 0..<count {
         let x = rng.d(0, W), y = rng.d(0, maxY), r = rng.d(0.6, 2.2), phase = rng.d(0, 6.3), speed = rng.d(0.5, 3)
         let twinkle = 0.55 + 0.45 * sin(t * speed + phase)
-        ctx.disc(CGPoint(x: x, y: y), r, C(0xFFFFFF, alpha * twinkle * clamp(1.2 - y / maxY)))
+        ctx.disc(CGPoint(x: x, y: y), r, C(0xFFFFFF, twinkle * clamp(1.2 - y / maxY)))
     }
 }
 

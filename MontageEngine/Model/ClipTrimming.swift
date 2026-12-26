@@ -82,10 +82,13 @@ extension Clip {
     }
 
     /// The part of the clip before a time inside it, and the part after,
-    /// which show the same frames as the clip did. The part after keeps the
+    /// which show the same frames as the clip did, and whose sound doesn't
+    /// fade at the cut. The part after keeps the
     /// clip's ID; the caller gives one of them its own.
     public func cut(at time: CMTime, isStill: Bool) -> (before: Clip, after: Clip) {
         var (before, after) = (self, self)
+        before.audioFadeOut = .zero
+        after.audioFadeIn = .zero
         guard let speedCurve, !isStill else {
             before.moveEnd(to: time)
             after.moveStart(to: time, isStill: isStill)
@@ -134,13 +137,6 @@ enum KeyframeChange {
 }
 
 extension Effect {
-    /// Moves every keyframe of the effect's parameters, and its mask's,
-    /// along by `offset`.
-    mutating func shiftKeyframes(by offset: CMTime) {
-        guard offset != .zero else { return }
-        changeKeyframes(.retime { $0 + offset })
-    }
-
     /// Changes every keyframe of the effect's parameters, and its mask's.
     mutating func changeKeyframes(_ retime: KeyframeChange) {
         mask?.changeKeyframes(retime)
@@ -193,11 +189,6 @@ extension Effect {
 }
 
 extension Mask {
-    /// Moves every keyframe of the mask's parameters along by `offset`.
-    mutating func shiftKeyframes(by offset: CMTime) {
-        changeKeyframes(.retime { $0 + offset })
-    }
-
     mutating func changeKeyframes(_ retime: KeyframeChange) {
         center = center.retimed(retime)
         size = size.retimed(retime)
@@ -210,10 +201,7 @@ extension Mask {
 extension Animatable {
     /// The same parameter with every keyframe moved along by `offset`.
     func shifted(by offset: CMTime) -> Animatable {
-        guard isAnimated, offset != .zero else { return self }
-        var keyframes = self.keyframes
-        for index in keyframes.indices { keyframes[index].time = keyframes[index].time + offset }
-        return Animatable(value, keyframes: keyframes)
+        retimed(.retime { $0 + offset })
     }
 
     /// The same parameter with every keyframe changed.

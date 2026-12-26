@@ -134,28 +134,20 @@ extension Project {
         let video = tracks.indices.filter { tracks[$0].kind == .video }
         let visible = video.filter { !tracks[$0].isHidden && !tracks[$0].isLocked }
         let covered = visible.last { !isFree($0) }
-        let index = visible.first { $0 > (covered ?? -1) && isFree($0) } ?? {
-            let index = video.last.map { $0 + 1 } ?? tracks.firstIndex { $0.kind == .audio } ?? tracks.endIndex
-            tracks.insert(Track(kind: .video), at: index)
-            return index
-        }()
+        let index = visible.first { $0 > (covered ?? -1) && isFree($0) } ?? insertTrack(of: .video)
         tracks[index].insert(clip)
         return clip.id
     }
 
     /// A track of a kind that's empty over `range`: the preferred one, the
     /// first of the kind, or a new one after the last of its kind.
-    private mutating func trackIndex(for kind: Track.Kind, fitting range: CMTimeRange, preferring trackID: Track.ID?) -> Int {
+    mutating func trackIndex(for kind: Track.Kind, fitting range: CMTimeRange, preferring trackID: Track.ID?) -> Int {
         func fits(_ track: Track) -> Bool {
             track.kind == kind && !track.isLocked && !track.clips.contains { !$0.timelineRange.intersection(range).isEmpty }
         }
         if let trackID, let index = self.trackIndex(id: trackID), fits(tracks[index]) { return index }
         if let index = tracks.firstIndex(where: fits) { return index }
-        let index = kind == .video
-            ? (tracks.lastIndex { $0.kind == .video }.map { $0 + 1 } ?? tracks.firstIndex { $0.kind == .audio } ?? tracks.endIndex)
-            : tracks.endIndex
-        tracks.insert(Track(kind: kind), at: index)
-        return index
+        return insertTrack(of: kind)
     }
 }
 
@@ -169,12 +161,4 @@ public struct ClipPlacement: Equatable, Sendable {
     /// Whether the track is one the drop would add.
     public var isNewTrack: Bool
     public var range: CMTimeRange
-
-    public init(mediaID: MediaItem.ID, trackID: Track.ID, kind: Track.Kind, isNewTrack: Bool, range: CMTimeRange) {
-        self.mediaID = mediaID
-        self.trackID = trackID
-        self.kind = kind
-        self.isNewTrack = isNewTrack
-        self.range = range
-    }
 }

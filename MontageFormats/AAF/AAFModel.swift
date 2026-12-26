@@ -97,7 +97,6 @@ extension AAFProperty {
         // MetaDictionary, MetaDefinition, ClassDefinition
         static let classDefinitions: UInt16 = 0x0003
         static let metaIdentification: UInt16 = 0x0005
-        static let metaName: UInt16 = 0x0006
         static let parentClass: UInt16 = 0x0008
         // Component
         static let dataDefinition: UInt16 = 0x0201
@@ -107,8 +106,6 @@ extension AAFProperty {
         // Event
         static let position: UInt16 = 0x0601
         static let comment: UInt16 = 0x0602
-        // CommentMarker
-        static let annotation: UInt16 = 0x0901
         // OperationGroup
         static let operation: UInt16 = 0x0B01
         static let inputSegments: UInt16 = 0x0B02
@@ -163,7 +160,6 @@ extension AAFProperty {
         static let channels: UInt16 = 0x3D07
         // NetworkLocator, TextLocator
         static let urlString: UInt16 = 0x4001
-        static let locatorName: UInt16 = 0x4101
         // Mob
         static let mobID: UInt16 = 0x4401
         static let mobName: UInt16 = 0x4402
@@ -173,7 +169,6 @@ extension AAFProperty {
         static let essenceDescription: UInt16 = 0x4701
         // MobSlot
         static let slotID: UInt16 = 0x4801
-        static let slotName: UInt16 = 0x4802
         static let segment: UInt16 = 0x4803
         // EventMobSlot, TimelineMobSlot
         static let eventEditRate: UInt16 = 0x4901

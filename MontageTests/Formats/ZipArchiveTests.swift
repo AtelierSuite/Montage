@@ -145,7 +145,6 @@ struct ZipArchiveTests {
         ], zip64: zip64)
         // From a slice that doesn't start at zero, as data read whole may be.
         let archive = try ZipArchive(data: (Data([1, 2, 3]) + data).dropFirst(3))
-        #expect(archive.url == nil)
         #expect(archive.entries.map(\.path) == ["Project/Stored.txt", "Media/Binary.bin"])
         let stored = try #require(archive.entry(at: "Project/Stored.txt"))
         #expect(try archive.data(for: stored, limit: 1 << 20) == Data(Self.text.utf8))

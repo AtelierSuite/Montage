@@ -54,6 +54,15 @@ private func project(_ tracks: [Track], media: [MediaItem] = SampleMedia.all) ->
     Project(media: media, tracks: tracks)
 }
 
+/// The part of a clip each video layer shows at a time, bottom layer first.
+private func videoSegments(
+    of built: BuiltComposition, at time: CMTime
+) -> [(layer: CompositionLayer, segment: CompositionLayer.Segment)] {
+    built.videoLayers.flatMap { layer in
+        layer.segments.filter { $0.timelineRange.containsTime(time) }.map { (layer, $0) }
+    }
+}
+
 private func build(_ project: Project, resolver: MediaResolver = SampleMedia.resolver) async throws -> BuiltComposition {
     try await CompositionBuilder(project: project, mediaResolver: resolver).build()
 }
@@ -98,9 +107,9 @@ struct CompositionBuilderTests {
         #expect(instructions.map(\.timeRange) == [range(0, 2), range(2, 2), range(4, 2)])
         #expect(instructions.map { ($0 as? CompositorInstruction)?.layers.count } == [1, 0, 1])
 
-        #expect(built.videoSegments(at: seconds(1)).map(\.segment.clipID) == [first.id])
-        #expect(built.videoSegments(at: seconds(3)).isEmpty)
-        #expect(built.videoSegments(at: seconds(5)).map(\.segment.sourceRange) == [range(3, 2)])
+        #expect(videoSegments(of: built, at: seconds(1)).map(\.segment.clipID) == [first.id])
+        #expect(videoSegments(of: built, at: seconds(3)).isEmpty)
+        #expect(videoSegments(of: built, at: seconds(5)).map(\.segment.sourceRange) == [range(3, 2)])
     }
 
     @Test func aTransitionShowsBothClipsHandlesOnALayerOfItsOwn() async throws {
@@ -181,7 +190,7 @@ struct CompositionBuilderTests {
         let topID = built.videoLayers[1].compositionTrackID
         let bottomID = built.videoLayers[0].compositionTrackID
         #expect(instructions[1].layers.map(\.trackID) == [bottomID, topID])
-        #expect(built.videoSegments(at: seconds(2)).map(\.layer.trackID) == [bottom.id, top.id])
+        #expect(videoSegments(of: built, at: seconds(2)).map(\.layer.trackID) == [bottom.id, top.id])
     }
 
     @Test func hiddenTracksLeaveTheirPictureAndMutedTracksTheirSound() async throws {
@@ -236,7 +245,7 @@ struct CompositionBuilderTests {
 
         #expect(built.skippedClips.map(\.clipID) == [missing.id, unknown.id])
         #expect(built.skippedClips.map(\.reason) == [.fileNotFound, .mediaNotInProject])
-        #expect(built.missingMedia == [SampleMedia.portrait.id, unknown.mediaID!])
+        #expect(built.skippedClips.map(\.mediaID) == [SampleMedia.portrait.id, unknown.mediaID])
         // What's left out plays as empty time, so the clip after it keeps its
         // place; at the end, the composition stops with the last clip placed.
         #expect(built.videoLayers.first?.segments.map(\.timelineRange) == [range(2, 2)])
@@ -276,7 +285,7 @@ struct CompositionBuilderTests {
         #expect(built.composition.duration == seconds(5))
         let instructions = try #require(built.videoComposition).instructions
         #expect(instructions.map(\.timeRange) == [range(0, 2), range(2, 3)])
-        #expect(built.videoSegments(at: seconds(3)).map(\.segment.clipID) == [title.id])
+        #expect(videoSegments(of: built, at: seconds(3)).map(\.segment.clipID) == [title.id])
     }
 
     @Test(arguments: [false, true])
@@ -298,8 +307,8 @@ struct CompositionBuilderTests {
         // The picture shows for its two seconds, then black under the tail.
         let instructions = try #require(built.videoComposition).instructions
         #expect(instructions.last?.timeRange.end == seconds(2.7))
-        #expect(built.videoSegments(at: seconds(1)).map(\.segment.clipID) == [picture.id])
-        #expect(built.videoSegments(at: seconds(2.4)).isEmpty)
+        #expect(videoSegments(of: built, at: seconds(1)).map(\.segment.clipID) == [picture.id])
+        #expect(videoSegments(of: built, at: seconds(2.4)).isEmpty)
         // Nothing here needs a copy made.
         #expect(DerivedMedia.sorts.allSatisfy { $0.media(neededIn: timeline).isEmpty })
     }
@@ -369,10 +378,9 @@ struct LayerTransformTests {
     private let renderSize = CGSize(width: 1920, height: 1080)
 
     private func frame(of size: CGSize, preferredTransform: CGAffineTransform = .identity, clipTransform: ClipTransform = ClipTransform()) -> CGRect {
-        let transform = CompositionBuilder.layerTransform(
-            naturalSize: size, preferredTransform: preferredTransform, clipTransform: clipTransform,
-            renderSize: renderSize, at: .zero
-        )
+        let transform = FrameComposer.fitTransform(
+            naturalSize: size, preferredTransform: preferredTransform, renderSize: renderSize, fit: .fit
+        ).concatenating(FrameComposer.clipTransform(clipTransform, renderSize: renderSize, at: .zero))
         return CGRect(origin: .zero, size: size).applying(transform).integral
     }
 

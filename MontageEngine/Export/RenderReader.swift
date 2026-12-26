@@ -66,12 +66,6 @@ struct RenderReader {
         self.timeRange = timeRange
     }
 
-    /// How far through the time range a sample at this time is, from 0 to 1.
-    func fraction(at time: CMTime) -> Double {
-        guard time.isNumeric, timeRange.duration.seconds > 0 else { return 0 }
-        return min(max((time - timeRange.start).seconds / timeRange.duration.seconds, 0), 1)
-    }
-
     /// Throws the reader's error if it stopped before the end.
     func checkFinished() throws {
         if reader.status == .failed { throw ExportError.readFailed(reader.error) }

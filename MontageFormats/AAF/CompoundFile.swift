@@ -40,7 +40,6 @@ struct CompoundFile {
     }
 
     enum ReadError: Error, Equatable {
-        /// Not a compound file at all.
         case notCompoundFile
         /// A compound file, but damaged; what was wrong, for debugging.
         case malformed(String)
@@ -119,7 +118,6 @@ struct CompoundFile {
         }
         self.fat = fat
 
-        // The directory.
         let directory = try Self.read(chain: firstDirectorySector, fat: fat, sectorSize: sectorSize, data: data)
         let directoryBytes = ByteView(directory)
         var entries: [Entry] = []
@@ -211,7 +209,6 @@ struct CompoundFile {
 
     // MARK: - Streams
 
-    /// A stream's contents.
     func stream(at index: Int) throws(ReadError) -> Data {
         guard entries.indices.contains(index), entries[index].kind == .stream else {
             throw .malformed("not a stream")

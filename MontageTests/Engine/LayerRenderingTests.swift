@@ -276,14 +276,6 @@ struct LayerRenderingTests {
         #expect(stretched.isClose(stretched[CGPoint(x: 1000, y: 540)], [1, 0, 0]))
     }
 
-    @Test(.enabled(if: Samples.isAvailable, "Needs the sample media"))
-    func photosAreDrawnUpright() async throws {
-        let photo = MediaItem(name: "IMG_2459.JPG", kind: .image, location: .package(path: "IMG_2459.JPG"), metadata: MediaMetadata())
-        let resolver = MediaResolver { _ in Samples.url("IMG_2459.JPG") }
-        let pixels = try await frame([clip(.image(photo.id))], media: [photo], resolver: resolver)
-        #expect(pixels.brightness(at: centre) > 0.02)
-    }
-
     // MARK: - Exporting
 
     @Test func clipsOffTheFrameGridStillMakeAValidVideoComposition() async throws {

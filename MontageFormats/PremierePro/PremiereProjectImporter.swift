@@ -52,11 +52,6 @@ struct PremiereProjectImporter {
         return try importer.run()
     }
 
-    private init(graph: PremiereObjectGraph, baseURL: URL?) {
-        self.graph = graph
-        self.baseURL = baseURL
-    }
-
     private mutating func run() throws -> ImportedProject {
         // The sequence named as the project is, where there's one with
         // clips: a CS6 feature's "049-050A_mix.prproj" has 153 sequences,
@@ -400,12 +395,12 @@ struct PremiereProjectImporter {
         }
         var settingsFrom = [components]
 
+        // The sound in step with this clip, if it's on the timeline.
+        let inStep = audioItems.filter {
+            $0.mediaUID == item.mediaUID && $0.start == item.start && $0.end == item.end
+                && $0.inPoint == item.inPoint && !$0.isDisabled
+        }
         if kind == .video, mediaItem.kind != .audio {
-            // The sound in step with this picture, if it's on the timeline.
-            let inStep = audioItems.filter {
-                $0.mediaUID == item.mediaUID && $0.start == item.start && $0.end == item.end
-                    && $0.inPoint == item.inPoint && !$0.isDisabled
-            }
             if let first = inStep.first {
                 merged.formUnion(inStep.map { placement.key($0.id) })
                 settingsFrom.append(self.components(of: first))
@@ -416,10 +411,7 @@ struct PremiereProjectImporter {
             // A file's channels on several tracks are one clip in Montage,
             // which plays the file's sound whole.
             merged.insert(placement.key(item.id))
-            merged.formUnion(audioItems.filter {
-                $0.mediaUID == item.mediaUID && $0.start == item.start && $0.end == item.end
-                    && $0.inPoint == item.inPoint && !$0.isDisabled
-            }.map { placement.key($0.id) })
+            merged.formUnion(inStep.map { placement.key($0.id) })
         }
 
         for components in settingsFrom {
@@ -555,6 +547,11 @@ struct PremiereProjectImporter {
                 let lookup = ImportedParameters { number($0) }
                 if let kind = EffectMapping.xmeml(id: component.matchName, name: component.displayName, parameters: lookup,
                                                   frameWidth: settings.renderSize.width) {
+                    for setting in EffectMapping.settingsLeftOut(
+                        ofEffectNamed: component.displayName, id: component.matchName, parameters: lookup
+                    ) {
+                        report.add(.setting(name: setting), clipName: clipName, time: clip.timelineStart)
+                    }
                     clip.effects.append(Effect(isEnabled: component.isEnabled, kind))
                     continue
                 }

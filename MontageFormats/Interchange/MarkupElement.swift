@@ -136,10 +136,33 @@ struct MarkupElement: Equatable, Sendable {
         return result + padding + "</\(name)>\n"
     }
 
+    /// The string without the control characters XML can't hold, even
+    /// escaped. A vertical tab, a soft line break in text pasted from Word
+    /// and PowerPoint, becomes a line break.
+    static func legal(_ string: String) -> String {
+        func isIllegal(_ scalar: Unicode.Scalar) -> Bool {
+            switch scalar.value {
+            case 0x9, 0xA, 0xD: false
+            case 0..<0x20, 0xFFFE, 0xFFFF: true
+            default: false
+            }
+        }
+        guard string.unicodeScalars.contains(where: isIllegal) else { return string }
+        var result = String.UnicodeScalarView()
+        for scalar in string.unicodeScalars {
+            if scalar == "\u{B}" {
+                result.append("\n")
+            } else if !isIllegal(scalar) {
+                result.append(scalar)
+            }
+        }
+        return String(result)
+    }
+
     static func escape(_ string: String, quoting: Bool) -> String {
         var result = ""
         result.reserveCapacity(string.count)
-        for character in string {
+        for character in legal(string) {
             switch character {
             case "&": result += "&amp;"
             case "<": result += "&lt;"

@@ -74,7 +74,6 @@ public final class PackageMediaStore: Sendable {
         }
     }
 
-    /// The file behind a path in the package.
     public func url(forPackagePath path: String) -> URL? {
         guard ProjectPackage.isInsidePackage(path) else { return nil }
         let (packageURL, staged) = state.withLock { ($0.packageURL, $0.staged[path]) }
@@ -99,7 +98,6 @@ public final class PackageMediaStore: Sendable {
         }
     }
 
-    /// The staged file for a path in the package, if there is one.
     public func stagedURL(forPackagePath path: String) -> URL? {
         state.withLock { $0.staged[path] }
     }
@@ -115,6 +113,15 @@ public final class PackageMediaStore: Sendable {
     /// package already.
     public func stage(copying url: URL, takenPaths: Set<String> = []) throws -> String {
         try stage(named: url.lastPathComponent, takenPaths: takenPaths) { try FileManager.default.copyItem(at: url, to: $0) }
+    }
+
+    /// Copies a file chosen outside the app into staging. The read is
+    /// coordinated, so one in cloud storage that isn't on the device yet is
+    /// downloaded first.
+    public func stage(copyingCoordinated url: URL, takenPaths: Set<String> = []) throws -> String {
+        let isAccessing = url.startAccessingSecurityScopedResource()
+        defer { if isAccessing { url.stopAccessingSecurityScopedResource() } }
+        return try ProjectInterchange.coordinatedRead(url) { try stage(copying: $0, takenPaths: takenPaths) }
     }
 
     /// Moves a file into staging: one this app made for the purpose, such as

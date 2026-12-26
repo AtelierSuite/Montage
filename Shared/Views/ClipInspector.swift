@@ -98,7 +98,7 @@ struct EffectEditing {
             change: { parameter, continuously in
                 editor.changeEffect(effectID, ofClip: clipID, continuously: continuously) { $0[keyPath: keyPath] = parameter }
             },
-            endChange: { editor.endEffectChange() }
+            endChange: { editor.endGesture() }
         )
     }
 

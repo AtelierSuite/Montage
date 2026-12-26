@@ -39,10 +39,6 @@ public struct ColorCorrection: Equatable, Sendable {
 // Each adjustment is optional to read, so a correction saved before one
 // existed still opens, with that one left neutral.
 extension ColorCorrection: Codable {
-    private enum CodingKeys: String, CodingKey {
-        case exposure, brightness, contrast, saturation, temperature, tint, lift, gamma, gain, lut, lutIntensity
-    }
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let neutral = ColorCorrection()
@@ -59,21 +55,6 @@ extension ColorCorrection: Codable {
         // keeping the whole project from opening.
         lut = (try? container.decodeIfPresent(ColorLUT.self, forKey: .lut)) ?? nil
         lutIntensity = try container.decodeIfPresent(Animatable<Double>.self, forKey: .lutIntensity) ?? neutral.lutIntensity
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(exposure, forKey: .exposure)
-        try container.encode(brightness, forKey: .brightness)
-        try container.encode(contrast, forKey: .contrast)
-        try container.encode(saturation, forKey: .saturation)
-        try container.encode(temperature, forKey: .temperature)
-        try container.encode(tint, forKey: .tint)
-        try container.encode(lift, forKey: .lift)
-        try container.encode(gamma, forKey: .gamma)
-        try container.encode(gain, forKey: .gain)
-        try container.encodeIfPresent(lut, forKey: .lut)
-        try container.encode(lutIntensity, forKey: .lutIntensity)
     }
 }
 

@@ -7,7 +7,8 @@ import Testing
 /// The exporter's AVI pipeline writing through `AVIWriter`, end to end.
 @Suite(.enabled(if: Samples.isAvailable, "Needs the sample media"))
 struct AVIExportTests {
-    private func export(codec: ExportVideoCodec) async throws {
+    @Test(arguments: [ExportVideoCodec.motionJPEG, .h264])
+    func exportsAVI(codec: ExportVideoCodec) async throws {
         let range = CMTimeRange(start: CMTime(value: 1, timescale: 1), duration: CMTime(value: 2, timescale: 1))
         let source = try await RenderSource.file(at: Samples.url("IMG_3311.mp4"), timeRange: range)
         let settings = ExportSettings(format: .avi, codec: codec, resolution: .hd720, frameRate: .fps(30), quality: .medium)
@@ -38,13 +39,5 @@ struct AVIExportTests {
         #expect(probe.stream("video")?["width"] as? Int == video.width)
         #expect(probe.stream("audio")?["codec_name"] as? String == "pcm_s16le")
         #expect(abs(probe.duration - 2) < 0.1)
-    }
-
-    @Test func exportsMotionJPEGAVI() async throws {
-        try await export(codec: .motionJPEG)
-    }
-
-    @Test func exportsH264AVI() async throws {
-        try await export(codec: .h264)
     }
 }

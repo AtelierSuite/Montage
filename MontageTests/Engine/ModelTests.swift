@@ -168,13 +168,6 @@ struct TrackTests {
         #expect(track.clips.last?.id == moved)
     }
 
-    @Test func appendsAtTheEnd() {
-        var track = Track(kind: .video, clips: [clip(at: 1, length: 3)])
-        track.append(clip(at: 0))
-        #expect(track.clips.last?.timelineStart == CMTime(value: 4, timescale: 1))
-        #expect(track.end == CMTime(value: 6, timescale: 1))
-    }
-
     @Test func mapsTimelineTimeToSourceTime() {
         let clip = Clip(
             mediaID: UUID(),

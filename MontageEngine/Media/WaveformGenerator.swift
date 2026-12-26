@@ -63,13 +63,7 @@ public enum WaveformGenerator {
     @concurrent
     public static func peaks(of url: URL, peaksPerSecond: Double = defaultPeaksPerSecond) async throws -> WaveformPeaks {
         let asset = AVURLAsset(url: url)
-        let tracks = try await asset.loadTracks(withMediaType: .audio)
-        var main = tracks.first
-        for track in tracks where try await track.load(.isEnabled) {
-            main = track
-            break
-        }
-        guard let track = main else { throw Failure.noAudio }
+        guard let track = try await DerivedMediaGenerator.mainAudioTrack(of: asset) else { throw Failure.noAudio }
         // Reading blocks until the reader has decoded the next buffer, for
         // as long as the media runs; on a queue of its own, so a timeline
         // reading many waveforms at once doesn't hold every shared thread.

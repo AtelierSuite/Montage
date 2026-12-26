@@ -56,7 +56,7 @@ struct AVIEncodingPipeline {
                         try encoder.encode(try scaler.scale(frame), at: time)
                         try encoder.drain(into: sink)
                         videoTime = time + frameDuration
-                        progress(render.fraction(at: sample.presentationTimeStamp))
+                        progress(MP4Export.fraction(of: render.timeRange, at: sample.presentationTimeStamp))
                     } else {
                         try encoder.finish()
                         try encoder.drain(into: sink)
@@ -68,7 +68,7 @@ struct AVIEncodingPipeline {
                         if !pcm.isEmpty { try sink.appendAudio(pcm) }
                         let end = sample.presentationTimeStamp + sample.duration
                         audioTime = end - start
-                        if videoProvider == nil { progress(render.fraction(at: end)) }
+                        if videoProvider == nil { progress(MP4Export.fraction(of: render.timeRange, at: end)) }
                     } else {
                         audioDone = true
                     }

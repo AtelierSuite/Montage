@@ -96,13 +96,23 @@ public final class PlaybackController {
     }
 
     isolated deinit {
-        tearDown()
+        invalidate()
     }
 
     /// Stops playback and lets go of the player's item. The controller
     /// does nothing more afterwards.
     public func invalidate() {
-        tearDown()
+        isInvalidated = true
+        rebuildTask?.cancel()
+        rebuildTask = nil
+        player.pause()
+        isPlaying = false
+        if let timeObserver { player.removeTimeObserver(timeObserver) }
+        timeObserver = nil
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
+        statusObservation = nil
+        player.replaceCurrentItem(with: nil)
     }
 
     // MARK: - Following edits
@@ -114,8 +124,6 @@ public final class PlaybackController {
         let previous = self.project
         self.project = project
         self.mediaResolver = mediaResolver
-        // A resolver can't be compared, so a changed one always rebuilds:
-        // the media it finds may be different.
         if Self.needsRebuild(from: previous, to: project) {
             scheduleRebuild(after: rebuildDelay)
         } else if previous != project, !isPlaying {
@@ -416,6 +424,11 @@ public final class PlaybackController {
                 // Only playing reaches the end. Paused, the notice is a late
                 // one, and the playhead is where the last seek put it.
                 guard let self, self.isPlaying else { return }
+                if self.loopsRange, let playRange = self.playRange {
+                    self.seek(to: playRange.start)
+                    self.player.rate = self.rate
+                    return
+                }
                 self.isPlaying = false
                 if self.pendingSeek == nil, self.seekInFlight == nil {
                     self.currentTime = self.clamped(self.player.currentTime())
@@ -439,17 +452,4 @@ public final class PlaybackController {
         }
     }
 
-    private func tearDown() {
-        isInvalidated = true
-        rebuildTask?.cancel()
-        rebuildTask = nil
-        player.pause()
-        isPlaying = false
-        if let timeObserver { player.removeTimeObserver(timeObserver) }
-        timeObserver = nil
-        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
-        endObserver = nil
-        statusObservation = nil
-        player.replaceCurrentItem(with: nil)
-    }
 }

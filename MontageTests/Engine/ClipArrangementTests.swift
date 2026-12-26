@@ -185,8 +185,58 @@ struct ClipLinkingTests {
     }
 }
 
+struct AudioFadeEditingTests {
+    private func s(_ n: Int64) -> CMTime { CMTime(value: n, timescale: 1) }
+
+    private func faded() -> (project: Project, id: Clip.ID) {
+        let media = MediaItem(name: "A.mov", kind: .video, location: .package(path: "A.mov"),
+                              metadata: MediaMetadata(duration: s(10), audioChannelCount: 2))
+        var clip = Clip(mediaID: media.id, sourceRange: CMTimeRange(start: .zero, duration: s(10)))
+        clip.audioFadeIn = s(2)
+        clip.audioFadeOut = s(3)
+        return (Project(media: [media], tracks: [Track(kind: .video, clips: [clip])]), clip.id)
+    }
+
+    @Test func detachedSoundTakesItsFades() throws {
+        var (project, id) = faded()
+        let audioID = project.detachAudio(from: id)
+        let audio = try #require(audioID.flatMap { project.clip(id: $0)?.clip })
+        #expect(audio.audioFadeIn == s(2) && audio.audioFadeOut == s(3))
+        let picture = try #require(project.clip(id: id)?.clip)
+        #expect(picture.audioFadeIn == .zero && picture.audioFadeOut == .zero)
+    }
+
+    @Test func detachedSoundSkipsLockedTracks() throws {
+        var (project, id) = faded()
+        project.tracks.append(Track(kind: .audio))
+        project.tracks[1].isLocked = true
+        let audioID = project.detachAudio(from: id)
+        let track = try #require(audioID.flatMap { project.clip(id: $0)?.track })
+        #expect(!track.isLocked)
+        #expect(project.tracks.count == 3)
+    }
+
+    @Test func splittingAddsNoFadesAtTheCut() throws {
+        var (project, id) = faded()
+        let split = project.splitClip(id, at: s(5))
+        let before = try #require(project.clip(id: id)?.clip)
+        let after = try #require(split.flatMap { project.clip(id: $0)?.clip })
+        #expect(before.audioFadeIn == s(2) && before.audioFadeOut == .zero)
+        #expect(after.audioFadeIn == .zero && after.audioFadeOut == s(3))
+    }
+}
+
 struct ClipClipboardTests {
     private func s(_ n: Int64) -> CMTime { CMTime(value: n, timescale: 1) }
+
+    @Test func copiesOfTransitionsKeepTheirDirection() throws {
+        let first = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)))
+        let next = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)), timelineStart: s(2))
+        var project = Project(tracks: [Track(kind: .video, clips: [first, next])])
+        project.transitions = [ClipTransition(kind: .push, from: first.id, to: next.id, beforeCut: s(1), afterCut: s(1), direction: .up)]
+        project.duplicateClips([first.id, next.id])
+        #expect(project.transitions.map(\.direction) == [.up, .up])
+    }
 
     @Test func pastesCopiesAtATimeOnTheSameTracksWithTheirTransition() throws {
         let first = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: s(2)))

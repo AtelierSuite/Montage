@@ -39,15 +39,6 @@ public struct Effect: Identifiable, Equatable, Sendable, Codable {
             case .unsupported(let effect): effect.isVideo
             }
         }
-
-        /// Whether the effect keeps sounding after the clip ends, so the
-        /// composition has to leave room for its tail.
-        public var hasTail: Bool {
-            switch self {
-            case .delay, .reverb: true
-            default: false
-            }
-        }
     }
 }
 

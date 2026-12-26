@@ -190,6 +190,37 @@ struct DRPImportTests {
         #expect(project.report.items.filter { $0.issue == .caption }.map(\.time) == [.zero])
     }
 
+    /// A compound clip's pictures come with its video item and its other
+    /// sound with its audio item, once each time it's used.
+    @Test func bringsInACompoundClipWithLinkedSoundOnceEachTimeItsUsed() throws {
+        typealias Builder = DRPTestBuilder
+        var builder = Builder()
+        let starts = [86400, 86448]
+        func items(_ tag: String) -> [String] {
+            starts.map { Builder.item(tag, id: "\(tag)-\($0)", start: $0, duration: 24, inPoint: "0", media: "media-compound", name: "Compound Clip 1") }
+        }
+        builder.overrides["SeqContainer/0b6f0e2c-edit.xml"] = Builder.container(
+            id: "container-edit", video: [Builder.track(0, sequence: "seq-edit", items: items("Sm2TiVideoClip"))],
+            audio: [Builder.track(1, sequence: "seq-edit", items: items("Sm2TiAudioClip"))]
+        )
+        builder.overrides["SeqContainer/5d1c2a90-compound.xml"] = Builder.container(
+            id: "container-compound",
+            video: [Builder.track(0, sequence: "seq-compound", items: [
+                Builder.item("Sm2TiVideoClip", id: "inner", start: 0, duration: 48, inPoint: "10", media: "media-a001", name: "A001.mov"),
+            ])],
+            audio: [Builder.track(1, sequence: "seq-compound", items: [
+                Builder.item("Sm2TiAudioClip", id: "inner-sound", start: 0, duration: 48, inPoint: "10", media: "media-a001", name: "A001.mov"),
+            ]), Builder.track(1, sequence: "seq-compound", items: [
+                Builder.item("Sm2TiAudioClip", id: "inner-music", start: 0, duration: 48, inPoint: "", media: "media-music", name: "Music.wav"),
+            ])]
+        )
+        let tracks = try DRPImporter.read(builder.archive(), baseURL: nil).project.tracks
+        let pictures = tracks.filter { $0.kind == .video }.flatMap(\.clips)
+        #expect(pictures.map(\.timelineStart) == [.zero, frames(48)])
+        #expect(pictures.allSatisfy { !$0.isAudioDetached })
+        #expect(tracks.filter { $0.kind == .audio }.flatMap(\.clips).map(\.timelineStart) == [.zero, frames(48)])
+    }
+
     /// Picture and sound linked in step are one clip, whichever kind of
     /// track the container lists first.
     @Test func mergesLinkedSoundListedBeforeItsPicture() throws {
@@ -344,17 +375,9 @@ struct DRPInterchangeTests {
         builder.leaveOut = ["Gallery.xml"]
         let file = folder.appending(path: "Edit.drt")
         try builder.archive().write(to: file)
-        #expect(DRPImporter.isResolveArchive(builder.archive()))
         let imported = try ProjectInterchange.read(contentsOf: file)
         #expect(imported.name == "Edit")
         #expect(imported.report.format == .drp)
-    }
-
-    @Test func tellsResolveArchivesFromOtherArchives() throws {
-        let other = try TestZip.archive([TestZip.File("projectData", "{}"), TestZip.File("project.xml", "<other/>")])
-        #expect(!DRPImporter.isResolveArchive(other))
-        #expect(!DRPImporter.isResolveArchive(Data("PK\u{3}\u{4}".utf8)))
-        #expect(DRPImporter.isResolveArchive(DRPTestBuilder().archive()))
     }
 
     @Test func stillReadsXML() {

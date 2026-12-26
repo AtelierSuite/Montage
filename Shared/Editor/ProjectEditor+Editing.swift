@@ -57,19 +57,12 @@ extension ProjectEditor {
 
     // MARK: - Splitting
 
-    /// The start of the frame the playhead shows: where edits at the
-    /// playhead go, so they stay on the frame grid while playing, when the
-    /// player's time falls between frames.
-    private var playheadFrame: CMTime {
-        playback.frames.snapped(playback.currentTime)
-    }
-
     /// The clips Split cuts: the selected clips under the playhead, or every
     /// clip under it if none of those is selected.
     private var clipsToSplit: Set<Clip.ID> { clipsToSplit(selecting: timeline.selectedClipIDs) }
 
     private func clipsToSplit(selecting selection: Set<Clip.ID>) -> Set<Clip.ID> {
-        let time = playheadFrame
+        let time = insertionTime
         let minimum = project.minimumClipDuration
         let under = project.tracks.filter { !$0.isLocked }.flatMap(\.clips).filter {
             time >= $0.timelineStart + minimum && time <= $0.timelineRange.end - minimum
@@ -87,7 +80,7 @@ extension ProjectEditor {
     func splitAtPlayhead() {
         let ids = clipsToSplit
         guard !ids.isEmpty else { return }
-        let time = playheadFrame
+        let time = insertionTime
         perform(String(localized: "Action.Split")) { $0.splitClips(ids, at: time) }
     }
 
@@ -97,7 +90,7 @@ extension ProjectEditor {
     /// The clip a freeze frame is taken from: a selected one under the
     /// playhead, or else the one in front there.
     private func clipToFreeze(selecting selection: Set<Clip.ID>) -> Clip.ID? {
-        let time = playheadFrame
+        let time = insertionTime
         let under = project.tracks.flatMap(\.clips).map(\.id).filter { project.canFreezeFrame(ofClip: $0, at: time) }
         return under.last(where: selection.contains) ?? under.last
     }
@@ -109,7 +102,7 @@ extension ProjectEditor {
     /// Holds the frame under the playhead, moving what follows along.
     func addFreezeFrame() {
         guard let id = clipToFreeze(selecting: selectedClipIDs) else { return }
-        let time = playheadFrame
+        let time = insertionTime
         let syncsTracks = timeline.syncsTracks
         var added: Clip.ID?
         perform(String(localized: "Action.AddFreezeFrame")) {
@@ -198,9 +191,7 @@ extension ProjectEditor {
 
     var hasEmptyTracks: Bool { project.tracks.contains { $0.clips.isEmpty } }
 
-    /// Moves a track up (a positive offset) or down the timeline as it's
-    /// shown: for video, up a layer; for audio, which is listed top down,
-    /// back a row.
+    /// Moves a track up or down as it's shown: audio tracks are listed top down.
     func moveTrackUp(_ id: Track.ID, _ up: Bool) {
         perform(String(localized: "Action.MoveTrack")) { $0.moveTrack(id, by: trackOffset(id, up: up)) }
     }
@@ -264,16 +255,15 @@ extension ProjectEditor {
 
     // MARK: - Marking
 
-    /// Marks the playhead's time.
     func addMarkerAtPlayhead() {
-        let time = playheadFrame
+        let time = insertionTime
         perform(String(localized: "Action.AddMarker")) { $0.addMarker(at: time) }
     }
 
     /// Marks the start of a range at the playhead, letting go of an end
     /// marked before it.
     func markIn() {
-        let time = playheadFrame
+        let time = insertionTime
         timeline.markedIn = time
         if let out = timeline.markedOut, out <= time { timeline.markedOut = nil }
     }
@@ -281,7 +271,7 @@ extension ProjectEditor {
     /// Marks the end of a range at the playhead, letting go of a start
     /// marked after it.
     func markOut() {
-        let time = playheadFrame
+        let time = insertionTime
         timeline.markedOut = time
         if let markedIn = timeline.markedIn, markedIn >= time { timeline.markedIn = nil }
     }

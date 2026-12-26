@@ -64,7 +64,7 @@ extension ProjectEditor {
         guard !playback.isPlaying, let previous, now.timeIntervalSince(previous.date) <= Self.doubleTapInterval,
               hypot(point.x - previous.point.x, point.y - previous.point.y) <= reach,
               let layer = project.layer(at: point, time: playback.currentTime, excluding: clipsLeftOutOfPicture),
-              project.clip(id: layer.clipID)?.clip.content.text != nil else { return false }
+              project.clip(id: layer.clipID)?.clip.content.text != nil, !project.isClipLocked(layer.clipID) else { return false }
         timeline.lastPictureTap = nil
         beginEditingText(layer.clipID)
         return true
@@ -75,7 +75,7 @@ extension ProjectEditor {
     /// another change comes between, which makes what was typed before it a
     /// step of its own.
     func beginEditingText(_ clipID: Clip.ID) {
-        guard !playback.isPlaying, project.clip(id: clipID)?.clip.content.text != nil else { return }
+        guard !playback.isPlaying, project.clip(id: clipID)?.clip.content.text != nil, !project.isClipLocked(clipID) else { return }
         if timeline.editedTextClipID != nil { endEditingText() }
         timeline.selectedClipIDs = [clipID]
         timeline.editedTextClipID = clipID

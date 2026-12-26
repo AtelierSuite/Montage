@@ -11,6 +11,7 @@ struct LayerControls: View {
     let clip: Clip
 
     var body: some View {
+        let editing = ClipEditing(editor: editor, clip: clip, actionName: String(localized: "Inspector.Action.ChangeLayer"))
         if editor.skipReason(for: clip.id) == .tooManyLayers {
             Section {
                 Label("Inspector.Layer.TooManyLayers", systemImage: "exclamationmark.triangle.fill")
@@ -20,24 +21,24 @@ struct LayerControls: View {
         }
         Section {
             if !clip.content.isGenerated {
-                Picker("Inspector.Fit", selection: binding(\.fit)) {
+                Picker("Inspector.Fit", selection: editing.binding(\.fit)) {
                     ForEach(FrameFit.allCases, id: \.self) { Text(verbatim: $0.title).tag($0) }
                 }
             }
             if editor.project.mediaItem(id: clip.mediaID)?.kind == .image {
-                Toggle("Inspector.KenBurns", isOn: binding(\.hasKenBurnsToggle))
+                Toggle("Inspector.KenBurns", isOn: editing.binding(\.hasKenBurnsToggle))
             }
-            let position = parameter(\.transform.position)
+            let position = editing.parameter(\.transform.position)
             ParameterSlider("Inspector.Layer.X", position, in: -0.5...1.5, format: ParameterFormat.percent,
                             component: { Double($0.x) }, setComponent: { $0.x = $1 })
             ParameterSlider("Inspector.Layer.Y", position, in: -0.5...1.5, format: ParameterFormat.percent,
                             component: { Double($0.y) }, setComponent: { $0.y = $1 })
-            ParameterSlider("Inspector.Layer.Scale", parameter(\.transform.scale), in: ClipTransform.scaleRange.lowerBound...4,
+            ParameterSlider("Inspector.Layer.Scale", editing.parameter(\.transform.scale), in: ClipTransform.scaleRange.lowerBound...4,
                             format: ParameterFormat.percent)
-            ParameterSlider("Inspector.Layer.Rotation", parameter(\.transform.rotation), in: -180...180,
+            ParameterSlider("Inspector.Layer.Rotation", editing.parameter(\.transform.rotation), in: -180...180,
                             format: ParameterFormat.degrees)
-            ParameterSlider("Inspector.Layer.Opacity", parameter(\.opacity), in: 0...1, format: ParameterFormat.percent)
-            Picker("Inspector.Layer.BlendMode", selection: blendMode) {
+            ParameterSlider("Inspector.Layer.Opacity", editing.parameter(\.opacity), in: 0...1, format: ParameterFormat.percent)
+            Picker("Inspector.Layer.BlendMode", selection: editing.binding(\.blendMode)) {
                 ForEach(MontageEngine.BlendMode.allCases, id: \.self) { mode in
                     Text(mode.title).tag(mode)
                 }
@@ -48,42 +49,6 @@ struct LayerControls: View {
             .disabled(clip.transform == ClipTransform())
         } header: {
             Text("Inspector.Layer")
-        }
-    }
-
-    /// Edits one of the clip's parameters at the playhead.
-    private func parameter<Value>(_ keyPath: WritableKeyPath<Clip, MontageEngine.Animatable<Value>>) -> ParameterEditing<Value> {
-        let editor = editor
-        let clipID = clip.id
-        return ParameterEditing(
-            parameter: clip[keyPath: keyPath], time: editor.clipTime(in: clip), canKeyframe: editor.isPlayheadOn(clip),
-            change: { parameter, continuously in
-                editor.changeClip(clipID, String(localized: "Inspector.Action.ChangeLayer"), continuously: continuously) {
-                    $0[keyPath: keyPath] = parameter
-                }
-            },
-            endChange: { editor.endGesture() }
-        )
-    }
-
-    /// A setting that isn't keyframed, each change an undo step.
-    private func binding<Value>(_ keyPath: WritableKeyPath<Clip, Value>) -> Binding<Value> {
-        let editor = editor
-        let clip = clip
-        return Binding {
-            clip[keyPath: keyPath]
-        } set: { value in
-            editor.changeClip(clip.id, String(localized: "Inspector.Action.ChangeLayer")) { $0[keyPath: keyPath] = value }
-        }
-    }
-
-    private var blendMode: Binding<MontageEngine.BlendMode> {
-        let editor = editor
-        let clipID = clip.id
-        return Binding {
-            clip.blendMode
-        } set: { mode in
-            editor.changeClip(clipID, String(localized: "Inspector.Action.ChangeLayer")) { $0.blendMode = mode }
         }
     }
 }

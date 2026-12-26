@@ -24,7 +24,14 @@ struct XMEMLImporter {
     private var assembler = TimelineAssembler()
     private var report = ImportReport(format: .xmeml)
     private var settings = ProjectSettings()
-    /// The audio clip items made part of a picture's clip, by ID.
+    /// The sequences written out in full, by ID.
+    private var sequences: [String: MarkupElement] = [:]
+    /// The IDs of the nested sequences being read, so one inside itself isn't
+    /// followed around forever.
+    private var nesting: Set<String> = []
+    /// How many nested sequences have been read.
+    private var expansions = 0
+    /// The audio clip items made part of a picture's clip, by `Placement.key`.
     private var mergedAudio: Set<String> = []
     /// Whether the track being read, or one a nested sequence is on, is turned off.
     private var isOnDisabledTrack = false
@@ -38,10 +45,12 @@ struct XMEMLImporter {
 
     private init(root: MarkupElement, baseURL: URL?) {
         self.baseURL = baseURL
-        // A file is written out in full the first time it's used, and by
-        // its ID alone after that.
-        for file in root.allDescendants where file.name == "file" && !file.children.isEmpty {
-            if let id = file["id"], files[id] == nil { files[id] = file }
+        // A file or sequence is written out in full the first time it's
+        // used, and by its ID alone after that.
+        for element in root.allDescendants where !element.children.isEmpty {
+            guard let id = element["id"] else { continue }
+            if element.name == "file", files[id] == nil { files[id] = element }
+            if element.name == "sequence", sequences[id] == nil { sequences[id] = element }
         }
     }
 
@@ -61,7 +70,8 @@ struct XMEMLImporter {
             settings.renderSize = CGSize(width: width, height: height)
         }
 
-        importTracks(of: sequence, base: .zero, origin: .zero, lane: 0, window: nil)
+        if let id = sequence["id"] { nesting.insert(id) }
+        importTracks(of: sequence, placement: Placement(base: .zero, origin: .zero, rate: rate), lane: 0)
 
         var project = Project(settings: settings, media: media.items)
         (project.tracks, project.transitions) = assembler.timeline(report: &report)
@@ -79,20 +89,20 @@ struct XMEMLImporter {
     /// A sequence's tracks, placed so its time `origin` falls at `base` on
     /// the timeline: the top sequence's at zero, a nested one's where its
     /// clip is.
-    private mutating func importTracks(of sequence: MarkupElement, base: CMTime, origin: CMTime, lane: Int, window: CMTimeRange?) {
-        let rate = Self.frameDuration(of: sequence)
+    private mutating func importTracks(of sequence: MarkupElement, placement: Placement, lane: Int) {
         let audioTracks = sequence.descendant("media", "audio")?.children("track") ?? []
         let audioItems = audioTracks.filter(Self.isEnabled).flatMap { $0.children("clipitem") }
         let mutedItems = audioTracks.filter { !Self.isEnabled($0) }.flatMap { $0.children("clipitem") }
-        let placement = Placement(base: base, origin: origin, rate: rate, window: window)
 
         for marker in sequence.children("marker") {
-            guard let time = frames(marker.child("in")?.text, rate).map(placement.timeline) else { continue }
-            addMarker(marker, at: time, within: window)
+            guard let time = frames(marker.child("in")?.text, placement.rate).map(placement.timeline) else { continue }
+            addMarker(marker, at: time, within: placement.window)
         }
-        for (index, track) in (sequence.descendant("media", "video")?.children("track") ?? []).enumerated() {
+        let videoTracks = placement.kinds.contains(.video) ? sequence.descendant("media", "video")?.children("track") ?? [] : []
+        for (index, track) in videoTracks.enumerated() {
             importTrack(track, kind: .video, lane: lane + index, placement: placement, audioItems: audioItems)
         }
+        guard placement.kinds.contains(.audio) else { return }
         for (index, track) in audioTracks.enumerated() {
             importTrack(track, kind: .audio, lane: lane - index, placement: placement,
                         audioItems: Self.isEnabled(track) ? audioItems : mutedItems)
@@ -106,8 +116,19 @@ struct XMEMLImporter {
         /// The sequence's frame length, which its times are counted in.
         var rate: CMTime
         var window: CMTimeRange?
+        /// The tracks brought in: a nested sequence's pictures and its sound
+        /// are clip items of their own, each bringing in its own kind.
+        var kinds: Set<Track.Kind> = [.video, .audio]
+        /// Whether pictures play the sound in step with them.
+        var playsLinkedSound = true
 
         func timeline(_ time: CMTime) -> CMTime { base + (time - origin) }
+
+        /// A clip item as placed here: a nested sequence used twice has the
+        /// same items at two places.
+        func key(_ id: String) -> String {
+            "\(id)@\(base.value)/\(base.timescale)@\(origin.value)/\(origin.timescale)"
+        }
     }
 
     private mutating func importTrack(
@@ -206,7 +227,7 @@ struct XMEMLImporter {
         cuts: (CMTime, CMTime)? = nil,
         audioItems: [MarkupElement]
     ) {
-        if let id = item["id"], mergedAudio.contains(id) { return }
+        if let id = item["id"], mergedAudio.contains(placement.key(id)) { return }
         let name = item.child("name")?.text
         let clipRate = item.child("rate").map(Self.frameDuration(of:)) ?? placement.rate
         let writtenIn = frames(item.child("in")?.text, clipRate) ?? .zero
@@ -246,7 +267,10 @@ struct XMEMLImporter {
         // A nested sequence: its clips, played from the clip's in point.
         if let nested = item.child("sequence") {
             if !item.children("filter").isEmpty { report.add(.nestedSettings, clipName: name, time: timelineStart) }
-            importTracks(of: nested, base: timelineStart, origin: sourceIn, lane: lane, window: window)
+            importNested(nested, in: item, kind: kind, lane: lane, audioItems: audioItems, placement: Placement(
+                base: timelineStart, origin: sourceIn, rate: placement.rate, window: window,
+                kinds: placement.kinds, playsLinkedSound: placement.playsLinkedSound
+            ), clipName: name)
             return
         }
         if item.child("multiclip") != nil {
@@ -289,8 +313,8 @@ struct XMEMLImporter {
                     && audio.child("in")?.text == item.child("in")?.text && audio.child("out")?.text == item.child("out")?.text
                     && audio.child("enabled")?.text.uppercased() != "FALSE"
             }
-            if let first = inStep.first {
-                mergedAudio.formUnion(inStep.compactMap { $0["id"] })
+            if let first = inStep.first, placement.playsLinkedSound {
+                mergedAudio.formUnion(inStep.compactMap { $0["id"].map(placement.key) })
                 settingsFrom.append(first)
             } else if mediaItem.metadata.hasAudio {
                 clip.isAudioDetached = true
@@ -298,11 +322,11 @@ struct XMEMLImporter {
         } else if kind == .audio {
             // A stereo pair is two clip items of one file, a channel each;
             // Montage plays the file's sound whole, so one clip is enough.
-            if let id = item["id"] { mergedAudio.insert(id) }
+            if let id = item["id"] { mergedAudio.insert(placement.key(id)) }
             mergedAudio.formUnion(audioItems.filter {
                 $0.child("file")?["id"] == file["id"] && $0.child("start")?.text == item.child("start")?.text
                     && $0.child("in")?.text == item.child("in")?.text
-            }.compactMap { $0["id"] })
+            }.compactMap { $0["id"].map(placement.key) })
         }
 
         for source in settingsFrom {
@@ -313,6 +337,40 @@ struct XMEMLImporter {
             assembler.add(trimmed, kind: mediaItem.kind == .audio ? .audio : kind, lane: lane, name: name ?? mediaItem.name,
                           isOnDisabledTrack: isOnDisabledTrack)
         }
+    }
+
+    /// The clips of the sequence in a clip item, which may name one written
+    /// out elsewhere.
+    private mutating func importNested(
+        _ reference: MarkupElement, in item: MarkupElement, kind: Track.Kind, lane: Int, audioItems: [MarkupElement],
+        placement: Placement, clipName: String?
+    ) {
+        let id = reference["id"]
+        guard let sequence = reference.children.isEmpty ? id.flatMap({ sequences[$0] }) : reference else {
+            report.add(.setting(name: "Nested sequence"), clipName: clipName, time: placement.base)
+            return
+        }
+        if let id, nesting.contains(id) { return }
+        guard expansions < ProjectInterchange.maximumNestedExpansions else { return }
+        expansions += 1
+        if let id { nesting.insert(id) }
+        defer { if let id { nesting.remove(id) } }
+
+        var placement = placement
+        placement.rate = Self.frameDuration(of: sequence)
+        if kind == .audio {
+            placement.kinds = [.audio]
+        } else if let id {
+            // Its sound, if the timeline has it as clip items of its own.
+            let sounds = audioItems.filter { $0.child("sequence")?["id"] == id }
+            if !sounds.isEmpty {
+                placement.kinds = [.video]
+                placement.playsLinkedSound = sounds.contains { sound in
+                    ["start", "end", "in", "out"].allSatisfy { sound.child($0)?.text == item.child($0)?.text }
+                }
+            }
+        }
+        importTracks(of: sequence, placement: placement, lane: lane)
     }
 
     /// A time remap's graph, of the media's frame at each frame of the clip.
@@ -408,6 +466,9 @@ struct XMEMLImporter {
             default:
                 let lookup = ImportedParameters { number($0) }
                 if let kind = EffectMapping.xmeml(id: id, name: name, parameters: lookup, frameWidth: settings.renderSize.width) {
+                    for setting in EffectMapping.settingsLeftOut(ofEffectNamed: name, id: id, parameters: lookup) {
+                        report.add(.setting(name: setting), clipName: clipName, time: clip.timelineStart)
+                    }
                     clip.effects.append(Effect(isEnabled: isEnabled, kind))
                     continue
                 }
@@ -515,7 +576,7 @@ struct XMEMLImporter {
     /// says it is, in its ticks from the start, or its middle, unless it's
     /// aligned to start or end there.
     private static func cut(of transition: MarkupElement, start: CMTime, end: CMTime) -> CMTime {
-        let ticks = transition.child("cutPointTicks").flatMap { Double($0.text) }.map { $0 / 254_016_000_000 }
+        let ticks = transition.child("cutPointTicks").flatMap { Double($0.text) }.map { $0 / Double(PremiereProject.ticksPerSecond) }
         let rate = frameDuration(of: transition)
         if let ticks, ticks >= 0, transition.child("rate") != nil {
             let cut = start + InterchangeTime.conformed(CMTime(seconds: ticks, preferredTimescale: 254_016_000), to: rate)

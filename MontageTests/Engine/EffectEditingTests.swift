@@ -9,7 +9,7 @@ struct EffectEditingTests {
     private func project() -> (Project, Clip.ID) {
         let clip = Clip(mediaID: UUID(), sourceRange: CMTimeRange(start: .zero, duration: CMTime(value: 5, timescale: 1)))
         var track = Track(kind: .video)
-        track.append(clip)
+        track.insert(clip)
         return (Project(tracks: [track]), clip.id)
     }
 

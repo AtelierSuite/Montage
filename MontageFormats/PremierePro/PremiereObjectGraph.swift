@@ -26,8 +26,6 @@ struct PremiereObjectGraph {
     /// The project's format version, the `Version` of its `Project` object,
     /// which goes up with Premiere releases.
     var projectVersion: Int?
-    /// The `Version` of the root `PremiereData` element.
-    var documentVersion: Int?
     /// Where the project was last saved, as its own properties record it
     /// (`project.settings.lastknowngoodprojectpath`), with a Mac's or a
     /// Windows PC's separators.
@@ -79,8 +77,7 @@ struct PremiereObjectGraph {
             throw InterchangeError.unreadable(parser.parserError?.localizedDescription)
         }
         guard collector.sawRoot else { throw InterchangeError.unsupportedFormat }
-        guard let version = collector.graph.projectVersion else { throw PremiereProjectError.unsupportedVersion }
-        guard acceptsVersion(version) else { throw PremiereProjectError.unsupportedVersion }
+        guard collector.graph.projectVersion != nil else { throw PremiereProjectError.unsupportedVersion }
         return collector.graph
     }
 
@@ -133,9 +130,8 @@ struct PremiereObjectGraph {
                     return
                 }
                 sawRoot = true
-                graph.documentVersion = attributes["Version"].flatMap { Int($0) }
                 // Every Premiere since CS6 writes version 3.
-                if graph.documentVersion != 3 { stop(parser, PremiereProjectError.unsupportedVersion) }
+                if attributes["Version"].flatMap({ Int($0) }) != 3 { stop(parser, PremiereProjectError.unsupportedVersion) }
             case 2:
                 if elementName == "Project", attributes["ObjectID"] != nil, graph.projectVersion == nil {
                     guard let version = attributes["Version"].flatMap({ Int($0) }), acceptsVersion(version) else {

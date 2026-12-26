@@ -51,7 +51,6 @@ struct FloatingPreview: View {
     @State private var corner = Corner.bottomTrailing
     /// Whether it's tucked away at its corner's side of the screen.
     @State private var isStashed = false
-    /// Whether it fills the screen.
     @State private var isExpanded = false
     /// How far it's been dragged from where it rests.
     @State private var drag = CGSize.zero

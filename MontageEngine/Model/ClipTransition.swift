@@ -155,11 +155,9 @@ extension Project {
         guard !transitions.isEmpty, track.clips.count > 1 else { return [] }
         // Each clip's next on the track, if it starts right where it ends.
         var next: [Clip.ID: Clip] = [:]
-        var byID: [Clip.ID: Clip] = [:]
         for (clip, following) in zip(track.clips, track.clips.dropFirst()) where clip.timelineRange.end == following.timelineStart {
             next[clip.id] = following
         }
-        for clip in track.clips { byID[clip.id] = clip }
 
         var atCut: [Clip.ID: ClipTransition] = [:]
         for transition in transitions where atCut[transition.outgoingClipID] == nil {

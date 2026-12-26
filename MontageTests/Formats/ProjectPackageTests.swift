@@ -76,7 +76,7 @@ struct ProjectPackageTests {
         #expect(!FileManager.default.fileExists(atPath: packageURL.appending(path: "Media/Undone.mov").path))
     }
 
-    @Test func removesUnusedMediaOnlyWhenAsked() throws {
+    @Test func keepsUnusedMediaForUndo() throws {
         let scratch = try Scratch()
         let store = PackageMediaStore()
         let path = try store.stage(copying: scratch.file("Clip.mov"))
@@ -87,14 +87,6 @@ struct ProjectPackageTests {
         let emptied = Project()
         let kept = try ProjectPackage.fileWrapper(for: emptied, existing: FileWrapper(url: packageURL))
         #expect(ProjectPackage.unusedMediaPaths(in: kept, for: emptied) == [path])
-
-        let pruned = try ProjectPackage.fileWrapper(
-            for: emptied, existing: FileWrapper(url: packageURL), removingUnusedMedia: true
-        )
-        let prunedURL = scratch.directory.appending(path: "Pruned.montage")
-        try write(pruned, to: prunedURL, original: packageURL)
-        #expect(!FileManager.default.fileExists(atPath: prunedURL.appending(path: path).path))
-        #expect(ProjectPackage.unusedMediaPaths(in: pruned, for: emptied).isEmpty)
     }
 
     @Test func takesOutMediaLeftUnusedBeforeTheProjectWasOpened() throws {

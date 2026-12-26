@@ -39,38 +39,8 @@ public struct BuiltComposition: @unchecked Sendable {
     /// How loud each clip's sound is as it plays, after its effects.
     public let audioLevels: AudioLevels
 
-    init(
-        project: Project, composition: AVComposition, videoComposition: AVVideoComposition?, audioMix: AVAudioMix?,
-        duration: CMTime, videoLayers: [CompositionLayer], audioLayers: [CompositionLayer], skippedClips: [SkippedClip],
-        audioLevels: AudioLevels = AudioLevels()
-    ) {
-        self.project = project
-        self.composition = composition
-        self.videoComposition = videoComposition
-        self.audioMix = audioMix
-        self.duration = duration
-        self.videoLayers = videoLayers
-        self.audioLayers = audioLayers
-        self.skippedClips = skippedClips
-        self.audioLevels = audioLevels
-    }
-
     /// Whether there's nothing to play: no clip made it into the composition.
     public var isEmpty: Bool { videoLayers.isEmpty && audioLayers.isEmpty }
-
-    /// Media whose file couldn't be found or read, each listed once in the
-    /// order its first clip came up. Clips on it play as empty time, unless
-    /// they're at the very end.
-    public var missingMedia: [MediaItem.ID] {
-        var seen = Set<MediaItem.ID>()
-        return skippedClips.filter(\.reason.isMissingMedia).compactMap(\.mediaID).filter { seen.insert($0).inserted }
-    }
-
-    /// The video layers with a clip showing at a time, bottom layer first,
-    /// each with the part of the clip that covers the time.
-    public func videoSegments(at time: CMTime) -> [(layer: CompositionLayer, segment: CompositionLayer.Segment)] {
-        videoLayers.compactMap { layer in layer.segment(at: time).map { (layer, $0) } }
-    }
 
     /// A player item that plays the composition with its video composition
     /// and audio mix.
@@ -112,11 +82,6 @@ public struct CompositionLayer: Equatable, Sendable {
         /// shorter than `timelineRange` for a clip at another speed.
         public var sourceRange: CMTimeRange
     }
-
-    /// The segment playing at a time, if any.
-    public func segment(at time: CMTime) -> Segment? {
-        segments.first { $0.timelineRange.start <= time && time < $0.timelineRange.end }
-    }
 }
 
 /// A clip the builder couldn't put into the composition.
@@ -136,15 +101,6 @@ public struct SkippedClip: Equatable, Sendable {
         /// More video layers would show along the clip than the device can
         /// decode at once (see `VideoLayerLimit`). Its sound still plays.
         case tooManyLayers
-
-        /// Whether the clip's media itself is missing, rather than the clip
-        /// being something the composition can't hold.
-        public var isMissingMedia: Bool {
-            switch self {
-            case .mediaNotInProject, .fileNotFound, .unreadable: true
-            case .noUsableTrack, .outsideMedia, .tooManyLayers: false
-            }
-        }
     }
 
     public var clipID: Clip.ID
