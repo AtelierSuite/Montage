@@ -62,6 +62,8 @@ struct LibraryView: View {
             .onChange(of: editor.project.bins) { _, bins in
                 if case .bin(let id) = query.scope, !bins.contains(where: { $0.id == id }) { query.scope = .all }
             }
+            // Nothing out of sight stays selected, to be removed unseen.
+            .onChange(of: shownItems.map(\.id)) { _, ids in selection.formIntersection(ids) }
             .photosPicker(
                 isPresented: $isShowingPhotos, selection: $pickedPhotos, matching: .any(of: [.videos, .images]),
                 // As it's stored, rather than converted to something more compatible.
