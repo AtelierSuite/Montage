@@ -60,6 +60,8 @@ struct ParameterSlider<Value: Interpolatable>: View {
     private let title: LocalizedStringResource
     private let editing: ParameterEditing<Value>
     private let range: ClosedRange<Double>
+    /// For frequencies: equal steps along the slider multiply the value.
+    private let isLogarithmic: Bool
     private let format: (Double) -> String
     private let component: (Value) -> Double
     private let setComponent: (inout Value, Double) -> Void
@@ -69,12 +71,13 @@ struct ParameterSlider<Value: Interpolatable>: View {
 
     init(
         _ title: LocalizedStringResource, _ editing: ParameterEditing<Value>, in range: ClosedRange<Double>,
-        format: @escaping (Double) -> String = ParameterFormat.decimal,
+        isLogarithmic: Bool = false, format: @escaping (Double) -> String = ParameterFormat.decimal,
         component: @escaping (Value) -> Double, setComponent: @escaping (inout Value, Double) -> Void
     ) {
         self.title = title
         self.editing = editing
         self.range = range
+        self.isLogarithmic = isLogarithmic
         self.format = format
         self.component = component
         self.setComponent = setComponent
@@ -92,12 +95,12 @@ struct ParameterSlider<Value: Interpolatable>: View {
                 KeyframeButton(title: title, editing: editing)
             }
             Slider(value: Binding {
-                min(max(value, range.lowerBound), range.upperBound)
-            } set: { newValue in
+                position(of: min(max(value, range.lowerBound), range.upperBound))
+            } set: { position in
                 var whole = editing.value
-                setComponent(&whole, newValue)
+                setComponent(&whole, isLogarithmic ? pow(10, position) : position)
                 editing.set(whole, continuously: isDragging)
-            }, in: range) { dragging in
+            }, in: position(of: range.lowerBound)...position(of: range.upperBound)) { dragging in
                 isDragging = dragging
                 if !dragging { editing.endChange() }
             }
@@ -109,14 +112,18 @@ struct ParameterSlider<Value: Interpolatable>: View {
             .onDisappear { if isDragging { editing.endChange() } }
         }
     }
+
+    private func position(of value: Double) -> Double {
+        isLogarithmic ? log10(value) : value
+    }
 }
 
 extension ParameterSlider where Value == Double {
     init(
         _ title: LocalizedStringResource, _ editing: ParameterEditing<Double>, in range: ClosedRange<Double>,
-        format: @escaping (Double) -> String = ParameterFormat.decimal
+        isLogarithmic: Bool = false, format: @escaping (Double) -> String = ParameterFormat.decimal
     ) {
-        self.init(title, editing, in: range, format: format, component: { $0 }, setComponent: { $0 = $1 })
+        self.init(title, editing, in: range, isLogarithmic: isLogarithmic, format: format, component: { $0 }, setComponent: { $0 = $1 })
     }
 }
 
