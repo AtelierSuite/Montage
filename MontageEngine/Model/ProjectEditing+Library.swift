@@ -145,7 +145,7 @@ extension Project {
 
     /// A track of a kind that's empty over `range`: the preferred one, the
     /// first of the kind, or a new one after the last of its kind.
-    private mutating func trackIndex(for kind: Track.Kind, fitting range: CMTimeRange, preferring trackID: Track.ID?) -> Int {
+    mutating func trackIndex(for kind: Track.Kind, fitting range: CMTimeRange, preferring trackID: Track.ID?) -> Int {
         func fits(_ track: Track) -> Bool {
             track.kind == kind && !track.isLocked && !track.clips.contains { !$0.timelineRange.intersection(range).isEmpty }
         }

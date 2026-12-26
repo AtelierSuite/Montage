@@ -82,10 +82,13 @@ extension Clip {
     }
 
     /// The part of the clip before a time inside it, and the part after,
-    /// which show the same frames as the clip did. The part after keeps the
+    /// which show the same frames as the clip did, and whose sound doesn't
+    /// fade at the cut. The part after keeps the
     /// clip's ID; the caller gives one of them its own.
     public func cut(at time: CMTime, isStill: Bool) -> (before: Clip, after: Clip) {
         var (before, after) = (self, self)
+        before.audioFadeOut = .zero
+        after.audioFadeIn = .zero
         guard let speedCurve, !isStill else {
             before.moveEnd(to: time)
             after.moveStart(to: time, isStill: isStill)
