@@ -18,11 +18,11 @@ struct EditorActionBar: View {
             GlassEffectContainer(spacing: 10) {
                 HStack(spacing: 10) {
                     if let showLibrary {
-                        LibraryActions(axis: .horizontal, showLibrary: showLibrary)
+                        LibraryActions(showLibrary: showLibrary)
                     }
-                    AddActions(axis: .horizontal)
-                    EditActions(axis: .horizontal)
-                    InspectorActions(axis: .horizontal, isShowingInspector: $isShowingInspector)
+                    AddActions()
+                    EditActions()
+                    InspectorActions(isShowingInspector: $isShowingInspector)
                 }
             }
             .padding(.horizontal, 12)
@@ -38,7 +38,7 @@ struct EditorActionBar: View {
 
 /// The editor's controls as a panel under the preview, for an iPhone held
 /// sideways, where the preview and its controls share a column beside the
-/// timeline: the editing tools, then the library and the inspector.
+/// timeline: the editing tools, then the library, adding and the inspector.
 /// Playback is over the preview. The groups fill each row as far as the column's width
 /// allows, so a wider column takes fewer rows, leaving room for its taller
 /// preview.
@@ -52,16 +52,15 @@ struct EditorActionPanel: View {
         ScrollView(.vertical) {
             GlassEffectContainer(spacing: 10) {
                 RowsLayout(spacing: 10) {
-                    HStack(spacing: 10) {
-                        AddActions(axis: .horizontal)
-                        EditActions(axis: .horizontal)
-                    }
+                    // On its own, as it nearly fills the narrowest column.
+                    EditActions()
                     // Kept together, so they don't split across rows.
                     HStack(spacing: 10) {
                         if let showLibrary {
-                            LibraryActions(axis: .horizontal, showLibrary: showLibrary)
+                            LibraryActions(showLibrary: showLibrary)
                         }
-                        InspectorActions(axis: .horizontal, isShowingInspector: $isShowingInspector)
+                        AddActions()
+                        InspectorActions(isShowingInspector: $isShowingInspector)
                     }
                 }
             }
@@ -126,11 +125,10 @@ private struct RowsLayout: Layout {
 // MARK: - Groups
 
 private struct LibraryActions: View {
-    let axis: Axis
     let showLibrary: () -> Void
 
     var body: some View {
-        ActionGroup(axis: axis) {
+        ActionGroup {
             ActionButton("photo.on.rectangle.angled", label: "Toolbar.Library", perform: showLibrary)
         }
     }
@@ -138,10 +136,8 @@ private struct LibraryActions: View {
 
 /// Adds text, a shape or an image at the playhead.
 private struct AddActions: View {
-    let axis: Axis
-
     var body: some View {
-        ActionGroup(axis: axis) {
+        ActionGroup {
             AddLayerMenu {
                 Image(systemName: "plus")
                     .font(.system(size: 17))
@@ -160,11 +156,10 @@ private struct AddActions: View {
 /// The edits to the selected clips, or at the playhead, and how the
 /// timeline edits.
 private struct EditActions: View {
-    let axis: Axis
     @Environment(ProjectEditor.self) private var editor
 
     var body: some View {
-        ActionGroup(axis: axis) {
+        ActionGroup {
             ActionButton("scissors", label: "Edit.Split", isEnabled: editor.canSplit) { editor.splitAtPlayhead() }
             ActionButton("waveform", label: "Edit.DetachAudio", isEnabled: editor.canDetachAudio) { editor.detachAudio() }
             ActionButton("trash", label: "Edit.Delete", isEnabled: editor.canDelete) { editor.deleteSelection() }
@@ -183,11 +178,10 @@ private struct EditActions: View {
 }
 
 private struct InspectorActions: View {
-    let axis: Axis
     @Binding var isShowingInspector: Bool
 
     var body: some View {
-        ActionGroup(axis: axis) {
+        ActionGroup {
             ActionButton("slider.horizontal.3", isOn: isShowingInspector, label: "Toolbar.Inspector") {
                 isShowingInspector.toggle()
             }
@@ -200,14 +194,10 @@ private struct InspectorActions: View {
 /// Buttons packed tight in one capsule of glass, so all four groups fit
 /// across an iPhone.
 private struct ActionGroup<Content: View>: View {
-    let axis: Axis
     @ViewBuilder let content: Content
 
     var body: some View {
-        let layout = axis == .horizontal ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-        layout {
-            content
-        }
+        HStack(spacing: 0) { content }
         .glassEffect(.regular.interactive(), in: .capsule)
     }
 }
