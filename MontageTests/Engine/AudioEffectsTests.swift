@@ -65,15 +65,15 @@ struct RenderedAudio {
 
     /// Reads an asset's sound, through an audio mix if there is one, the way
     /// export does.
-    static func read(_ asset: AVAsset, audioMix: AVAudioMix? = nil) async throws -> RenderedAudio {
+    static func read(_ asset: AVAsset, audioMix: AVAudioMix? = nil, until end: CMTime = .positiveInfinity) async throws -> RenderedAudio {
         // Reading blocks; on a queue of its own, so tests reading at once
         // don't hold every shared thread.
         try await withTaskExecutorPreference(DispatchQueue(label: "MontageTests.RenderedAudio")) {
-            try await readBlocking(asset, audioMix: audioMix)
+            try await readBlocking(asset, audioMix: audioMix, until: end)
         }
     }
 
-    private static func readBlocking(_ asset: AVAsset, audioMix: AVAudioMix?) async throws -> RenderedAudio {
+    private static func readBlocking(_ asset: AVAsset, audioMix: AVAudioMix?, until end: CMTime) async throws -> RenderedAudio {
         let tracks = try await asset.loadTracks(withMediaType: .audio)
         let reader = try AVAssetReader(asset: asset)
         let output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: [
@@ -83,6 +83,7 @@ struct RenderedAudio {
         ])
         output.audioMix = audioMix
         reader.add(output)
+        reader.timeRange = CMTimeRange(start: .zero, end: end)
         #expect(reader.startReading())
         var audio = RenderedAudio()
         while let buffer = output.copyNextSampleBuffer() {
@@ -99,8 +100,8 @@ struct RenderedAudio {
         return audio
     }
 
-    static func read(_ built: BuiltComposition) async throws -> RenderedAudio {
-        try await read(built.composition, audioMix: built.audioMix)
+    static func read(_ built: BuiltComposition, until end: CMTime = .positiveInfinity) async throws -> RenderedAudio {
+        try await read(built.composition, audioMix: built.audioMix, until: end)
     }
 }
 
