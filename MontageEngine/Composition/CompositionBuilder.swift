@@ -19,7 +19,7 @@ import Synchronization
 /// which draws black and plays silence. Stills, text and shapes are placed
 /// with filler that the compositor draws them over (see `StillFiller`), and
 /// have no sound. Each audio track of the composition
-/// has a tap that runs its clips' audio effects (see `audioTail(for:)` for
+/// has a tap that runs its clips' audio effects (see `LayerWriter` for
 /// the room left for them to ring out).
 ///
 /// The video composition draws with `VideoCompositor`, which stacks the
@@ -68,20 +68,6 @@ public struct CompositionBuilder: Sendable {
         var builder = forExport(project: project, mediaResolver: mediaResolver)
         builder.usesGPU = false
         return try await builder.build().skippedClips
-    }
-
-    /// How long a clip's sound keeps going after the clip ends, such as a
-    /// reverb or delay ringing out, so the composition can leave room for it.
-    ///
-    /// The room is kept on the clip's composition track: the next clip on the
-    /// same timeline track that starts before the tail is over goes on a
-    /// composition track of its own, so nothing on the timeline moves. A tail
-    /// runs on into empty time, or, after a track's last clip, into filler
-    /// that the clip's tap silences, since a composition track can't end in
-    /// empty time. A tail still ringing after the last clip of the timeline
-    /// makes the composition longer than the project, so it isn't cut off.
-    public static func audioTail(for clip: Clip) -> CMTime {
-        clip.audioTail
     }
 
     /// Builds the composition. Clips whose media can't be found or used are
@@ -271,7 +257,7 @@ public struct CompositionBuilder: Sendable {
         guard !writers.isEmpty else {
             return BuiltComposition(
                 project: project, composition: AVComposition(), videoComposition: nil, audioMix: nil,
-                duration: .zero, videoLayers: [], audioLayers: [], skippedClips: skipped
+                duration: .zero, videoLayers: [], audioLayers: [], skippedClips: skipped, audioLevels: AudioLevels()
             )
         }
         // A composition can't end in empty time, so it runs to the end of
@@ -423,23 +409,6 @@ public struct CompositionBuilder: Sendable {
         }
         return lanes.filter { $0.compositionTrack != nil }
     }
-
-    // MARK: - Fitting pictures
-
-    /// Where a picture goes in the frame: turned upright by its track's
-    /// preferred transform, fitted into the render size and centred, then
-    /// scaled, turned clockwise and moved by the clip's transform at a time
-    /// from the clip's start. In the video composition's coordinates, which
-    /// start at the top left.
-    static func layerTransform(
-        naturalSize: CGSize, preferredTransform: CGAffineTransform, clipTransform: ClipTransform,
-        renderSize: CGSize, at localTime: CMTime, fit: FrameFit = .fit
-    ) -> CGAffineTransform {
-        FrameComposer.fitTransform(
-            naturalSize: naturalSize, preferredTransform: preferredTransform, renderSize: renderSize, fit: fit
-        )
-            .concatenating(FrameComposer.clipTransform(clipTransform, renderSize: renderSize, at: localTime))
-    }
 }
 
 extension Clip {
@@ -534,7 +503,9 @@ private struct LayerWriter {
             }
         }
         cursor = timelineRange.end
-        let tail = CompositionBuilder.audioTail(for: clip)
+        // Kept clear of the next clip, which goes on a composition track of
+        // its own if it starts before this one stops ringing.
+        let tail = clip.audioTail
         ringsUntil = kind == .audio && tail > .zero ? cursor + tail : .negativeInfinity
         lastPlaced = (source, sourceRange)
         segments.append(CompositionLayer.Segment(clipID: clip.id, mediaID: clip.mediaID, timelineRange: timelineRange, sourceRange: sourceRange))

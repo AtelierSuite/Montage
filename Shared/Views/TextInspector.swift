@@ -70,14 +70,14 @@ struct TextInspector: View {
                 Slider(value: Binding {
                     style.wrapWidth
                 } set: { width in
-                    editing.editor.changeClip(editing.clip.id, continuously: isDraggingWrapWidth) {
+                    editing.change(continuously: isDraggingWrapWidth) {
                         $0.textContent.style.wrapWidth = width
                     }
                 }, in: 0.1...1) { dragging in
                     isDraggingWrapWidth = dragging
-                    if !dragging { editing.editor.endClipChange() }
+                    if !dragging { editing.editor.endGesture() }
                 }
-                .onDisappear { if isDraggingWrapWidth { editing.editor.endClipChange() } }
+                .onDisappear { if isDraggingWrapWidth { editing.editor.endGesture() } }
             }
         }
         Section("Inspector.Fill") {

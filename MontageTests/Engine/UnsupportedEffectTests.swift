@@ -21,7 +21,6 @@ struct UnsupportedEffectTests {
         #expect(effect.kind.isVideo)
         let audio = Effect.Kind.unsupported(UnsupportedEffect(format: "xmeml", identifier: "x", name: "X", isVideo: false))
         #expect(!audio.isVideo)
-        #expect(!audio.hasTail)
     }
 
     @Test func leavesThePictureAsItIsEvenTurnedOn() {

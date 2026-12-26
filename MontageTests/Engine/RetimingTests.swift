@@ -4,7 +4,8 @@ import Foundation
 @testable import MontageEngine
 import Testing
 
-private struct FolderStore: DerivedMediaStore {
+/// Keeps copies of media in a folder of its own.
+struct FolderStore: DerivedMediaStore {
     let folder: URL
 
     func url(for item: MediaItem, _ kind: DerivedMedia) -> URL? { folder.appending(path: kind.fileName(for: item)) }

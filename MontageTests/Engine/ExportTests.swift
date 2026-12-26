@@ -322,7 +322,6 @@ struct ExportEndTests {
         #expect(Dictionary(uniqueKeysWithValues: built.skippedClips.map { ($0.clipID, $0.reason) }) == [
             missing.id: .fileNotFound, unknown.id: .mediaNotInProject,
         ])
-        #expect(Set(built.missingMedia) == [gone.id, removed])
 
         let mp4 = folder.appending(path: "export.mp4")
         try await Exporter().export(RenderSource(built), settings: ExportSettings(resolution: .project, frameRate: .fps(30), quality: .low), to: mp4)

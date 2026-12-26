@@ -4,11 +4,11 @@ import Foundation
 @testable import MontageEngine
 import Testing
 
-private func approximately(_ a: CGPoint, _ b: CGPoint, within tolerance: Double = 1e-6) -> Bool {
+func approximately(_ a: CGPoint, _ b: CGPoint, within tolerance: Double = 1e-6) -> Bool {
     abs(a.x - b.x) < tolerance && abs(a.y - b.y) < tolerance
 }
 
-private func approximately(_ a: Double, _ b: Double, within tolerance: Double = 1e-6) -> Bool {
+func approximately(_ a: Double, _ b: Double, within tolerance: Double = 1e-6) -> Bool {
     abs(a - b) < tolerance
 }
 

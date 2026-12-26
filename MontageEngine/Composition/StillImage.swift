@@ -76,16 +76,11 @@ private final class StillImageCache: Sendable {
         }
     }
 
-    private final class Entry: @unchecked Sendable {
-        let image: CGImage
-        init(_ image: CGImage) { self.image = image }
-    }
-
     /// Room for a few 4K-frame photos either side of a cut on several layers.
     private static let byteLimit = 384 * 1024 * 1024
     // NSCache is safe to use from any thread.
-    nonisolated(unsafe) private let images: NSCache<Key, Entry> = {
-        let cache = NSCache<Key, Entry>()
+    nonisolated(unsafe) private let images: NSCache<Key, CGImage> = {
+        let cache = NSCache<Key, CGImage>()
         cache.totalCostLimit = byteLimit
         cache.name = "Montage still images"
         return cache
@@ -95,9 +90,9 @@ private final class StillImageCache: Sendable {
     /// decoded no larger than `maxPixelSize`.
     func image(for id: MediaItem.ID, at url: URL, maxPixelSize: Int) -> CGImage? {
         let key = Key(id: id, url: url, maxPixelSize: maxPixelSize)
-        if let entry = images.object(forKey: key) { return entry.image }
+        if let image = images.object(forKey: key) { return image }
         guard let image = Self.decode(url, maxPixelSize: maxPixelSize) else { return nil }
-        images.setObject(Entry(image), forKey: key, cost: image.bytesPerRow * image.height)
+        images.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
         return image
     }
 

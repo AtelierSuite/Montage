@@ -55,14 +55,6 @@ public struct ClipCrop: Equatable, Sendable {
         visitor.visit(&softness)
     }
 
-    mutating func shiftKeyframes(by offset: CMTime) {
-        left = left.shifted(by: offset)
-        right = right.shifted(by: offset)
-        top = top.shifted(by: offset)
-        bottom = bottom.shifted(by: offset)
-        softness = softness.shifted(by: offset)
-    }
-
     mutating func changeKeyframes(_ retime: KeyframeChange) {
         left = left.retimed(retime)
         right = right.retimed(retime)

@@ -77,7 +77,7 @@ extension ProjectEditor {
     /// file it was copied from.
     func paste() {
         guard let pasted = ClipPasteboard.read() else { return }
-        let time = playback.frames.snapped(playback.currentTime)
+        let time = insertionTime
         let known = Set(project.media.map(\.id))
         let missing = pasted.clipboard.media.filter {
             !known.contains($0.id) && !mediaResolver.hasFile(for: $0, copiedFrom: pasted.files[$0.id])

@@ -136,7 +136,6 @@ struct LibraryFilterBar: View {
         } set: { isOn in
             var kinds = query.kinds.isEmpty ? Set([MediaItem.Kind.video, .audio, .image]) : query.kinds
             if isOn { kinds.insert(kind) } else { kinds.remove(kind) }
-            // At least one kind stays shown.
             guard !kinds.isEmpty else { return }
             query.kinds = kinds.count == 3 ? [] : kinds
         })

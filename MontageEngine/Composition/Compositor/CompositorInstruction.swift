@@ -72,17 +72,6 @@ struct CompositorLayer: Sendable {
     /// set on both its clips' layers, which come one after the other.
     var transition: CompositorTransition?
 
-    init(
-        source: Source, clip: Clip, naturalSize: CGSize, preferredTransform: CGAffineTransform,
-        transition: CompositorTransition? = nil
-    ) {
-        self.source = source
-        self.clip = clip
-        self.naturalSize = naturalSize
-        self.preferredTransform = preferredTransform
-        self.transition = transition
-    }
-
     /// The composition track carrying the clip's picture, if it's video.
     var trackID: CMPersistentTrackID? {
         if case .track(let id) = source { return id }

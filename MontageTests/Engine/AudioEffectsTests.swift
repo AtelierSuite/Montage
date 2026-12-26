@@ -329,7 +329,6 @@ struct AudioEffectsTests {
     @Test func clipsAreMeteredAsTheyAreRead() async throws {
         let clip = soundClip(duration: 1)
         let built = try await build(project([clip]))
-        #expect(built.audioLevels.isMetering(clip.id))
         _ = try await RenderedAudio.read(built)
         let peak = try #require(built.audioLevels.takePeak(of: clip.id))
         #expect(peak.left > 0.01 && peak.right > 0.01)

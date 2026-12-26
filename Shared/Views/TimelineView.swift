@@ -636,13 +636,12 @@ struct TimelineView: View {
     /// Puts media dragged from the library where it's dropped: from the
     /// frame under it, on the track under it if that's of the media's kind
     /// and has room.
-    private func dropped(_ ids: [MediaItem.ID], at location: CGPoint, layout: TimelineLayout) -> Bool {
+    private func dropped(_ ids: [MediaItem.ID], at location: CGPoint, layout: TimelineLayout) {
         let ids = ids.filter { editor.project.mediaItem(id: $0) != nil }
-        guard !ids.isEmpty else { return false }
+        guard !ids.isEmpty else { return }
         let target = layout.mediaDropTarget(at: location, frames: editor.playback.frames)
         focus()
         editor.insertMedia(ids, at: target.time, onTrack: target.trackID)
-        return true
     }
 
     // MARK: - Trimming
@@ -861,7 +860,7 @@ struct TimelineView: View {
         return ZStack {
             ForEach(keys.indices, id: \.self) { index in
                 let (key, modifiers) = keys[index]
-                Button(String(key.character)) { _ = perform(key, modifiers: modifiers) }
+                Button(String(key.character)) { _ = keyAction(key, modifiers: modifiers) }
                     .keyboardShortcut(key, modifiers: modifiers)
             }
         }
@@ -873,14 +872,10 @@ struct TimelineView: View {
     #endif
 
     private func keyPressed(_ press: KeyPress) -> KeyPress.Result {
-        perform(press.key, modifiers: press.modifiers.subtracting([.capsLock, .numericPad])) ? .handled : .ignored
+        keyAction(press.key, modifiers: press.modifiers.subtracting([.capsLock, .numericPad]))
     }
 
-    /// Does what a key does, returning whether it did anything.
-    private func perform(_ key: KeyEquivalent, modifiers: EventModifiers) -> Bool {
-        keyAction(key, modifiers: modifiers) == .handled
-    }
-
+    /// Does what a key does, saying whether it did anything.
     private func keyAction(_ key: KeyEquivalent, modifiers: EventModifiers) -> KeyPress.Result {
         let playback = editor.playback
         let timeline = editor.timeline

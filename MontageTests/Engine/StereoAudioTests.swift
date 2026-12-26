@@ -4,15 +4,6 @@ import Foundation
 @testable import MontageEngine
 import Testing
 
-/// Keeps copies of media in a folder of its own.
-private struct FolderStore: DerivedMediaStore {
-    let folder: URL
-
-    func url(for item: MediaItem, _ kind: DerivedMedia) -> URL? {
-        folder.appending(path: kind.fileName(for: item))
-    }
-}
-
 private func seconds(_ value: Double) -> CMTime {
     CMTime(seconds: value, preferredTimescale: 600)
 }
@@ -208,7 +199,6 @@ struct StereoAudioTests {
         let cache = DerivedMediaCache(store: fixture.store)
         let nowhere = fixture.folder.appending(path: "missing.caf")
         #expect(await cache.make(.stereoAudio, for: fixture.item, from: nowhere) == nil)
-        #expect(await cache.hasFailed(.stereoAudio, for: fixture.item))
         // The file there now would do, but it's the same item as before.
         #expect(await cache.make(.stereoAudio, for: fixture.item, from: fixture.url) == nil)
 

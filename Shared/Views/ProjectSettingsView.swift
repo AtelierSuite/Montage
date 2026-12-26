@@ -99,8 +99,7 @@ struct ProjectSettingsView: View {
             let settings = editor.project.settings
             width = Int(settings.renderSize.width)
             height = Int(settings.renderSize.height)
-            frameDuration = ProjectSettings.frameRates.first { $0.frameDuration == settings.frameDuration }?.frameDuration
-                ?? ProjectSettings.frameDuration(nearestRate: settings.frameRate)
+            frameDuration = ProjectSettings.frameDuration(nearestRate: settings.frameRate)
             colorSpace = settings.colorSpace
         }
         #if os(macOS)

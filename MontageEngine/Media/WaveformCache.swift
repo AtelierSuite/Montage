@@ -35,11 +35,6 @@ public actor WaveformCache {
         return waveform
     }
 
-    /// The waveform if it's been read already, without reading it.
-    public func cachedWaveform(for mediaID: MediaItem.ID) -> WaveformPeaks? {
-        waveforms[mediaID]
-    }
-
     /// Forgets an item's waveform, such as when it's relinked to another file.
     public func removeWaveform(for mediaID: MediaItem.ID) {
         waveforms[mediaID] = nil
@@ -83,10 +78,6 @@ public protocol MediaCacheStore: ThumbnailStore, WaveformStore {
     /// Records the file the item's cache is made from, throwing the cache
     /// away and returning true if it was made from a file that has changed.
     func checkSource(_ stamp: MediaFileStamp, for mediaID: MediaItem.ID) -> Bool
-}
-
-extension MediaCacheStore {
-    public func checkSource(_ stamp: MediaFileStamp, for mediaID: MediaItem.ID) -> Bool { false }
 }
 
 /// A file's size and modification date, to tell when it's been replaced.

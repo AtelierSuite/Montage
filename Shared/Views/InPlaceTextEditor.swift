@@ -129,12 +129,49 @@ struct TextDisplay: Equatable {
     /// Tagged words, as `TextContent.tagged()` gives them, made to look so.
     func styled(_ string: NSAttributedString, formattings: [TextRun.Formatting]) -> NSAttributedString {
         let styled = NSMutableAttributedString(attributedString: string)
-        let whole = NSRange(location: 0, length: styled.length)
-        string.enumerateAttribute(TextContent.formattingAttribute, in: whole) { value, range, _ in
-            let tag = (value as? Int).flatMap { formattings.indices.contains($0) ? $0 : nil } ?? 0
-            styled.setAttributes(attributes(for: formattings[tag], tag: tag), range: range)
-        }
+        restyle(styled, formattings: formattings)
         return styled
+    }
+}
+
+/// What the text view's coordinator keeps on either platform: the words and
+/// look the view shows, and the formattings its words are tagged with.
+@MainActor
+class InPlaceTextCoordinator: NSObject {
+    var parent: InPlaceTextView
+    fileprivate(set) var display: TextDisplay?
+    fileprivate var formattings: [TextRun.Formatting] = []
+    /// The words as the view last had them, to tell changes made
+    /// elsewhere by.
+    fileprivate var synced: [TextRun] = []
+
+    init(_ parent: InPlaceTextView) {
+        self.parent = parent
+    }
+
+    /// Whether the words or their formatting are no longer what the view
+    /// shows, as after formatting from the inspector.
+    func wordsChanged(_ text: TextContent) -> Bool {
+        text.runs != synced
+    }
+
+    /// Puts the new look on the words in place, keeping the selection.
+    func restyle(_ storage: NSMutableAttributedString) {
+        display = parent.display
+        parent.display.restyle(storage, formattings: formattings)
+    }
+
+    /// Typing attributes in the new look, for the formatting they're
+    /// tagged with.
+    func restyled(_ attributes: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
+        let tag = (attributes[TextContent.formattingAttribute] as? Int).flatMap { formattings.indices.contains($0) ? $0 : nil } ?? 0
+        return parent.display.attributes(for: formattings[tag], tag: tag)
+    }
+
+    fileprivate func sync(_ string: NSAttributedString) {
+        var text = parent.text
+        text.setWords(from: string, formattings: formattings)
+        synced = text.runs
     }
 }
 
@@ -197,46 +234,11 @@ struct InPlaceTextView: NSViewRepresentable {
         Task { @MainActor in coordinator.end() }
     }
 
-    /// How tall the words are laid out at a width, at least a line.
     @MainActor
-    final class Coordinator: NSObject, NSTextViewDelegate {
-        var parent: InPlaceTextView
-        private(set) var display: TextDisplay?
-        private var formattings: [TextRun.Formatting] = []
-        /// The words as the view last had them, to tell changes made
-        /// elsewhere by.
-        private var synced: [TextRun] = []
+    final class Coordinator: InPlaceTextCoordinator, NSTextViewDelegate {
         private var hasEnded = false
         private var clickMonitor: Any?
 
-        init(_ parent: InPlaceTextView) {
-            self.parent = parent
-        }
-
-        /// Whether the words or their formatting are no longer what the view
-        /// shows, as after formatting from the inspector.
-        func wordsChanged(_ text: TextContent) -> Bool {
-            text.runs != synced
-        }
-
-        /// Puts the new look on the words in place, keeping the selection.
-        func restyle(_ storage: NSMutableAttributedString) {
-            display = parent.display
-            parent.display.restyle(storage, formattings: formattings)
-        }
-
-        /// Typing attributes in the new look, for the formatting they're
-        /// tagged with.
-        func restyled(_ attributes: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
-            let tag = (attributes[TextContent.formattingAttribute] as? Int).flatMap { formattings.indices.contains($0) ? $0 : nil } ?? 0
-            return parent.display.attributes(for: formattings[tag], tag: tag)
-        }
-
-        private func sync(_ string: NSAttributedString) {
-            var text = parent.text
-            text.setWords(from: string, formattings: formattings)
-            synced = text.runs
-        }
 
         /// A click anywhere in the window but the words stops typing, even
         /// on something that doesn't take the keyboard from them.
@@ -416,43 +418,9 @@ struct InPlaceTextView: UIViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, UITextViewDelegate {
-        var parent: InPlaceTextView
-        private(set) var display: TextDisplay?
-        private var formattings: [TextRun.Formatting] = []
-        /// The words as the view last had them, to tell changes made
-        /// elsewhere by.
-        private var synced: [TextRun] = []
+    final class Coordinator: InPlaceTextCoordinator, UITextViewDelegate {
         private var hasEnded = false
 
-        init(_ parent: InPlaceTextView) {
-            self.parent = parent
-        }
-
-        /// Whether the words or their formatting are no longer what the view
-        /// shows, as after formatting from the inspector.
-        func wordsChanged(_ text: TextContent) -> Bool {
-            text.runs != synced
-        }
-
-        /// Puts the new look on the words in place, keeping the selection.
-        func restyle(_ storage: NSMutableAttributedString) {
-            display = parent.display
-            parent.display.restyle(storage, formattings: formattings)
-        }
-
-        /// Typing attributes in the new look, for the formatting they're
-        /// tagged with.
-        func restyled(_ attributes: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
-            let tag = (attributes[TextContent.formattingAttribute] as? Int).flatMap { formattings.indices.contains($0) ? $0 : nil } ?? 0
-            return parent.display.attributes(for: formattings[tag], tag: tag)
-        }
-
-        private func sync(_ string: NSAttributedString) {
-            var text = parent.text
-            text.setWords(from: string, formattings: formattings)
-            synced = text.runs
-        }
 
         func load(into view: UITextView) {
             let tagged = parent.text.tagged()

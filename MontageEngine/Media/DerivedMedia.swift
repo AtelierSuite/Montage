@@ -152,7 +152,6 @@ extension DerivedMediaStore {
         (try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil
     }
 
-    /// The item's copy, if one's been made from its file as it is now.
     /// The item's copy, if it's been made since `date`, when the file it's
     /// made from last changed.
     public func existingURL(for item: MediaItem, _ kind: DerivedMedia, madeSince date: Date? = nil) -> URL? {
@@ -231,11 +230,6 @@ public actor DerivedMediaCache {
         return made
     }
 
-    /// Whether the item's copy couldn't be made from its file as it is.
-    public func hasFailed(_ kind: DerivedMedia, for item: MediaItem) -> Bool {
-        failed.contains(Source(item, kind))
-    }
-
     /// Tries an item's copies again next time, such as once it's relinked.
     public func forgetFailures(for mediaID: MediaItem.ID) {
         failed = failed.filter { $0.mediaID != mediaID }
@@ -276,21 +270,15 @@ public enum DerivedMediaGenerator {
         case failed((any Error)?)
     }
 
-    /// Makes a kind of copy of the media at `source` at `destination`,
-    /// replacing whatever's there. It's written beside it first and moved
-    /// into place when done, so a copy that's there is always whole.
+    /// Makes a kind of copy of the media at `source` at `destination`, which
+    /// mustn't exist yet. Left unfinished there if it fails.
     public static func make(_ kind: DerivedMedia, from source: URL, to destination: URL) async throws {
-        let folder = destination.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let partial = folder.appending(path: ".\(UUID().uuidString).\(destination.pathExtension)", directoryHint: .notDirectory)
-        defer { try? FileManager.default.removeItem(at: partial) }
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         switch kind {
-        case .stereoAudio: try await makeStereoAudio(from: source, to: partial)
-        case .proxy: try await makeProxy(from: source, to: partial)
-        case .reversed(let range): try await ReversedMedia.make(from: source, range: range, to: partial)
+        case .stereoAudio: try await makeStereoAudio(from: source, to: destination)
+        case .proxy: try await makeProxy(from: source, to: destination)
+        case .reversed(let range): try await ReversedMedia.make(from: source, range: range, to: destination)
         }
-        _ = try? FileManager.default.removeItem(at: destination)
-        try FileManager.default.moveItem(at: partial, to: destination)
     }
 
     /// The first audio track that's on, or the first if none is.

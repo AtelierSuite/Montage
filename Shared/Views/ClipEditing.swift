@@ -8,6 +8,8 @@ import SwiftUI
 struct ClipEditing {
     let editor: ProjectEditor
     let clip: Clip
+    /// What the changes are called as undo steps.
+    var actionName = String(localized: "Inspector.Action.ChangeClip")
 
     var time: CMTime { editor.clipTime(in: clip) }
 
@@ -15,12 +17,13 @@ struct ClipEditing {
     func parameter<Value>(_ keyPath: WritableKeyPath<Clip, MontageEngine.Animatable<Value>>) -> ParameterEditing<Value> {
         let editor = editor
         let clipID = clip.id
+        let actionName = actionName
         return ParameterEditing(
             parameter: clip[keyPath: keyPath], time: time, canKeyframe: editor.isPlayheadOn(clip),
             change: { parameter, continuously in
-                editor.changeClip(clipID, continuously: continuously) { $0[keyPath: keyPath] = parameter }
+                editor.changeClip(clipID, actionName, continuously: continuously) { $0[keyPath: keyPath] = parameter }
             },
-            endChange: { editor.endClipChange() }
+            endChange: { editor.endGesture() }
         )
     }
 
@@ -28,14 +31,16 @@ struct ClipEditing {
     func binding<Value>(_ keyPath: WritableKeyPath<Clip, Value>) -> Binding<Value> {
         let editor = editor
         let clip = clip
+        let actionName = actionName
         return Binding {
             clip[keyPath: keyPath]
         } set: { value in
-            editor.changeClip(clip.id) { $0[keyPath: keyPath] = value }
+            editor.changeClip(clip.id, actionName) { $0[keyPath: keyPath] = value }
         }
     }
 
-    func change(_ change: (inout Clip) -> Void) {
-        editor.changeClip(clip.id, change)
+    /// Changes the clip at once, or as part of a drag that `endGesture` finishes.
+    func change(continuously: Bool = false, _ change: (inout Clip) -> Void) {
+        editor.changeClip(clip.id, actionName, continuously: continuously, change)
     }
 }

@@ -49,13 +49,10 @@ extension ProjectEditor {
     /// Puts media dropped on the timeline there: one after another from
     /// `time`, on `trackID` if it's of the media's kind and has room, else on
     /// another track that does, never covering what's there. For the
-    /// timeline's drop target; returns the new clips' IDs.
-    @discardableResult
-    func insertMedia(_ ids: [MediaItem.ID], at time: CMTime, onTrack trackID: Track.ID? = nil) -> [Clip.ID] {
-        var added: [Clip.ID] = []
+    /// timeline's drop target.
+    func insertMedia(_ ids: [MediaItem.ID], at time: CMTime, onTrack trackID: Track.ID? = nil) {
         let previous = project
-        perform(String(localized: "Action.AddToTimeline")) { added = $0.insertClips(of: ids, at: time, onTrack: trackID) }
+        perform(String(localized: "Action.AddToTimeline")) { $0.insertClips(of: ids, at: time, onTrack: trackID) }
         suggestMatchingSettings(after: previous)
-        return added
     }
 }

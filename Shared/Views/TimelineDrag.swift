@@ -135,8 +135,7 @@ struct TimelineDrag {
             // for video, and a track back for audio.
             let target = layout.rowIndex(atY: point.y)
             let trackOffset = kind == .video ? row - target : target - row
-            let delta = offset
-            editor.updateGesture { $0.moveClips(ids, by: delta, trackOffsets: [kind: trackOffset]) }
+            editor.updateGesture { $0.moveClips(ids, by: offset, trackOffsets: [kind: trackOffset]) }
 
         case let .copy(clipboard, newIDs, kind, row):
             let range = CMTimeRange(start: clipboard.start, end: clipboard.end)
@@ -156,9 +155,8 @@ struct TimelineDrag {
             if let snap { time = snap.point.time }
             let style = editor.timeline.trimStyle
             let syncs = editor.timeline.syncsTracks
-            let edgeTime = time
             editor.updateGesture {
-                $0.trimClip(id, edge: edge, to: edgeTime, style: style, followingLinks: true, syncingTracks: syncs)
+                $0.trimClip(id, edge: edge, to: time, style: style, followingLinks: true, syncingTracks: syncs)
             }
 
         case let .fade(id, edge, range, length, other):
@@ -190,8 +188,7 @@ struct TimelineDrag {
                 let time = snap?.point.time ?? range.end + offset
                 changed = CMTimeRange(start: range.start, end: max(time, range.start + frames.frameDuration))
             }
-            let minimum = frames.frameDuration, final = changed
-            editor.updateGesture { $0.captions.setRange(final, of: id, minimum: minimum) }
+            editor.updateGesture { $0.captions.setRange(changed, of: id, minimum: frames.frameDuration) }
         }
     }
 }

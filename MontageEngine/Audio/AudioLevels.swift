@@ -12,11 +12,6 @@ public final class AudioLevels: Sendable {
         self.meters = meters
     }
 
-    /// Whether the clip's sound is being metered.
-    public func isMetering(_ clipID: Clip.ID) -> Bool {
-        meters[clipID] != nil
-    }
-
     /// The clip's peak level on each side since the last time it was taken,
     /// from 0 (silent) up, where 1 is full scale; nil when the clip isn't
     /// metered. Taking it starts the next peak afresh.

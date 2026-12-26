@@ -6,7 +6,9 @@ import MontageEngine
 /// Adding text, shapes and stills at the playhead, and changing a clip's own
 /// settings from the inspector.
 extension ProjectEditor {
-    /// Where an added layer starts: the frame the playhead shows.
+    /// The start of the frame the playhead shows: where layers and edits at
+    /// the playhead go, so they stay on the frame grid while playing, when
+    /// the player's time falls between frames.
     var insertionTime: CMTime {
         playback.frames.snapped(playback.currentTime)
     }
@@ -45,16 +47,6 @@ extension ProjectEditor {
             }
         }
         if !added.isEmpty { timeline.selectedClipIDs = Set(added) }
-    }
-
-    /// Changes a clip: at once, as an undo step of its own, or as part of a
-    /// drag that `endClipChange` finishes.
-    func changeClip(_ clipID: Clip.ID, continuously: Bool = false, _ change: (inout Clip) -> Void) {
-        changeClip(clipID, String(localized: "Inspector.Action.ChangeClip"), continuously: continuously, change)
-    }
-
-    func endClipChange() {
-        endGesture()
     }
 }
 

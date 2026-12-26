@@ -44,10 +44,6 @@ public struct Mask: Equatable, Sendable {
 }
 
 extension Mask: Codable {
-    private enum CodingKeys: String, CodingKey {
-        case shape, center, size, rotation, feather, path, isInverted
-    }
-
     // Only the shape is needed to read; the rest fall back to a new mask's.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -58,17 +54,6 @@ extension Mask: Codable {
         feather = try container.decodeIfPresent(Animatable<Double>.self, forKey: .feather) ?? feather
         path = try container.decodeIfPresent(Animatable<MaskPath>.self, forKey: .path) ?? path
         isInverted = try container.decodeIfPresent(Bool.self, forKey: .isInverted) ?? false
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(shape, forKey: .shape)
-        try container.encode(center, forKey: .center)
-        try container.encode(size, forKey: .size)
-        try container.encode(rotation, forKey: .rotation)
-        try container.encode(feather, forKey: .feather)
-        try container.encode(path, forKey: .path)
-        try container.encode(isInverted, forKey: .isInverted)
     }
 }
 

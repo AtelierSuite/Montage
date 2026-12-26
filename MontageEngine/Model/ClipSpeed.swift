@@ -7,8 +7,7 @@ import Foundation
 ///
 /// Kept as a fraction rather than a number, so a clip's length on the
 /// timeline works out exactly from its media's, and clips placed end to end
-/// at another speed still meet. Only forward: the media is never played
-/// backwards.
+/// at another speed still meet.
 public struct ClipSpeed: Hashable, Sendable {
     /// So much of the media...
     public private(set) var media: Int64
@@ -100,21 +99,11 @@ public struct ClipSpeed: Hashable, Sendable {
 }
 
 extension ClipSpeed: Codable {
-    private enum CodingKeys: String, CodingKey {
-        case media, timeline
-    }
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let media = try container.decode(Int64.self, forKey: .media)
         let timeline = try container.decode(Int64.self, forKey: .timeline)
         // A speed that can't be played plays at normal speed.
         self = ClipSpeed(media: media, timeline: timeline) ?? .normal
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(media, forKey: .media)
-        try container.encode(timeline, forKey: .timeline)
     }
 }

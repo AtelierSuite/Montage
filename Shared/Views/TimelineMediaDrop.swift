@@ -17,7 +17,7 @@ extension View {
     /// Takes media dragged from the library onto the timeline's lanes,
     /// showing where its clips will go while it's held over them. `onDrop`
     /// gets the items and where they were let go.
-    func timelineMediaDrop(layout: TimelineLayout, onDrop: @escaping ([MediaItem.ID], CGPoint) -> Bool) -> some View {
+    func timelineMediaDrop(layout: TimelineLayout, onDrop: @escaping ([MediaItem.ID], CGPoint) -> Void) -> some View {
         modifier(TimelineMediaDrop(layout: layout, onDrop: onDrop))
     }
 }
@@ -31,7 +31,7 @@ private struct MediaDropPreview: Equatable {
 
 private struct TimelineMediaDrop: ViewModifier {
     let layout: TimelineLayout
-    let onDrop: ([MediaItem.ID], CGPoint) -> Bool
+    let onDrop: ([MediaItem.ID], CGPoint) -> Void
     @Environment(ProjectEditor.self) private var editor
     @State private var preview: MediaDropPreview?
 
@@ -54,7 +54,7 @@ private struct MediaDropDelegate: DropDelegate {
     let layout: TimelineLayout
     let editor: ProjectEditor
     @Binding var preview: MediaDropPreview?
-    let onDrop: ([MediaItem.ID], CGPoint) -> Bool
+    let onDrop: ([MediaItem.ID], CGPoint) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
         info.hasItemsConforming(to: [.montageMediaReference])
@@ -86,7 +86,7 @@ private struct MediaDropDelegate: DropDelegate {
                 if let payload = await Self.payload(from: provider) { ids += payload.mediaIDs }
             }
             timeline.draggedMediaIDs = []
-            _ = onDrop(ids, location)
+            onDrop(ids, location)
         }
         return true
     }

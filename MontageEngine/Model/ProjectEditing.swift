@@ -127,8 +127,6 @@ extension Project {
     /// track and a new audio track at the end.
     private mutating func firstTrackIndex(of kind: Track.Kind) -> Int {
         if let index = tracks.firstIndex(where: { $0.kind == kind && !$0.isLocked }) { return index }
-        let index = kind == .video ? (tracks.firstIndex { $0.kind == .audio } ?? tracks.endIndex) : tracks.endIndex
-        tracks.insert(Track(kind: kind), at: index)
-        return index
+        return insertTrack(of: kind)
     }
 }

@@ -560,7 +560,6 @@ struct LibraryThumbnail: View {
     private struct LoadKey: Equatable {
         var size: CGSize
         var location: MediaLocation
-        /// Again once media files arrive, for one that wasn't there.
         var arrivals: Int
     }
 
@@ -569,18 +568,10 @@ struct LibraryThumbnail: View {
             .fill(item.kind == .audio ? AnyShapeStyle(Color.accentColor.opacity(0.25).gradient)
                                       : AnyShapeStyle(.fill.tertiary))
             .overlay {
-                Image(systemName: symbolName)
+                Image(systemName: RelinkMediaView.symbol(for: item.kind))
                     .font(.title2)
                     .foregroundStyle(.secondary)
             }
-    }
-
-    private var symbolName: String {
-        switch item.kind {
-        case .video: "film"
-        case .audio: "waveform"
-        case .image: "photo"
-        }
     }
 
     /// The pixels the picture covers, rounded up in steps so resizing the

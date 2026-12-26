@@ -27,10 +27,6 @@ public struct Mosaic: Equatable, Sendable {
 }
 
 extension Mosaic: Codable {
-    private enum CodingKeys: String, CodingKey {
-        case style, scale, strength, firstColor, secondColor
-    }
-
     // Only the style is needed to read; the rest fall back to a new
     // mosaic's, so one saved before they existed still opens.
     public init(from decoder: Decoder) throws {
@@ -40,14 +36,5 @@ extension Mosaic: Codable {
         strength = try container.decodeIfPresent(Animatable<Double>.self, forKey: .strength) ?? strength
         firstColor = try container.decodeIfPresent(Animatable<RGBAColor>.self, forKey: .firstColor) ?? firstColor
         secondColor = try container.decodeIfPresent(Animatable<RGBAColor>.self, forKey: .secondColor) ?? secondColor
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(style, forKey: .style)
-        try container.encode(scale, forKey: .scale)
-        try container.encode(strength, forKey: .strength)
-        try container.encode(firstColor, forKey: .firstColor)
-        try container.encode(secondColor, forKey: .secondColor)
     }
 }

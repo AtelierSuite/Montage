@@ -4,15 +4,6 @@ import Foundation
 @testable import MontageEngine
 import Testing
 
-/// Keeps copies of media in a folder of its own.
-private struct FolderStore: DerivedMediaStore {
-    let folder: URL
-
-    func url(for item: MediaItem, _ kind: DerivedMedia) -> URL? {
-        folder.appending(path: kind.fileName(for: item))
-    }
-}
-
 private func seconds(_ value: Double) -> CMTime {
     CMTime(seconds: value, preferredTimescale: 600)
 }
