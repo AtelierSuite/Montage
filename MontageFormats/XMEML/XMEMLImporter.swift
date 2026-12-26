@@ -576,7 +576,7 @@ struct XMEMLImporter {
     /// says it is, in its ticks from the start, or its middle, unless it's
     /// aligned to start or end there.
     private static func cut(of transition: MarkupElement, start: CMTime, end: CMTime) -> CMTime {
-        let ticks = transition.child("cutPointTicks").flatMap { Double($0.text) }.map { $0 / 254_016_000_000 }
+        let ticks = transition.child("cutPointTicks").flatMap { Double($0.text) }.map { $0 / Double(PremiereProject.ticksPerSecond) }
         let rate = frameDuration(of: transition)
         if let ticks, ticks >= 0, transition.child("rate") != nil {
             let cut = start + InterchangeTime.conformed(CMTime(seconds: ticks, preferredTimescale: 254_016_000), to: rate)

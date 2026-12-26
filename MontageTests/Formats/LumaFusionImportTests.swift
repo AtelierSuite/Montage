@@ -59,7 +59,6 @@ struct LumaFusionImportTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["Holiday.lfz"])
         let file = try LumaFusionProjectFile(data: package.data(of: try #require(package.projectFile), limit: 1 << 20))
         #expect(file.appVersion == "5.5.2")
-        #expect(file.title == "Holiday")
         #expect(package.file(at: ["Holiday", "Media", "Clip.mov"])?.path == "Holiday/Media/Clip.mov")
         #expect(package.file(namedAnyOf: ["Missing.mov", "Music.m4a"])?.path == "Holiday/Media/Music.m4a")
         #expect(package.file(namedAnyOf: ["Escaped.mov"]) == nil)
@@ -132,23 +131,6 @@ struct LumaFusionImportTests {
         #expect(error.errorDescription != LumaFusionError.noProject.errorDescription)
         #expect(error.errorDescription != LumaFusionError.unsupportedVersion(nil).errorDescription)
         #expect(error.recoverySuggestion?.contains("LumaFusion") == true)
-    }
-
-    @Test func handsSupportedVersionsToTheirDecoder() throws {
-        struct Decoder: LumaFusionProjectDecoder {
-            func supports(appVersion: String) -> Bool { appVersion.hasPrefix("5.") }
-            func decode(_ file: LumaFusionProjectFile, in package: LumaFusionPackage) throws -> ImportedProject {
-                ImportedProject(project: Project(), report: ImportReport(format: .fcpxml), name: file.title, mediaSources: [:])
-            }
-        }
-        let folder = try TestZip.temporaryFolder()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let package = try Self.open([TestZip.File("Holiday.lfarchive", Self.projectFile(version: "5.5.2"))], in: folder)
-        #expect(try LumaFusionImporter.read(package, decoders: [Decoder()]).name == "Holiday")
-        let older = try Self.open(
-            [TestZip.File("Holiday.lfarchive", Self.projectFile(version: "4.1"))], in: folder, name: "Older.lfz"
-        )
-        #expect(throws: LumaFusionError.unsupportedVersion("4.1")) { try LumaFusionImporter.read(older, decoders: [Decoder()]) }
     }
 
     @Test func fallsBackToTheFCPXMLItCarries() throws {

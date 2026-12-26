@@ -199,13 +199,6 @@ struct OTIOImportTests {
 }
 
 struct OTIOExportTests {
-    private func video(_ name: String) -> MediaItem {
-        MediaItem(name: name, kind: .video, location: .package(path: "Media/\(name)"), metadata: MediaMetadata(
-            duration: seconds(20), naturalSize: CGSize(width: 1920, height: 1080), nominalFrameRate: 30,
-            audioChannelCount: 2, audioSampleRate: 48000
-        ))
-    }
-
     /// Something of everything the export writes.
     private func sampleProject() -> Project {
         let opening = video("IMG_1805.MOV"), second = video("IMG_1813.MOV"), sound = video("IMG_1841.MOV")

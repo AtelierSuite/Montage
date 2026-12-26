@@ -40,6 +40,6 @@ extension MediaImporter {
             defer { if isAccessing { url.stopAccessingSecurityScopedResource() } }
             if let bookmark = try reference(to: url) { return .bookmark(bookmark) }
         }
-        return .package(path: try stageCoordinated(url, store: store, takenPaths: takenPaths))
+        return .package(path: try store.stage(copyingCoordinated: url, takenPaths: takenPaths))
     }
 }

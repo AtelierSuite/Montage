@@ -51,9 +51,6 @@ public final class AVIWriter: Sendable {
     public var videoSettings: VideoSettings { muxer.withLock { $0.video } }
     public var audioSettings: AudioSettings? { muxer.withLock { $0.audio } }
 
-    /// The number of video frames appended so far, for reporting progress.
-    public var framesWritten: Int { muxer.withLock { $0.framesWritten } }
-
     /// Appends the next video frame, encoded as the stream's codec expects.
     /// Motion JPEG frames are always keyframes, whatever `isKeyframe` says.
     public func appendVideoFrame(_ frame: Data, isKeyframe: Bool) throws {

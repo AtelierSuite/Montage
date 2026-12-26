@@ -150,15 +150,12 @@ public enum ProjectInterchange {
                 found = await adopt(path, forItemAt: index, in: &imported, store: store)
                 if found { taken.insert(path) }
             }
-            // Not checked for being there first: one in cloud storage may not
-            // be until it's downloaded.
-            for candidate in MediaRelinker.candidates(for: item, among: chosenFiles) where !found {
-                guard let path = try? stageCoordinated(candidate, store: store, takenPaths: taken) else { continue }
-                found = await adopt(path, forItemAt: index, in: &imported, store: store)
-                if found { taken.insert(path) }
-            }
-            for candidate in candidates where !found && FileManager.default.isReadableFile(atPath: candidate.path) {
-                guard let path = try? stageCoordinated(candidate, store: store, takenPaths: taken) else { continue }
+            // The chosen files aren't checked for being there first: one in
+            // cloud storage may not be until it's downloaded.
+            let files = MediaRelinker.candidates(for: item, among: chosenFiles)
+                + candidates.filter { FileManager.default.isReadableFile(atPath: $0.path) }
+            for file in files where !found {
+                guard let path = try? store.stage(copyingCoordinated: file, takenPaths: taken) else { continue }
                 found = await adopt(path, forItemAt: index, in: &imported, store: store)
                 if found { taken.insert(path) }
             }
@@ -251,18 +248,6 @@ public enum ProjectInterchange {
         imported.project.media[index].kind = probed.kind
         imported.project.media[index].metadata = probed.metadata
         return true
-    }
-
-    /// Copies a file into staging, coordinated, so a file in cloud storage
-    /// that isn't on the device yet is downloaded first.
-    private static func stageCoordinated(_ url: URL, store: PackageMediaStore, takenPaths: Set<String>) throws -> String {
-        var coordinationError: NSError?
-        var result: Result<String, Error> = .failure(CocoaError(.fileReadUnknown))
-        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { readURL in
-            result = Result { try store.stage(copying: readURL, takenPaths: takenPaths) }
-        }
-        if let coordinationError { throw coordinationError }
-        return try result.get()
     }
 
     // MARK: - Exporting

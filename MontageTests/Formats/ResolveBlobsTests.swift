@@ -59,7 +59,7 @@ struct ResolveBlobsTests {
         // A run-length block.
         var frame = Data([0x28, 0xB5, 0x2F, 0xFD, 0x20, 0x04])
         frame.append(contentsOf: [UInt8((4 << 3 | 1 << 1 | 1) & 0xFF), 0, 0, 0x41])
-        #expect(try ResolveBlobs.zstd(frame) == Data("AAAA".utf8))
+        #expect(try ResolveZstd.decompress(frame) == Data("AAAA".utf8))
     }
 
     /// A frame written by the `zstd` tool (level 19) from text built here:
@@ -80,17 +80,17 @@ struct ResolveBlobsTests {
             "d42269085186fc8d3038ecd0eee66c67e6193b73ecd8cb388d5ebb8eda85bdcdc31eed611ff6688fc7cec3b15a01fe2a",
             "be625e59",
         ].joined()))
-        #expect(try ResolveBlobs.zstd(frame) == Data(text.utf8))
+        #expect(try ResolveZstd.decompress(frame) == Data(text.utf8))
         #expect(try ResolveBlobs.message(ResolveBlobWriter.envelope(zstdFrame: frame)) == Data(text.utf8))
         // Cut short, or with a byte changed in the middle of its sequences.
-        #expect(throws: ResolveBlobs.Failure.self) { try ResolveBlobs.zstd(frame.prefix(frame.count - 40)) }
-        #expect(throws: ResolveBlobs.Failure.self) { try ResolveBlobs.zstd(frame, maximumSize: 100) }
+        #expect(throws: ResolveBlobs.Failure.self) { try ResolveZstd.decompress(frame.prefix(frame.count - 40)) }
+        #expect(throws: ResolveBlobs.Failure.self) { try ResolveZstd.decompress(frame, maximumSize: 100) }
     }
 
     @Test func refusesZstdFramesThatNeedADictionary() {
         let frame = Data([0x28, 0xB5, 0x2F, 0xFD, 0x21, 0x05, 0x04, 0x21, 0x00, 0x00, 0x41, 0x41, 0x41, 0x41])
-        #expect(throws: ResolveBlobs.Failure.compressed) { try ResolveBlobs.zstd(frame) }
-        #expect(throws: ResolveBlobs.Failure.malformed) { try ResolveBlobs.zstd(Data([1, 2, 3, 4, 5])) }
+        #expect(throws: ResolveBlobs.Failure.compressed) { try ResolveZstd.decompress(frame) }
+        #expect(throws: ResolveBlobs.Failure.malformed) { try ResolveZstd.decompress(Data([1, 2, 3, 4, 5])) }
     }
 
     @Test func refusesMalformedMessages() {

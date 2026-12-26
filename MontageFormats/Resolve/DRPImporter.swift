@@ -71,20 +71,6 @@ struct DRPImporter {
         return try importer.run()
     }
 
-    private init(archive: ZipArchive, baseURL: URL?) {
-        self.archive = archive
-        self.baseURL = baseURL
-    }
-
-    /// Whether data is a ZIP archive laid out as a Resolve project or
-    /// timeline export is, with a `project.xml` at its root beside the
-    /// media pool or timelines.
-    static func isResolveArchive(_ data: Data) -> Bool {
-        guard ZipArchive.hasSignature(data), let archive = try? ZipArchive(data: data) else { return false }
-        return archive.entry(at: "project.xml") != nil
-            && archive.entries.contains { $0.path.hasPrefix("SeqContainer") || $0.path.hasPrefix("MediaPool/") }
-    }
-
     // MARK: - Version
 
     /// The Resolve version and project schema version an XML file in the

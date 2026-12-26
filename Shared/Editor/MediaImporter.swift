@@ -198,7 +198,7 @@ final class MediaImporter {
     ) async throws -> MediaItem {
         switch source {
         case .file(let url):
-            let path = try stageCoordinated(url, store: store, takenPaths: takenPaths)
+            let path = try store.stage(copyingCoordinated: url, takenPaths: takenPaths)
             // The staged copy is read, as the original may be in cloud storage.
             guard let staged = store.stagedURL(forPackagePath: path) else { throw CocoaError(.fileNoSuchFile) }
             do {
@@ -297,22 +297,6 @@ final class MediaImporter {
             }
         }
         return stream
-    }
-
-    /// Copies a chosen file into staging. The read is coordinated, so a file
-    /// in cloud storage that isn't on the device yet is downloaded first.
-    nonisolated static func stageCoordinated(
-        _ url: URL, store: PackageMediaStore, takenPaths: Set<String>
-    ) throws -> String {
-        let isAccessing = url.startAccessingSecurityScopedResource()
-        defer { if isAccessing { url.stopAccessingSecurityScopedResource() } }
-        var coordinationError: NSError?
-        var result: Result<String, Error> = .failure(CocoaError(.fileReadUnknown))
-        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { readURL in
-            result = Result { try store.stage(copying: readURL, takenPaths: takenPaths) }
-        }
-        if let coordinationError { throw coordinationError }
-        return try result.get()
     }
 
     private nonisolated static func item(named name: String, _ probed: ProbedMedia, at path: String) -> MediaItem {

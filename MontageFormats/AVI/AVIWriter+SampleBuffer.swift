@@ -43,7 +43,6 @@ extension AVIWriter {
 }
 
 enum SampleBufferBytes {
-    /// A copy of the bytes in a sample buffer's data buffer.
     static func data(of sampleBuffer: CMSampleBuffer) throws(AVIWriterError) -> Data {
         guard let block = sampleBuffer.dataBuffer else { throw .unsupportedMedia }
         let length = CMBlockBufferGetDataLength(block)

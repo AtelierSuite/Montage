@@ -109,7 +109,6 @@ struct EDLRate: Equatable, Sendable {
         return timecodeBase / 15
     }
 
-    /// The time of a count of frames.
     func time(_ frames: Int) -> CMTime {
         InterchangeTime.frames(Int64(frames), frameDuration: frameDuration) ?? .zero
     }

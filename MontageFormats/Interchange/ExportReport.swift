@@ -127,7 +127,6 @@ public struct ExportReport: Equatable, Sendable {
 }
 
 extension ExportReport.Element {
-    /// What the report calls it.
     public var name: String {
         switch self {
         case .shape: String(localized: "Interchange.Element.Shape", bundle: #bundle)
@@ -154,7 +153,6 @@ extension ExportReport.Element {
 }
 
 extension Effect.Kind {
-    /// The effect's name, for reports.
     var reportName: String {
         switch self {
         case .colorCorrection: String(localized: "Interchange.Effect.ColorCorrection", bundle: #bundle)

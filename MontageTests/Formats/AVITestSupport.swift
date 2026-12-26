@@ -60,28 +60,16 @@ struct RIFFChunk {
 }
 
 struct RIFFFile {
-    var url: URL
     var chunks: [RIFFChunk]
     var fileSize: UInt64
 
     static let prefixLength = 8
 
     init(url: URL) throws {
-        self.url = url
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         fileSize = try handle.seekToEnd()
         chunks = try Self.chunks(in: handle, from: 0, to: fileSize)
-    }
-
-    /// Reads the chunk header at `offset`, wherever an index says one is.
-    func chunkHeader(at offset: UInt64) throws -> (id: String, size: UInt32) {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        try handle.seek(toOffset: offset)
-        let header = try handle.read(upToCount: 8) ?? Data()
-        let chunk = RIFFChunk(id: "", offset: offset, size: 0, data: header)
-        return (chunk.fourCC(at: 0), chunk.u32(at: 4))
     }
 
     private static func chunks(in handle: FileHandle, from start: UInt64, to end: UInt64) throws -> [RIFFChunk] {

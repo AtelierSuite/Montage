@@ -1,6 +1,4 @@
-import AVFoundation
 import CoreMedia
-import CoreVideo
 import Foundation
 import MontageEngine
 @testable import MontageFormats
@@ -20,72 +18,7 @@ struct EDLSourceTimecodeTests {
         let folder = FileManager.default.temporaryDirectory.appending(path: "EDLSourceTimecode-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: name)
-        let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64,
-        ])
-        video.expectsMediaDataInRealTime = false
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: 64, kCVPixelBufferHeightKey as String: 64,
-        ])
-        writer.add(video)
-
-        let frameDuration = CMTime(value: 1, timescale: 30)
-        var timecodeInput: AVAssetWriterInput?
-        var timecodeFormat: CMTimeCodeFormatDescription?
-        if startFrame != nil {
-            try #require(CMTimeCodeFormatDescriptionCreate(
-                allocator: nil, timeCodeFormatType: kCMTimeCodeFormatType_TimeCode32, frameDuration: frameDuration,
-                frameQuanta: 30, flags: kCMTimeCodeFlag_24HourMax, extensions: nil, formatDescriptionOut: &timecodeFormat
-            ) == noErr)
-            let input = AVAssetWriterInput(mediaType: .timecode, outputSettings: nil, sourceFormatHint: timecodeFormat)
-            input.expectsMediaDataInRealTime = false
-            writer.add(input)
-            video.addTrackAssociation(withTrackOf: input, type: AVAssetTrack.AssociationType.timecode.rawValue)
-            timecodeInput = input
-        }
-
-        #expect(writer.startWriting())
-        writer.startSession(atSourceTime: .zero)
-        // The timecode's one sample first, so the writer isn't left waiting
-        // on it while the frames go in.
-        if let input = timecodeInput, let startFrame, let timecodeFormat {
-            var number = startFrame.bigEndian
-            var block: CMBlockBuffer?
-            try #require(CMBlockBufferCreateWithMemoryBlock(
-                allocator: nil, memoryBlock: nil, blockLength: 4, blockAllocator: nil, customBlockSource: nil,
-                offsetToData: 0, dataLength: 4, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block
-            ) == kCMBlockBufferNoErr)
-            let data = try #require(block)
-            CMBlockBufferReplaceDataBytes(with: &number, blockBuffer: data, offsetIntoDestination: 0, dataLength: 4)
-            var timing = CMSampleTimingInfo(
-                duration: CMTimeMultiply(frameDuration, multiplier: 90), presentationTimeStamp: .zero,
-                decodeTimeStamp: .invalid
-            )
-            var size = 4
-            var sample: CMSampleBuffer?
-            try #require(CMSampleBufferCreate(
-                allocator: nil, dataBuffer: data, dataReady: true, makeDataReadyCallback: nil, refcon: nil,
-                formatDescription: timecodeFormat, sampleCount: 1, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
-                sampleSizeEntryCount: 1, sampleSizeArray: &size, sampleBufferOut: &sample
-            ) == noErr)
-            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
-            #expect(input.append(try #require(sample)))
-            input.markAsFinished()
-        }
-        let frames = 90
-        for index in 0 ..< frames {
-            while !video.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
-            var buffer: CVPixelBuffer?
-            CVPixelBufferCreate(nil, 64, 64, kCVPixelFormatType_32BGRA, nil, &buffer)
-            let pixels = try #require(buffer)
-            #expect(adaptor.append(pixels, withPresentationTime: CMTimeMultiply(frameDuration, multiplier: Int32(index))))
-        }
-        video.markAsFinished()
-        writer.endSession(atSourceTime: CMTimeMultiply(frameDuration, multiplier: Int32(frames)))
-        await writer.finishWriting()
-        #expect(writer.status == .completed, "\(String(describing: writer.error))")
+        try await TestMovie.write(to: url, width: 64, height: 64, timecode: startFrame, frames: 90)
         return url
     }
 

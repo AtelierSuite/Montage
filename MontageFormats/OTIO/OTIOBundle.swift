@@ -157,18 +157,12 @@ extension ProjectInterchange {
     /// is unpacked into `folder`; an `.otiod` is read where it is, and its
     /// media copied in later, each file coordinated as it is.
     private static func coordinatedOpen(_ url: URL, unpackingInto folder: URL) throws -> OTIOBundle {
-        var coordinationError: NSError?
-        var result: Result<OTIOBundle, Error> = .failure(CocoaError(.fileReadUnknown))
-        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { readURL in
-            result = Result {
-                var isDirectory: ObjCBool = false
-                if FileManager.default.fileExists(atPath: readURL.path, isDirectory: &isDirectory), isDirectory.boolValue {
-                    return try OTIOBundle(folder: readURL)
-                }
-                return try OTIOBundle(unpacking: readURL, into: folder)
+        try ProjectInterchange.coordinatedRead(url) { readURL in
+            var isDirectory: ObjCBool = false
+            if FileManager.default.fileExists(atPath: readURL.path, isDirectory: &isDirectory), isDirectory.boolValue {
+                return try OTIOBundle(folder: readURL)
             }
+            return try OTIOBundle(unpacking: readURL, into: folder)
         }
-        if let coordinationError { throw coordinationError }
-        return try result.get()
     }
 }

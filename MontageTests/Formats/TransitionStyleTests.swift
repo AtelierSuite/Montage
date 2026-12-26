@@ -13,12 +13,6 @@ struct TransitionStyleTests {
     }
 
     static func project(with style: TransitionStyle) -> Project {
-        func video(_ name: String) -> MediaItem {
-            MediaItem(name: name, kind: .video, location: .package(path: "Media/\(name)"), metadata: MediaMetadata(
-                duration: CMTime(value: 20, timescale: 1), naturalSize: CGSize(width: 1920, height: 1080), nominalFrameRate: 30,
-                audioChannelCount: 2, audioSampleRate: 48000
-            ))
-        }
         func seconds(_ value: Int64) -> CMTime { CMTime(value: value, timescale: 1) }
         let a = video("A.mov"), b = video("B.mov")
         let first = Clip(mediaID: a.id, sourceRange: CMTimeRange(start: seconds(1), duration: seconds(3)))

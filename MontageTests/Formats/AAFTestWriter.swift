@@ -38,8 +38,6 @@ final class AAFTestObject {
     @discardableResult
     func set(_ pid: UInt16, uint32 value: UInt32) -> Self { set(pid, data: Data(le: value)) }
     @discardableResult
-    func set(_ pid: UInt16, bool value: Bool) -> Self { set(pid, data: Data([value ? 1 : 0])) }
-    @discardableResult
     func set(_ pid: UInt16, auid value: AUID) -> Self { set(pid, data: Data(value.bytes)) }
     @discardableResult
     func set(_ pid: UInt16, mobID value: MobID) -> Self { set(pid, data: Data(value.bytes)) }
@@ -170,7 +168,7 @@ struct AAFTestFile {
             let definitions = classDefinitions.map { id, parent in
                 AAFTestObject(AUID("0d010101-0201-0000-060e-2b3402060101"))
                     .set(AAFProperty.ID.metaIdentification, auid: id)
-                    .weakMeta(AAFProperty.ID.parentClass, key: parent)
+                    .weak(AAFProperty.ID.parentClass, key: parent)
             }
             let metaDictionary = AAFTestObject(AUID("0d010101-0225-0000-060e-2b3402060101"))
                 .set(AAFProperty.ID.classDefinitions, objects: definitions, keyPID: AAFProperty.ID.metaIdentification,
@@ -238,12 +236,11 @@ struct AAFTestFile {
         component(AAFClass.filler, kind, length: length)
     }
 
-    static func transition(_ kind: AUID, length: Int64, cutPoint: Int64, operation: AUID = AAFDefinition.videoDissolve)
-        -> AAFTestObject {
+    static func transition(_ kind: AUID, length: Int64, cutPoint: Int64) -> AAFTestObject {
         component(AAFClass.transition, kind, length: length)
             .set(AAFProperty.ID.cutPoint, int64: cutPoint)
             .strong(AAFProperty.ID.transitionOperationGroup,
-                    component(AAFClass.operationGroup, kind, length: length).weak(AAFProperty.ID.operation, key: operation))
+                    component(AAFClass.operationGroup, kind, length: length).weak(AAFProperty.ID.operation, key: AAFDefinition.videoDissolve))
     }
 
     static func operationGroup(_ kind: AUID, length: Int64, operation: AUID, inputs: [AAFTestObject],
@@ -273,14 +270,11 @@ struct AAFTestFile {
             })
     }
 
-    /// A timeline's timecode: where it starts, its frames a second, and
-    /// whether it drops frames, if that's said.
-    static func timecode(length: Int64, start: Int64 = 0, fps: UInt16, drop: Bool? = nil) -> AAFTestObject {
-        let timecode = component(AAFClass.timecode, AUID("01030201-0100-0000-060e-2b3404010101"), length: length)
+    /// A timeline's timecode: where it starts, and its frames a second.
+    static func timecode(length: Int64, start: Int64 = 0, fps: UInt16) -> AAFTestObject {
+        component(AAFClass.timecode, AUID("01030201-0100-0000-060e-2b3404010101"), length: length)
             .set(AAFProperty.ID.timecodeStart, int64: start)
             .set(AAFProperty.ID.timecodeFPS, data: Data(le: fps))
-        if let drop { timecode.set(AAFProperty.ID.timecodeDrop, bool: drop) }
-        return timecode
     }
 
     static func scopeReference(_ kind: AUID, length: Int64) -> AAFTestObject {
@@ -340,14 +334,6 @@ struct AAFTestFile {
         let fileMob = mob(AAFClass.sourceMob, id: file, name: name, slots: fileSlots)
             .strong(AAFProperty.ID.essenceDescription, descriptor)
         return [mob(AAFClass.masterMob, id: master, name: name, slots: masterSlots), fileMob]
-    }
-}
-
-extension AAFTestObject {
-    /// A weak reference to a meta-definition, keyed by its identification.
-    @discardableResult
-    func weakMeta(_ pid: UInt16, key: AUID) -> Self {
-        weak(pid, key: key)
     }
 }
 

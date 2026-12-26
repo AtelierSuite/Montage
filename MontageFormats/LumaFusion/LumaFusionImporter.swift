@@ -48,7 +48,6 @@ struct LumaFusionProjectFile: Sendable {
     let data: Data
     /// The version of LumaFusion that saved the project, such as "5.5.2".
     let appVersion: String?
-    let title: String?
 
     init(data: Data) throws {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -57,40 +56,26 @@ struct LumaFusionProjectFile: Sendable {
         self.data = data
         let attributes = root["attributes"] as? [String: Any]
         appVersion = (attributes?["appVersion"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        title = root["title"] as? String
     }
-}
-
-/// Turns a LumaFusion project file into an imported project, for the
-/// versions of LumaFusion it's been tested against.
-protocol LumaFusionProjectDecoder: Sendable {
-    /// Whether projects saved by this version of LumaFusion have been tested.
-    func supports(appVersion: String) -> Bool
-    /// The project, its media's sources being files in `package`, to be
-    /// gathered from there.
-    func decode(_ file: LumaFusionProjectFile, in package: LumaFusionPackage) throws -> ImportedProject
 }
 
 /// Reads LumaFusion project packages.
 ///
 /// A package that carries an FCPXML document, as LumaFusion's zipped FCPXML
 /// export does, is read from that, through the FCPXML importer. Otherwise
-/// its own project file is read, by the decoder for the version of
-/// LumaFusion that saved it, onto the same intermediate project as FCPXML,
-/// sharing the import report and media gathering. A project file no decoder
-/// can read is refused with a message pointing to LumaFusion's FCPXML
+/// its own project file is read, by `LumaFusionTimelineReader`, onto the same
+/// intermediate project as FCPXML, sharing the import report and media
+/// gathering. A project file that doesn't say which version of LumaFusion
+/// saved it is refused with a message pointing to LumaFusion's FCPXML
 /// export.
 enum LumaFusionImporter {
-    /// The decoders, one for each layout of LumaFusion's project file.
-    static let decoders: [any LumaFusionProjectDecoder] = [LumaFusionNativeDecoder()]
-
     /// Largest project file read: a project's JSON, not its media.
     static let projectFileLimit = 256 * 1024 * 1024
 
     /// Reads a package's project. Media an FCPXML document in it refers to
     /// by relative paths is taken to be beside the package, where it's
     /// looked for in the package as well.
-    static func read(_ package: LumaFusionPackage, decoders: [any LumaFusionProjectDecoder] = decoders) throws -> ImportedProject {
+    static func read(_ package: LumaFusionPackage) throws -> ImportedProject {
         if let fcpxml = package.fcpxmlFile {
             return try ProjectInterchange.read(try package.data(of: fcpxml, limit: projectFileLimit), baseURL: package.folder)
         }
@@ -101,10 +86,8 @@ enum LumaFusionImporter {
         // A keyed archive under the JSON project's name.
         if data.starts(with: Data("bplist".utf8)) { throw LumaFusionError.olderVersion }
         let file = try LumaFusionProjectFile(data: data)
-        guard let version = file.appVersion, let decoder = decoders.first(where: { $0.supports(appVersion: version) }) else {
-            throw LumaFusionError.unsupportedVersion(file.appVersion)
-        }
-        return try decoder.decode(file, in: package)
+        guard file.appVersion != nil else { throw LumaFusionError.unsupportedVersion(nil) }
+        return try LumaFusionTimelineReader.read(file.data, appVersion: file.appVersion)
     }
 
     /// Unpacks the files the project's media are in that the package
@@ -168,9 +151,9 @@ extension ProjectInterchange {
         )
     }
 
-    /// Reads the package, coordinated, so a package in cloud storage that
+    /// Reads a file or package, coordinated, so one in cloud storage that
     /// isn't on the device yet is downloaded first.
-    private static func coordinatedRead<Value>(_ url: URL, _ read: (URL) throws -> Value) throws -> Value {
+    static func coordinatedRead<Value>(_ url: URL, _ read: (URL) throws -> Value) throws -> Value {
         var coordinationError: NSError?
         var result: Result<Value, Error> = .failure(CocoaError(.fileReadUnknown))
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { readURL in

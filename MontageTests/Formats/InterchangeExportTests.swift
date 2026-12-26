@@ -65,32 +65,6 @@ struct InterchangeExportTests {
         #expect(transition.transition.beforeCut == seconds(1, 2) && transition.transition.afterCut == seconds(1, 2))
     }
 
-    /// A hidden track's clips keep only their sound, and a muted track's
-    /// clips are silenced.
-    @Test func finalCutTurnsOffHiddenPicturesAndSilencesMutedSound() throws {
-        let fixture = fixture()
-        let xml = String(decoding: ProjectInterchange.fcpxml(for: fixture.project, named: "Export", mediaResolver: resolver), as: UTF8.self)
-        let document = try XMLDocument(xmlString: xml)
-        let clips = try document.nodes(forXPath: "//asset-clip").compactMap { $0 as? XMLElement }
-        let hidden = try #require(clips.first { $0.attribute(forName: "lane")?.stringValue == "2" })
-        #expect(hidden.attribute(forName: "srcEnable")?.stringValue == "audio")
-        let muted = try #require(clips.first { $0.attribute(forName: "lane")?.stringValue == "-1" })
-        #expect(muted.elements(forName: "adjust-volume").first?.attribute(forName: "amount")?.stringValue == "-96dB")
-        #expect(!clips.contains { $0.attribute(forName: "enabled")?.stringValue == "0" })
-    }
-
-    @Test func finalCutFillsAPictureSetToFill() throws {
-        let fixture = fixture()
-        let xml = String(decoding: ProjectInterchange.fcpxml(for: fixture.project, named: "Export", mediaResolver: resolver), as: UTF8.self)
-        let document = try XMLDocument(xmlString: xml)
-        let conforms = try document.nodes(forXPath: "//asset-clip/adjust-conform").compactMap { $0 as? XMLElement }
-        #expect(conforms.map { $0.attribute(forName: "type")?.stringValue } == ["fill"])
-        // Montage reads it back as the scale that fills the frame.
-        let imported = try ProjectInterchange.read(Data(xml.utf8))
-        let base = try #require(imported.project.tracks.first?.clips.first)
-        #expect(abs(base.transform.scale.value - (1920.0 / 1280) / (1080.0 / 720)) < 1e-9 || base.fit == .fill)
-    }
-
     /// Final Cut's transitions only join clips in a storyline: those above
     /// the first track go out in a storyline of their own.
     @Test func finalCutKeepsTransitionsOnEveryTrack() throws {
@@ -106,14 +80,5 @@ struct InterchangeExportTests {
         fixture.project.transitions.append(ClipTransition(from: first.id, to: second.id, duration: seconds(1)))
         let withPrimary = String(decoding: ProjectInterchange.fcpxml(for: fixture.project, named: "Export", mediaResolver: resolver), as: UTF8.self)
         #expect(withPrimary.components(separatedBy: "<transition").count == 3)
-    }
-
-    @Test func finalCutKeepsMasksAndBlendModes() throws {
-        let fixture = fixture()
-        let data = ProjectInterchange.fcpxml(for: fixture.project, named: "Export", mediaResolver: resolver)
-        let imported = try ProjectInterchange.read(data)
-        let base = try #require(imported.project.tracks.first?.clips.first)
-        #expect(base.effects.first?.mask?.shape == .ellipse)
-        #expect(base.blendMode == .multiply)
     }
 }

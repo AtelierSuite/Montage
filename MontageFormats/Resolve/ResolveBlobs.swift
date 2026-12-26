@@ -158,14 +158,9 @@ enum ResolveBlobs {
         let payload = data.subdata(in: (data.startIndex + 9)..<data.endIndex)
         switch codec {
         case 0x80: return payload
-        case 0x81: return try zstd(payload)
+        case 0x81: return try ResolveZstd.decompress(payload)
         default: throw Failure.malformed
         }
-    }
-
-    /// A zstd frame's contents (see `ResolveZstd`).
-    static func zstd(_ frame: Data, maximumSize: Int = 64 * 1024 * 1024) throws -> Data {
-        try ResolveZstd.decompress(frame, maximumSize: maximumSize)
     }
 
     /// One field of a protocol buffer, read without its schema, which is
@@ -439,11 +434,6 @@ enum ResolveBlobs {
 
         mutating func uint32() throws -> UInt32 {
             try bigEndian()
-        }
-
-        mutating func uint32LittleEndian() throws -> UInt32 {
-            let value: UInt32 = try bigEndian()
-            return value.byteSwapped
         }
 
         mutating func bigEndian<Value: FixedWidthInteger>() throws -> Value {

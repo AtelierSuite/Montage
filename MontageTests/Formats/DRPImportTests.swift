@@ -375,17 +375,9 @@ struct DRPInterchangeTests {
         builder.leaveOut = ["Gallery.xml"]
         let file = folder.appending(path: "Edit.drt")
         try builder.archive().write(to: file)
-        #expect(DRPImporter.isResolveArchive(builder.archive()))
         let imported = try ProjectInterchange.read(contentsOf: file)
         #expect(imported.name == "Edit")
         #expect(imported.report.format == .drp)
-    }
-
-    @Test func tellsResolveArchivesFromOtherArchives() throws {
-        let other = try TestZip.archive([TestZip.File("projectData", "{}"), TestZip.File("project.xml", "<other/>")])
-        #expect(!DRPImporter.isResolveArchive(other))
-        #expect(!DRPImporter.isResolveArchive(Data("PK\u{3}\u{4}".utf8)))
-        #expect(DRPImporter.isResolveArchive(DRPTestBuilder().archive()))
     }
 
     @Test func stillReadsXML() {

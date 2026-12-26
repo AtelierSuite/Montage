@@ -33,15 +33,12 @@ final class ZipArchive {
         case damaged
         /// An entry compressed with a method other than store or deflate.
         case unsupportedMethod(UInt16)
-        /// An encrypted entry.
         case encrypted
     }
 
     static let stored: UInt16 = 0
     static let deflated: UInt16 = 8
 
-    /// The file the archive was read from; nil for one read from memory.
-    let url: URL?
     private(set) var entries: [Entry] = []
     private let source: Source
     private let fileSize: UInt64
@@ -55,7 +52,6 @@ final class ZipArchive {
     private static let chunkSize = 256 * 1024
 
     init(url: URL) throws {
-        self.url = url
         let handle = try FileHandle(forReadingFrom: url)
         source = .file(handle)
         do {
@@ -67,9 +63,7 @@ final class ZipArchive {
         }
     }
 
-    /// An archive held in memory.
     init(data: Data) throws {
-        url = nil
         // Indexed from zero, whatever slice it came from, copied only when
         // it's a slice that isn't.
         source = .memory(data.startIndex == 0 ? data : Data(data))
@@ -88,7 +82,6 @@ final class ZipArchive {
         return head == [0x50, 0x4B, 0x03, 0x04] || head == [0x50, 0x4B, 0x05, 0x06]
     }
 
-    /// The entry at a path in the archive.
     func entry(at path: String) -> Entry? {
         entries.first { $0.path == path }
     }
@@ -103,7 +96,6 @@ final class ZipArchive {
         return data
     }
 
-    /// Writes the entry's contents to a new file at `destination`.
     func extract(_ entry: Entry, to destination: URL) throws {
         guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: destination.path])

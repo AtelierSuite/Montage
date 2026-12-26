@@ -11,7 +11,7 @@ import Foundation
 enum ResolveZstd {
     typealias Failure = ResolveBlobs.Failure
 
-    static func decompress(_ frame: Data, maximumSize: Int) throws -> Data {
+    static func decompress(_ frame: Data, maximumSize: Int = 64 * 1024 * 1024) throws -> Data {
         var decoder = FrameDecoder(input: [UInt8](frame), maximumSize: maximumSize)
         return Data(try decoder.run())
     }
@@ -30,11 +30,6 @@ enum ResolveZstd {
         var offsets: FSETable?
         var matchLengths: FSETable?
         var repeatOffsets = [1, 4, 8]
-
-        init(input: [UInt8], maximumSize: Int) {
-            self.input = input
-            self.maximumSize = maximumSize
-        }
 
         mutating func byte() throws -> Int {
             guard position < input.count else { throw Failure.malformed }

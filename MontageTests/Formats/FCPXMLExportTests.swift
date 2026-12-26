@@ -5,6 +5,14 @@ import MontageEngine
 @testable import MontageFormats
 import Testing
 
+/// A video of 20 seconds with stereo sound, for projects that are exported.
+func video(_ name: String) -> MediaItem {
+    MediaItem(name: name, kind: .video, location: .package(path: "Media/\(name)"), metadata: MediaMetadata(
+        duration: CMTime(value: 20, timescale: 1), naturalSize: CGSize(width: 1920, height: 1080), nominalFrameRate: 30,
+        audioChannelCount: 2, audioSampleRate: 48000
+    ))
+}
+
 struct FCPXMLExportTests {
     private static let dtd = URL(fileURLWithPath:
         "/Applications/Final Cut Pro Creator Studio.app/Contents/Frameworks/Interchange.framework/Versions/A/Resources/FCPXMLv1_11.dtd")
@@ -25,13 +33,6 @@ struct FCPXMLExportTests {
 
     private func seconds(_ value: Int64, _ timescale: Int32 = 1) -> CMTime {
         CMTime(value: value, timescale: timescale)
-    }
-
-    private func video(_ name: String) -> MediaItem {
-        MediaItem(name: name, kind: .video, location: .package(path: "Media/\(name)"), metadata: MediaMetadata(
-            duration: seconds(20), naturalSize: CGSize(width: 1920, height: 1080), nominalFrameRate: 30,
-            audioChannelCount: 2, audioSampleRate: 48000
-        ))
     }
 
     /// Something of everything the export writes, on frames of the project.

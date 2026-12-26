@@ -6,11 +6,10 @@ import Foundation
 enum TestMovie {
     struct WriteError: Error {}
 
-    /// A second of black frames at 30 fps, `width` by `height` as stored,
+    /// Black frames at 30 fps, a second of them unless told otherwise, `width` by `height` as stored,
     /// turned a quarter clockwise to show with `quarterTurn`, and with a
     /// timecode track numbering its first frame `timecode` where given.
-    static func write(to url: URL, width: Int, height: Int, quarterTurn: Bool = false, timecode: Int32? = nil) async throws {
-        let frameCount = 30
+    static func write(to url: URL, width: Int, height: Int, quarterTurn: Bool = false, timecode: Int32? = nil, frames frameCount: Int = 30) async throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
@@ -50,6 +49,7 @@ enum TestMovie {
             }
         }
         video.markAsFinished()
+        writer.endSession(atSourceTime: CMTime(value: Int64(frameCount), timescale: 30))
         await writer.finishWriting()
         guard writer.status == .completed else { throw writer.error ?? WriteError() }
     }

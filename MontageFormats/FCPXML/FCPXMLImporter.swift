@@ -161,7 +161,6 @@ struct FCPXMLImporter {
 
     /// The parts of an element that place it.
     private struct Timing {
-        var offset: CMTime
         var start: CMTime
         var duration: CMTime
         var timelineStart: CMTime
@@ -255,7 +254,7 @@ struct FCPXMLImporter {
         let name = element["name"]
         let retime = speedChange(of: element)
         var timing = Timing(
-            offset: offset, start: start, duration: duration, timelineStart: context.timeline(offset),
+            start: start, duration: duration, timelineStart: context.timeline(offset),
             timelineDuration: context.duration(duration), lane: context.lane + Self.lane(element["lane"]),
             contentStart: start, speed: context.speed
         )
@@ -726,7 +725,7 @@ struct FCPXMLImporter {
             if values.contains(where: { abs($0.x - $0.y) > 0.0001 }) {
                 // Scaled across and down as far as a fitted picture is from
                 // filling the frame's shape: stretched, as Montage writes it.
-                if clip.fit == .fit, let stretch = stretchFactors(of: item),
+                if clip.fit == .fit, let stretch = item?.metadata.stretchFactors(in: settings.renderSize),
                    values.allSatisfy({ abs($0.x / stretch.width - $0.y / stretch.height) < 0.0001 }) {
                     clip.fit = .stretch
                     scale = scale.mapped { CGPoint(x: $0.x / stretch.width, y: $0.x / stretch.width) }
@@ -769,19 +768,7 @@ struct FCPXMLImporter {
             report.add(.setting(name: "Spatial conform"), clipName: clipName)
             return 1
         }
-        let across = frame.width / media.width, down = frame.height / media.height
-        let fit = min(across, down)
-        return type == "fill" ? max(across, down) / fit : 1 / fit
-    }
-
-    /// How much more a stretched picture is scaled across and down than a
-    /// fitted one, as Final Cut stretches one.
-    private func stretchFactors(of item: MediaItem?) -> CGSize? {
-        let media = item?.metadata.presentationSize ?? .zero, frame = settings.renderSize
-        guard media.width > 0, media.height > 0, frame.width > 0, frame.height > 0 else { return nil }
-        let across = frame.width / media.width, down = frame.height / media.height
-        let fit = min(across, down)
-        return CGSize(width: across / fit, height: down / fit)
+        return 1 / min(frame.width / media.width, frame.height / media.height)
     }
 
     /// A blend mode as Final Cut names it: "multiply", "Color Dodge", or

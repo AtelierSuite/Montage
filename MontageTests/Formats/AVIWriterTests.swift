@@ -41,7 +41,6 @@ import Testing
             let jpeg = TestMedia.jpeg(TestMedia.image(width: 320, height: 240, frame: frame))
             try writer.appendVideoFrame(jpeg, isKeyframe: false)
         }
-        #expect(writer.framesWritten == frames)
         try writer.finish()
 
         let layout = try AVILayout(RIFFFile(url: url), video: video, audio: audio)
