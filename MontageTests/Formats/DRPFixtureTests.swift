@@ -26,15 +26,15 @@ struct DRPFixtureTests {
         #expect(imported.project.settings.renderSize == CGSize(width: 1920, height: 1080))
         #expect(imported.project.settings.frameDuration == CMTime(value: 1, timescale: 25))
         #expect(imported.project.media.count == 7)
-        #expect(imported.project.tracks.count == 9)
+        #expect(imported.project.tracks.count == 4)
         #expect(imported.project.tracks.allSatisfy { $0.kind == .video })
-        #expect(imported.project.tracks.map(\.clips.count) == [1, 7, 2, 1, 1, 7, 2, 1, 1])
+        #expect(imported.project.tracks.map(\.clips.count) == [1, 5, 1, 1])
         #expect(imported.issues(.notImported).contains(.otherTimelines(count: 2)))
 
-        // The split screen's left half, flattened from its compound clip
-        // twice over: moved left by 207 of the timeline's 1920 pixels.
+        // The split screen's left half, flattened from its compound clip:
+        // moved left by 207 of the timeline's 1920 pixels.
         let left = imported.clips(of: "A002_04042018_C039.mov")
-        #expect(left.count == 2)
+        #expect(left.count == 1)
         for clip in left {
             let position = clip.transform.position.value
             #expect(abs(position.x - (0.5 - 207.0 / 1920)) < 1e-6)
@@ -46,9 +46,9 @@ struct DRPFixtureTests {
             #expect(clip.crop.left.value == 0)
         }
         let cropped = imported.project.tracks.flatMap(\.clips).filter { !$0.crop.isEmpty }
-        #expect(cropped.count == 4)
+        #expect(cropped.count == 2)
         let others = cropped.filter { abs($0.crop.right.value - 0.37) > 1e-6 }
-        #expect(others.count == 2)
+        #expect(others.count == 1)
         for clip in others {
             let visible = clip.crop.visibleRect(at: .zero)
             #expect(abs((1 - visible.width) + (1 - visible.height) - 0.48) < 1e-6, "\(visible)")
