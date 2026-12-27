@@ -66,6 +66,7 @@ enum ExportSavePanel {
         ) { _ in }) { [weak window, weak sheet] isExporting in
             guard let window, let sheet else { return }
             window.endSheet(sheet)
+            #if !(DEBUG && ATELIER_SCREENSHOTS)
             guard isExporting else { return }
             // The project may close while the user is asked.
             let access = document.folderAccess
@@ -80,6 +81,7 @@ enum ExportSavePanel {
                 start(model, title: title, markedRange: markedRange, document: document, access: access, window: window,
                       delivery: .deliver { try await PhotoLibrary.saveVideo(at: $0) })
             }
+            #endif
         })
         window.beginSheet(sheet)
     }

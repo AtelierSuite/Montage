@@ -17,11 +17,15 @@ struct ScreenshotStill: View {
     var body: some View {
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "ScreenshotStill") {
+            #if ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+            Still(playback: playback)
+            #else
             if playback.playbackError != nil {
                 Still(playback: playback)
             } else {
                 Playing(playback: playback)
             }
+            #endif
         }
         #endif
     }
@@ -64,6 +68,7 @@ private struct Still: View {
             // Named once the still is in, for the screenshot test to wait on.
             .accessibilityElement()
             .accessibilityIdentifier(image == nil ? "" : "screenshotStill")
+            .accessibilityLabel(Text(verbatim: image == nil ? "" : "screenshotStill"))
             .onAppear { editor?.stageScreenshot() }
             .task(id: frame) { await render() }
     }
