@@ -277,6 +277,8 @@ struct ProjectEditorView: View {
 
     // MARK: - Toolbar
 
+    private static let sourceCodeURL = URL(string: "https://github.com/AtelierSuite/Montage")!
+
     /// Undo and Redo, then the "…" menu, on the trailing edge of the bar.
     /// Everything else lives in the bar along the bottom.
     @ToolbarContentBuilder
@@ -318,6 +320,11 @@ struct ProjectEditorView: View {
             }
             Section {
                 Button("ProjectSettings.Title", systemImage: "rectangle.ratio.16.to.9") { isShowingSettings = true }
+            }
+            Section {
+                Link(destination: Self.sourceCodeURL) {
+                    Label("Toolbar.SourceCode", systemImage: "chevron.left.forwardslash.chevron.right")
+                }
             }
         }
         .accessibilityIdentifier("more")
