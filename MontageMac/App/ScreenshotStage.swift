@@ -53,9 +53,19 @@ enum ScreenshotStage {
                 }
             }
             if name.hasSuffix("export") {
+                #if ATELIER_SCREENSHOTS
+                windowController.exportToPhotos(nil)
+                #else
                 windowController.exportMovie(nil)
+                #endif
             }
-            if name.hasSuffix("mosaic"), let content = window.contentView {
+            #if ATELIER_SCREENSHOTS
+            if name.hasSuffix("settings") { windowController.showProjectSettings(nil) }
+            window.contentView?.layoutSubtreeIfNeeded()
+            window.attachedSheet?.contentView?.layoutSubtreeIfNeeded()
+            ScreenshotWindow.staged()
+            #endif
+            if name.hasSuffix("mosaic") || name.hasSuffix("effects"), let content = window.contentView {
                 scrollInspectorToEnd(in: content)
             }
         }

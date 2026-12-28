@@ -23,6 +23,7 @@ extension ProjectEditor {
             case "text": clip.content.text != nil
             case "shape": clip.content.shape != nil
             case "image": project.mediaItem(id: clip.mediaID)?.kind == .image
+            case "color": clip.effects.contains { if case .colorCorrection = $0.kind { true } else { false } }
             case "mosaic": clip.effects.contains { if case .mosaic = $0.kind { true } else { false } }
             case "narration": track.kind == .audio && !clip.effects.isEmpty
             default: false

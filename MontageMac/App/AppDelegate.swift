@@ -18,13 +18,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG && ATELIER_SCREENSHOTS && os(macOS)
+        ScreenshotWindow.listen()
+        #endif
+        #if !(DEBUG && ATELIER_SCREENSHOTS)
         _ = TypingMonitor.shared
         MCPServerManager.shared.startIfEnabled()
+        #endif
         #if DEBUG
         if let stage = ScreenshotStage.requested {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { ScreenshotStage.stage(stage) }
         }
         #endif
+        #if !(DEBUG && ATELIER_SCREENSHOTS)
         // A plain launch should begin with the standard open dialog, but not
         // a launch to open a project, which may not have opened yet.
         // Defer until AppKit has finished restoring or opening launch items.
@@ -34,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, NSApp.orderedDocuments.isEmpty else { return }
             NSDocumentController.shared.openDocument(self)
         }
+        #endif
     }
 
     func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { false }
