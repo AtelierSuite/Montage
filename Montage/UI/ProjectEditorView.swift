@@ -96,7 +96,8 @@ struct ProjectEditorView: View {
                 switch UserDefaults.standard.string(forKey: "ScreenshotStage") {
                 case "library": isShowingLibrary = true
                 case "export": isShowingExport = true
-                case "layers": isShowingInspector = true
+                case "layers", "titles", "mosaic": isShowingInspector = true
+                case "settings": isShowingSettings = true
                 case "float" where UIDevice.current.userInterfaceIdiom == .pad: setPreviewFloating(true)
                 default: break
                 }
@@ -222,8 +223,21 @@ struct ProjectEditorView: View {
                 .navigationTransition(.zoom(sourceID: "preview", in: previewTransition))
         }
         .inspector(isPresented: $isShowingInspector) {
+            #if DEBUG && ATELIER_SCREENSHOTS && targetEnvironment(simulator)
+            ScrollViewReader { proxy in
+                InspectorView()
+                    .task {
+                        if let effect = editor.timeline.editedMaskEffectID {
+                            await Task.yield()
+                            proxy.scrollTo(effect, anchor: .top)
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+            #else
             InspectorView()
                 .presentationDetents([.medium, .large])
+            #endif
         }
         .toolbar { editorToolbar }
         .sheet(isPresented: $isShowingExport) {

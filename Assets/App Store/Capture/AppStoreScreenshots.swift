@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import XCTest
 
 struct Stage {
@@ -36,7 +37,9 @@ final class AppStoreScreenshots: XCTestCase {
         func stage(_ scene: String, _ seconds: Int, _ en: String, _ ja: String, _ actions: [Action] = []) -> Stage {
             var args = ["-ScreenshotFolder", folder, "-ScreenshotOpen", project, "-ScreenshotStage", scene,
                         "-ScreenshotStill", "YES", "-ScreenshotTime", String(seconds)]
-            if scene == "layers" { args += ["-ScreenshotSelect", "image"] }
+            if let selection = ["layers": "image", "titles": "text", "mosaic": "mosaic"][scene] {
+                args += ["-ScreenshotSelect", selection]
+            }
             return Stage(en, ja, args, actions)
         }
         let timeline = stage("timeline", 12, "screenshotStill", "screenshotStill")
@@ -44,18 +47,17 @@ final class AppStoreScreenshots: XCTestCase {
             .wait("screenshotStill", "screenshotStill"), .tap("Float Preview", "プレビューをフローティング表示")
         ])
         let export = stage("export", 283, "Resolution", "解像度")
-        if device == "iPad" {
-            return [
-                "01-timeline": timeline,
-                "02-layers": stage("layers", 127, "Position", "位置"),
-                "03-float": stage("float", 169, "Put Preview Back", "プレビューを元に戻す"),
-                "04-export": export
-            ]
-        }
+        let tablet = device == "iPad"
         return [
             "01-timeline": timeline,
-            "02-library": stage("library", 36, "Location shoots", "ロケ素材"),
-            "04-float": floating, "05-export": export
+            (tablet ? "02-layers" : "03-layers"): stage("layers", 127, "Position", "位置"),
+            (tablet ? "03-float" : "04-float"): tablet
+                ? stage("float", 169, "Put Preview Back", "プレビューを元に戻す") : floating,
+            (tablet ? "04-export" : "05-export"): export,
+            (tablet ? "05-library" : "02-library"): stage("library", 36, "Location shoots", "ロケ素材"),
+            "06-titles": stage("titles", 283, "Text", "テキスト"),
+            "07-mosaic": stage("mosaic", 223, "Pixelate", "ピクセル化"),
+            "08-settings": stage("settings", 75, "Frame Rate", "フレームレート")
         ]
     }
 
@@ -94,9 +96,9 @@ final class AppStoreScreenshots: XCTestCase {
         let plan = try XCTUnwrap(environment["SCREENSHOT_IDS"]).split(separator: ",").map(String.init)
         let only = Set((environment["ONLY"] ?? "").split(separator: ",").map(String.init))
         XCTAssertEqual(Set(plan), Set(stages.keys))
-        XCTAssertTrue((3...10).contains(plan.count))
+        XCTAssertTrue(plan.count == 8)
         XCTAssertTrue(only.isSubset(of: Set(plan)))
-        guard only.isSubset(of: Set(plan)), Set(plan) == Set(stages.keys), (3...10).contains(plan.count) else { return }
+        guard only.isSubset(of: Set(plan)), Set(plan) == Set(stages.keys), plan.count == 8 else { return }
         var first = true
         for name in plan where only.isEmpty || only.contains(name) {
             print("Staging \(device)/\(language)/\(name)")
@@ -192,14 +194,41 @@ final class AppStoreScreenshots: XCTestCase {
         }
     }
 
+    func showsDynamicIsland(_ data: Data) throws -> Bool {
+        guard device == "iPhone" else { return false }
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let row = CGRect(x: 0, y: image.height * 31 / 1000, width: image.width, height: 1)
+        let strip = try XCTUnwrap(image.cropping(to: row))
+        let bitmap = try XCTUnwrap(CGContext(data: nil, width: image.width, height: 1, bitsPerComponent: 8,
+                                             bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+                                             bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        bitmap.draw(strip, in: CGRect(x: 0, y: 0, width: image.width, height: 1))
+        let pixels = try XCTUnwrap(bitmap.data).assumingMemoryBound(to: UInt8.self)
+        func black(_ percent: Int) -> Bool { pixels[image.width * percent / 100] < 8 }
+        return !black(32) && !black(68) && [40, 46, 50, 58, 61].allSatisfy(black)
+    }
+
     func capture(_ name: String) throws {
-        let pending = directory.appendingPathComponent(".\(name)-\(UUID().uuidString).png")
-        defer { try? FileManager.default.removeItem(at: pending) }
-        try drive(["screenshot", pending.path, "--pixel-density", device == "iPhone" ? "3" : "2",
-                   "--normalize-status-bar"])
-        let data = try Data(contentsOf: pending)
-        XCTAssertGreaterThan(data.count, 10000)
-        try data.write(to: directory.appendingPathComponent("\(name).png"), options: .atomic)
+        for attempt in 1...6 {
+            let pending = directory.appendingPathComponent(".\(name)-\(UUID().uuidString).png")
+            defer { try? FileManager.default.removeItem(at: pending) }
+            try drive(["screenshot", pending.path, "--pixel-density", device == "iPhone" ? "3" : "2",
+                       "--normalize-status-bar"])
+            let data = try Data(contentsOf: pending)
+            if try showsDynamicIsland(data) {
+                guard attempt < 6 else { return XCTFail("Simulator kept drawing its hardware overlay on \(name)") }
+                print("Waiting for the simulator overlay to clear on \(name)")
+                try drive(["wait", "stable", "500", "30000"])
+                let stage = try XCTUnwrap(stages[name])
+                let tree = try waitForLabel(localized(stage.english, stage.japanese))
+                guard tree.contains(identifier) else { return XCTFail("Unexpected foreground app for \(name)") }
+                continue
+            }
+            XCTAssertGreaterThan(data.count, 10000)
+            try data.write(to: directory.appendingPathComponent("\(name).png"), options: .atomic)
+            return
+        }
     }
 }
 

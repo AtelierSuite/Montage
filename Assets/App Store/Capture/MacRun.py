@@ -251,7 +251,7 @@ def main():
     root = Path(os.environ.get("SCREENSHOT_ROOT", base))
     ids = [row.split("\t")[1] for row in output([base / "compose.swift", "--list", "Mac"]).splitlines()]
     only = set(filter(None, os.getenv("ONLY", "").split(",")))
-    if not 3 <= len(ids) <= 10 or set(ids) != set(SCENES) or not only.issubset(SCENES):
+    if len(ids) != 8 or set(ids) != set(SCENES) or not only.issubset(SCENES):
         raise ValueError("Mac staging does not match compose.swift")
     with MacSession(APP, args.build) as session:
         for lang in args.languages or ["en", "ja"]:
@@ -277,13 +277,20 @@ def project(name, timecode, selection):
         options = ["-AtelierWaitForStage", "YES", "-ScreenshotStage", name, "-ScreenshotTime", str(timecode), "-ScreenshotAppearance", "dark"]
         if selection:
             options += ["-ScreenshotSelect", selection]
-        return options, folder + "/" + text("Sky Club", "星空研究部") + ".montage", "sheet" if name == "03-export" else "main"
+        return options, folder + "/" + text("Sky Club", "星空研究部") + ".montage", "sheet" if name in ("03-export", "06-settings") else "main"
     return scene
 
 
-SCENES = {"01-editor": project("01-editor", 12, "shape"), "02-layers": project("02-layers", 127, "image"),
-          "03-export": project("03-export", 250, None)}
-
+SCENES = {
+    "01-editor": project("01-editor", 12, "shape"),
+    "02-layers": project("02-layers", 127, "image"),
+    "03-export": project("03-export", 250, None),
+    "04-titles": project("04-titles", 283, "text"),
+    "05-mosaic": project("05-mosaic", 223, "mosaic"),
+    "06-settings": project("06-settings", 75, None),
+    "07-shapes": project("07-shapes", 144, "shape"),
+    "08-effects": project("08-effects", 103, "color"),
+}
 
 
 if __name__ == "__main__":
